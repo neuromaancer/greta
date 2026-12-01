@@ -6,12 +6,14 @@ No ASR, translation, paraphrasing, or additional model call is involved.
 
 ## Record the animated scene
 
-After deploying the current allowlist, run this in Windows PowerShell, replacing
-the replay path with your generated/imported bundle's absolute Windows path:
+To record a study clip, run the following in Windows PowerShell after deployment.
+Supply the absolute paths to the replay and the Windows Python interpreter
+with the Azure Speech SDK installed:
 
 ```powershell
 & 'C:\Users\alafate abulimiti\research\workspace\greta_2.1\bin\GMIT\Start-GMIT.ps1' `
   -Replay 'C:\absolute\path\to\replay.xml' `
+  -AzurePython 'C:\absolute\path\to\azure-venv\Scripts\python.exe' `
   -MeaningMiner -RecordVideo -Muted `
   -JavaHome 'C:\Program Files\Java\jdk1.8.0_111' `
   -StartDelaySeconds 15 -TurnGapSeconds 3 -EndHoldSeconds 10
@@ -50,6 +52,11 @@ This reuses patient B's recorded WAV, visemes and bookmarks after checking
 the complete generated SSML for each B turn against the saved input.
 A changed utterance or bookmark sequence stops the replay. The other two
 voices use their regular CereProc synthesis paths.
+
+For study stimuli and observer pilots, select one of these two Jenny paths for
+patient B on every recording. A plain replay uses the local CereProc voice for
+B. Confirm the Jenny synthesis or cache log for each B utterance and check its
+visemes and bookmarks before selecting the final clip on the audio timeline.
 
 Without `-RecordVideo`, ordinary `-Replay`/`-GroupMI` uses a separate owned
 desktop subtitle overlay and still exports SRT/JSON. That overlay is not part of

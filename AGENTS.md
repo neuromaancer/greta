@@ -467,7 +467,11 @@ Transcript replay exports SRT/JSON using actual scheduled Audio timestamps and
 display names Facilitator/A/B. Study recordings use `-RecordVideo` to capture
 the full Ogre scene without visible subtitles. Use `-BurnSubtitles` with
 `-RecordVideo` for explicitly captioned demos. Keep timing artifacts private
-when distributing uncaptioned study clips. The local
+when distributing uncaptioned study clips. For observer-facing study clips
+and their rehearsals, use Azure Speech `en-US-JennyNeural` for patient B via
+`-AzurePython` or an exact SSML-matched `-AzureReplayFrom` recording. Keep
+the facilitator and patient A on their existing CereProc voices. Verify B's
+Jenny routing and per-utterance WAV and timing records before export. The local
 `integrations.gmit.export_video` encoder produces an MP4 with scheduled WAV
 audio; it refuses partial captures by default and never overwrites output.
 Use `-MeaningMiner` explicitly when semantic gestures are wanted, and retain

@@ -200,6 +200,25 @@ final class AzurePatientSpeech implements TTS {
     private void applyBookmarks() throws IOException {
         TimeMarker start = speech.getStart();
         TimeMarker end = speech.getEnd();
+        List<TimeMarker> anchors = new ArrayList<>();
+        Set<String> serialized = new HashSet<>();
+        for (Object element : speech.getSpeechElements()) {
+            if (!(element instanceof TimeMarker)) continue;
+            TimeMarker marker = (TimeMarker) element;
+            // Speech.toSSML deliberately omits the start sentinel at index 0.
+            if (marker == start) continue;
+            if (!serialized.add(marker.getName()))
+                throw new IOException("Duplicate Greta marker in Azure SSML " + marker.getName());
+            if (marker != start && marker != end) anchors.add(marker);
+        }
+        for (TimeMarker marker : speech.getTimeMarkers()) {
+            if (marker != start && marker != end && !serialized.contains(marker.getName()))
+                throw new IOException("Azure cannot safely order Greta marker " + marker.getName());
+        }
+        for (String marker : bookmarks.keySet()) {
+            if (!serialized.contains(marker))
+                throw new IOException("Azure returned an unknown bookmark " + marker);
+        }
         // Azure may omit consecutive bookmarks after the final spoken word.
         // Only markers in the punctuation/whitespace suffix can share the
         // measured start of trailing silence. Interior anchors are required.
@@ -210,19 +229,24 @@ final class AzurePatientSpeech implements TTS {
             if (element instanceof TimeMarker) suffix.add(((TimeMarker) element).getName());
             else if (!(element instanceof String) || ((String) element).codePoints().anyMatch(Character::isLetterOrDigit)) break;
         }
-        int recovered = 0;
-        for (TimeMarker marker : speech.getTimeMarkers()) {
-            if (marker == start || marker == end || bookmarks.containsKey(marker.getName())) continue;
-            if (trailingSilenceTicks < 0 || !suffix.contains(marker.getName()))
-                throw new IOException("Azure Speech omitted Greta's interior marker " + marker.getName());
-            bookmarks.put(marker.getName(), trailingSilenceTicks);
-            recovered++;
-        }
         if (!start.isConcretized()) start.setValue(0);
         long previous = 0;
-        for (TimeMarker marker : speech.getTimeMarkers()) {
-            if (marker == start || marker == end) continue;
-            long ticks = bookmarks.get(marker.getName());
+        int recovered = 0;
+        for (TimeMarker marker : anchors) {
+            Long recorded = bookmarks.get(marker.getName());
+            long ticks;
+            if (recorded == null) {
+                if (trailingSilenceTicks < 0 || !suffix.contains(marker.getName()))
+                    throw new IOException("Azure Speech omitted Greta's interior marker " + marker.getName());
+                // Azure's first zero-viseme may precede the final spoken
+                // bookmark by a sub-frame. Never move a valid anchor backward
+                // when recovering only the terminal punctuation suffix.
+                ticks = Math.max(trailingSilenceTicks, previous);
+                bookmarks.put(marker.getName(), ticks);
+                recovered++;
+            } else {
+                ticks = recorded;
+            }
             if (ticks < previous) throw new IOException("Azure bookmark times are out of speech order");
             marker.setValue(start.getValue() + ticks / (double) TICKS_PER_SECOND);
             previous = ticks;
