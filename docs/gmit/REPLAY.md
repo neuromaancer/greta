@@ -83,6 +83,10 @@ Run arguments. Keep the complete runtime `bin` as Working Directory. The same
 parent/child cleanup limitations as [the group demo](GROUP_MI.md#run-modular-from-netbeans)
 apply if the IDE forcibly kills the parent process.
 
+Add `-Dgmit.subtitles.hidden=true` to the NetBeans VM Options for a replay
+without the separate caption dialog. `-Dgmit.video.burnSubtitles=true` is also
+forwarded to the replay child when an IDE-owned recording route enables video.
+
 ## Azure Speech for patient B
 
 Pass `-AzurePython <absolute Windows python.exe>` to `Start-GMIT.ps1` with

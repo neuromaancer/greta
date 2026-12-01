@@ -24,20 +24,25 @@ while retaining synthesis, lip animation, audio scheduling and WAV output.
 The finished movie includes those WAVs as audible audio. Omit `-Muted` to hear
 the live run as well. Do not use the retired MODIFF launcher.
 
-`-RecordVideo` captures the actual Ogre scene and draws the active caption into
-each recorded frame. It suppresses the separate Java caption window. The resulting
-MP4 therefore has permanent subtitles inside the image, visible without loading
-an external subtitle track. Recording still opens Greta while it renders; it is
-not a headless renderer. Keep the run directory, including its WAV, image and JSON
-files, until encoding finishes. Cancellation/failure leaves partial evidence.
+`-RecordVideo` captures the actual Ogre scene without subtitles by default. It
+suppresses the separate Java caption window, so the exported study video contains
+only the scene and audio. The run still exports `subtitles.srt` and
+`subtitles.json` as transcript timing metadata. Add `-BurnSubtitles` when a
+review copy requires captions drawn permanently into the frames. Recording still
+opens Greta while it renders; it is not a headless renderer. Keep the run
+directory, including its WAV, image and JSON files, until encoding finishes.
+Cancellation/failure leaves partial evidence.
 
-Add `-FullHD` to `-RecordVideo` to render the scene and captions at
+For an on-screen replay without a caption window, add `-HideSubtitles`. This
+does not remove transcript timing metadata or affect speech scheduling.
+
+Add `-FullHD` to `-RecordVideo` to render the scene at
 1920 × 1080 directly from the Ogre camera. Without it, the default recording
 size is 920 × 576. Full HD writes uncompressed RGB (binary PPM) frames to
 keep compression off the playback thread. Each frame uses about 6.2 MB.
 Allow up to 9.4 GB per minute captured at 25 fps, plus diagnostics. The
-ordinary recorder uses PNG. Both produce a captioned H.264/AAC MP4 with
-the same export command.
+ordinary recorder uses PNG. Both produce an H.264/AAC MP4 with the same export
+command. `-BurnSubtitles` controls whether the recorded pixels include captions.
 
 For a controlled comparison against an earlier Jenny recording, use
 `-AzureReplayFrom <absolute prior run directory>` in place of `-AzurePython`.

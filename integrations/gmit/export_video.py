@@ -1,8 +1,8 @@
 """Encode a completed, locally captured Greta replay into an MP4.
 
-Frames already contain Java/Graphics2D subtitles.  This tool only validates the
-capture contract, preserves its measured timing through a concat timeline, and
-muxes scheduled PCM WAV files.  It never starts Greta, a model, or a browser.
+Frames may contain Java/Graphics2D subtitles. This tool validates the capture
+contract, preserves its measured timing through a concat timeline, and muxes
+scheduled PCM WAV files. It never starts Greta, a model, or a browser.
 """
 
 from __future__ import annotations
@@ -48,6 +48,7 @@ class Capture:
     manifest_path: Path
     subtitles_path: Path
     status: str
+    subtitles_burned_in: bool
     width: int
     height: int
     target_fps: int
@@ -144,8 +145,9 @@ def load_capture(run_dir: Path | str, *, allow_partial: bool = False) -> Capture
         raise VideoExportError("refusing partial capture; pass --allow-partial to export it explicitly")
     if manifest.get("clock") != "GretaTimer":
         raise VideoExportError("capture clock must be GretaTimer")
-    if manifest.get("subtitles_burned_in") is not True:
-        raise VideoExportError("subtitles_burned_in must be true")
+    subtitles_burned_in = manifest.get("subtitles_burned_in")
+    if not isinstance(subtitles_burned_in, bool):
+        raise VideoExportError("subtitles_burned_in must be a boolean")
     width = _require_int(manifest, "width")
     height = _require_int(manifest, "height")
     target_fps = _require_int(manifest, "target_fps")
@@ -221,7 +223,8 @@ def load_capture(run_dir: Path | str, *, allow_partial: bool = False) -> Capture
             raise VideoExportError("subtitle cue timing does not match audio")
         if cue.get("start_millis_from_first_audio") != item.start_ms - origin_ms or cue.get("end_millis_from_first_audio") != item.end_ms - origin_ms:
             raise VideoExportError("subtitle cue relative timing does not match audio")
-    return Capture(root, manifest_path, subtitles_path, status, width, height, target_fps, origin_ms, end_ms, tuple(frames), tuple(audio))
+    return Capture(root, manifest_path, subtitles_path, status, subtitles_burned_in,
+                   width, height, target_fps, origin_ms, end_ms, tuple(frames), tuple(audio))
 
 
 def _timeline(capture: Capture) -> ExportTimeline:
@@ -604,6 +607,7 @@ def export_video(
             "output_sha256": _sha256(temp_output),
             "manifest_sha256": _sha256(capture.manifest_path),
             "subtitles_sha256": _sha256(capture.subtitles_path),
+            "subtitles_burned_in": capture.subtitles_burned_in,
             "capture_status": capture.status,
             "video_duration_seconds": timeline.duration_seconds,
             "encoded_duration_seconds": actual_duration,

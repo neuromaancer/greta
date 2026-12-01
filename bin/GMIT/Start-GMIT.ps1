@@ -3,7 +3,7 @@ param(
     [switch]$DisableListenerGaze, [switch]$DisableListenerNods, [switch]$DisableTabletopArms,
     [switch]$MeaningMiner, [switch]$BoostGestureActivation, [switch]$DisableHandSafety,
     [switch]$VaryRestPoses, [int]$RestSeed = 711,
-    [switch]$Muted, [switch]$RecordVideo, [switch]$FullHD,
+    [switch]$Muted, [switch]$RecordVideo, [switch]$BurnSubtitles, [switch]$HideSubtitles, [switch]$FullHD,
     [string]$AzurePython, [string]$AzureReplayFrom,
     [ValidateSet('all','ideational-main','ideational-grounded','ideational-sparse')][string]$GestureAdmission,
     [string]$ModiffDirectory,
@@ -21,6 +21,8 @@ if ($RecordVideo -and ((-not ($GroupMI -or $Replay)) -or $Preview)) {
     throw '-RecordVideo requires a GroupMI/Replay run with speech.'
 }
 if ($FullHD -and -not $RecordVideo) { throw '-FullHD requires -RecordVideo.' }
+if ($BurnSubtitles -and -not $RecordVideo) { throw '-BurnSubtitles requires -RecordVideo.' }
+if ($BurnSubtitles -and $HideSubtitles) { throw 'Choose either -BurnSubtitles or -HideSubtitles.' }
 if ($BoostGestureActivation) {
     if (-not $MeaningMiner -or ($GestureAdmission -and $GestureAdmission -ne 'ideational-sparse')) {
         throw '-BoostGestureActivation requires -MeaningMiner with sparse gesture admission.'
@@ -158,6 +160,8 @@ try {
         if ($DisableHandSafety) { $arguments = @('-Dgmit.meaningminer.handSafety=false') + $arguments }
         if ($Muted) { $arguments = @('-Dgmit.audio.muted=true') + $arguments }
         if ($RecordVideo) { $arguments = @('-Dgmit.video.enabled=true') + $arguments }
+        if ($BurnSubtitles) { $arguments = @('-Dgmit.video.burnSubtitles=true') + $arguments }
+        if ($HideSubtitles) { $arguments = @('-Dgmit.subtitles.hidden=true') + $arguments }
         if ($FullHD) {
             # A 1080p Ogre readback creates a fresh 6 MiB array. Keep it
             # below G1's humongous-object threshold during timed BAP delivery.

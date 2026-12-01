@@ -248,6 +248,19 @@ class VideoExportTests(unittest.TestCase):
             )
             self.assertLessEqual(abs(float(json.loads(probe.stdout)["format"]["duration"]) - 1.88), 1 / 25 + 0.001)
 
+    def test_caption_free_capture_keeps_transcript_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "caption free"
+            root.mkdir()
+            _capture(root)
+            manifest_path = root / "video-frames.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["subtitles_burned_in"] = False
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            capture = load_capture(root)
+            self.assertFalse(capture.subtitles_burned_in)
+            self.assertFalse(json.loads(capture.manifest_path.read_text(encoding="utf-8"))["subtitles_burned_in"])
+
     def test_wide_paced_export_rejects_end_hold_not_present_in_capture(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "two turns"

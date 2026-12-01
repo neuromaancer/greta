@@ -10,9 +10,10 @@ excluded from current runs. Pure generation now runs from the MIT-licensed
 Its fifteen original few-shot pairs remain an ignored local asset; they are not
 published with the code. See [PURE.md](PURE.md) for provenance and startup.
 Transcript replay exports synchronized SRT/JSON. `-RecordVideo` captures the
-rendered scene with subtitles burned into its pixels, and the separate local
+rendered scene without subtitle pixels by default, and the separate local
 encoder produces an MP4 with synthesized audio. Display names are Facilitator,
-A, and B; see [SUBTITLES.md](SUBTITLES.md). MeaningMiner remains opt-in through
+A, and B. `-BurnSubtitles` opts in to burned-in captions. See
+[SUBTITLES.md](SUBTITLES.md). MeaningMiner remains opt-in through
 `-MeaningMiner`; subtitles alone do not enable semantic gestures. Current
 profiles give each speaker a different reach, tempo, fluidity and power.
 All actors start and finish with both palms down on the table. The nominal
@@ -327,6 +328,10 @@ Run Project (F6) starts the seated conversation automatically. Cancel with the
 caption's Stop button and allow the parent launcher to restore its scratch files.
 Full instructions and forced-stop recovery are in
 [GROUP_MI.md](GROUP_MI.md#run-modular-from-netbeans).
+
+To omit the separate caption dialog in an IDE replay, append
+`-Dgmit.subtitles.hidden=true` to VM Options. The NetBeans child forwards this
+property and `-Dgmit.video.burnSubtitles=true` when present.
 
 The previous XML argument
 `"Configurations\Greta\GMIT\GMIT - 3 characters - CereProc.xml"` still opens

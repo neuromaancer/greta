@@ -18,13 +18,14 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
 
-/** Local, timestamped Ogre frames with pixel subtitles; encoding is external. */
+/** Local, timestamped Ogre frames with optional pixel subtitles; encoding is external. */
 public final class ReplayVideo {
     private static final int MAX_FRAMES = 15000;
     private static final int FRAME_MILLIS = 40;
     private final File frames;
     private final File manifest;
     private final boolean fullHD = Boolean.getBoolean("gmit.video.fullHD");
+    private final boolean burnSubtitles = Boolean.getBoolean("gmit.video.burnSubtitles");
     private final List<String> frameRows = new ArrayList<String>();
     private final List<String> audioRows = new ArrayList<String>();
     private int width, height;
@@ -61,11 +62,12 @@ public final class ReplayVideo {
 
         String name = String.format(Locale.ROOT, "frame-%06d.%s", frameRows.size() + 1, fullHD ? "ppm" : "png");
         File file = new File(frames, name);
+        String visibleSubtitle = burnSubtitles ? subtitle : "";
         if (fullHD) {
-            writePpm(file, w, h, rgb, subtitle);
+            writePpm(file, w, h, rgb, visibleSubtitle);
         } else {
             BufferedImage image = sceneImage(w, h, rgb);
-            draw(image, subtitle);
+            draw(image, visibleSubtitle);
             writeFrame(image, file);
         }
         width = w;
@@ -216,7 +218,7 @@ public final class ReplayVideo {
 
     private void write(boolean complete) throws Exception {
         String json = "{\n\"schema_version\":1,\n\"status\":\"" + (complete ? "completed" : "partial")
-                + "\",\n\"clock\":\"GretaTimer\",\n\"subtitles_burned_in\":true,\n"
+                + "\",\n\"clock\":\"GretaTimer\",\n\"subtitles_burned_in\":" + burnSubtitles + ",\n"
                 + "\"width\":" + width + ",\n\"height\":" + height + ",\n\"target_fps\":25,\n"
                 + "\"first_audio_start_greta_timer_millis\":" + (firstAudio < 0 ? "null" : firstAudio)
                 + ",\n\"capture_end_greta_timer_millis\":" + (captureEnd < 0 ? "null" : captureEnd)

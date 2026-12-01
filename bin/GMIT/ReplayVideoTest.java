@@ -4,13 +4,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import javax.imageio.ImageIO;
 
-/** Headless recording checks, including evidence that text changes PNG pixels. */
+/** Headless recording checks for caption-free and captioned pixels. */
 public final class ReplayVideoTest {
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
     }
 
     public static void main(String[] args) throws Exception {
+        System.clearProperty("gmit.video.burnSubtitles");
+        System.clearProperty("gmit.video.fullHD");
         File directory = Files.createTempDirectory("replay-video-test-").toFile();
         ReplayVideo recording = new ReplayVideo(directory);
         int width = 640, height = 240;
@@ -28,13 +30,12 @@ public final class ReplayVideoTest {
 
         BufferedImage image = ImageIO.read(new File(directory, "video-frames/frame-000001.png"));
         require((image.getRGB(0, 0) & 0xffffff) == 0x164678, "subtitle burn changed unrelated scene pixels");
-        int brightPixels = 0;
-        for (int y = height / 2; y < height; y++) for (int x = 0; x < width; x++) {
+        int changedPixels = 0;
+        for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
             int pixel = image.getRGB(x, y);
-            if (((pixel >> 16) & 255) > 220 && ((pixel >> 8) & 255) > 220 && (pixel & 255) > 220)
-                brightPixels++;
+            if ((pixel & 0xffffff) != 0x164678) changedPixels++;
         }
-        require(brightPixels > 20, "manifest flag alone is insufficient: caption pixels must exist");
+        require(changedPixels == 0, "default recording must not draw caption pixels");
 
         boolean rejectedBackwards = false;
         try { recording.frame(width, height, rgb, 43, "bad time"); }
@@ -49,6 +50,8 @@ public final class ReplayVideoTest {
         require(json.contains("\"greta_timer_millis\":44") && json.contains("\"capture_end_greta_timer_millis\":91"),
                 "real capture endpoint must follow the last frame");
         require(json.contains("event\\n\\\"one"), "event metadata must remain valid escaped JSON");
+        require(json.contains("\"subtitles_burned_in\":false"),
+                "caption-free capture must report its pixel mode");
 
         boolean rejectedOverwrite = false;
         try { new ReplayVideo(directory); }
@@ -74,19 +77,39 @@ public final class ReplayVideoTest {
         require(failedSubtitleJson.contains("\"status\": \"partial\"")
                         && failedVideoJson.contains("\"status\":\"partial\""),
                 "a later finalizer failure must downgrade both artifacts");
-        File rgbFile = new File(directory, "sample.ppm");
-        ReplayVideo.writePpm(rgbFile, width, height, rgb, "A: A visible HD caption.");
-        byte[] fullFrame = Files.readAllBytes(rgbFile.toPath());
+        File hdDirectory = Files.createTempDirectory("replay-video-hd-clean-").toFile();
+        System.setProperty("gmit.video.fullHD", "true");
+        ReplayVideo hdClean = new ReplayVideo(hdDirectory);
+        hdClean.frame(width, height, rgb, 44, "A: This must not be visible.");
+        byte[] fullFrame = Files.readAllBytes(new File(hdDirectory, "video-frames/frame-000001.ppm").toPath());
         byte[] header = ("P6\n" + width + " " + height + "\n255\n").getBytes(StandardCharsets.US_ASCII);
         require(fullFrame.length == header.length + width * height * 3, "complete RGB frame");
         int start = header.length;
         require(fullFrame[start] == 22 && fullFrame[start + 1] == 70 && fullFrame[start + 2] == 120,
                 "HD preserves the three source color channels");
-        boolean captionInk = false;
-        for (int i = start + width * (height / 2) * 3; i < fullFrame.length; i += 3) {
-            if ((fullFrame[i] & 255) > 200) { captionInk = true; break; }
+        for (int i = start; i < fullFrame.length; i += 3) {
+            require(fullFrame[i] == 22 && fullFrame[i + 1] == 70 && fullFrame[i + 2] == 120,
+                    "default Full HD recording must not draw caption pixels");
         }
-        require(captionInk, "HD caption must be burned into recorded RGB pixels");
+
+        System.setProperty("gmit.video.burnSubtitles", "true");
+        File captionDirectory = Files.createTempDirectory("replay-video-captioned-").toFile();
+        ReplayVideo captioned = new ReplayVideo(captionDirectory);
+        captioned.frame(width, height, rgb, 44, "Facilitator: These words are burned into the image.");
+        byte[] captionedFrame = Files.readAllBytes(new File(captionDirectory, "video-frames/frame-000001.ppm").toPath());
+        int brightPixels = 0;
+        for (int index = start + width * (height / 2) * 3; index < captionedFrame.length; index += 3) {
+            if ((captionedFrame[index] & 255) > 220 && (captionedFrame[index + 1] & 255) > 220
+                    && (captionedFrame[index + 2] & 255) > 220)
+                brightPixels++;
+        }
+        require(brightPixels > 20, "explicit caption mode must draw Full HD caption pixels");
+        String captionedJson = new String(Files.readAllBytes(new File(captionDirectory, "video-frames.json").toPath()),
+                StandardCharsets.UTF_8);
+        require(captionedJson.contains("\"subtitles_burned_in\":true"),
+                "captioned capture must report its pixel mode");
+        System.clearProperty("gmit.video.burnSubtitles");
+        System.clearProperty("gmit.video.fullHD");
         System.out.println("ReplayVideoTest PASS");
     }
 }

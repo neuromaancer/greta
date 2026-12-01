@@ -464,8 +464,10 @@ Preserve model identity, generation options, seeds, GMIT revision, and original
 rows in local receipts. Offline replay must work with the model server stopped.
 See `docs/gmit/PURE.md` for source provenance and the current startup path.
 Transcript replay exports SRT/JSON using actual scheduled Audio timestamps and
-display names Facilitator/A/B. `-RecordVideo` burns those captions into captured
-Ogre pixels, without the separate subtitle dialog. The local
+display names Facilitator/A/B. Study recordings use `-RecordVideo` to capture
+the full Ogre scene without visible subtitles. Use `-BurnSubtitles` with
+`-RecordVideo` for explicitly captioned demos. Keep timing artifacts private
+when distributing uncaptioned study clips. The local
 `integrations.gmit.export_video` encoder produces an MP4 with scheduled WAV
 audio; it refuses partial captures by default and never overwrites output.
 Use `-MeaningMiner` explicitly when semantic gestures are wanted, and retain

@@ -658,7 +658,8 @@ public final class SmokeProbe {
                     new Class<?>[]{double.class, double.class}, 0.0, -17.0);
         }
         boolean videoEnabled = Boolean.getBoolean("gmit.video.enabled");
-        Caption caption = scenario == null || videoEnabled ? null : new Caption(scenario.title);
+        boolean subtitlesHidden = Boolean.getBoolean("gmit.subtitles.hidden");
+        Caption caption = scenario == null || videoEnabled || subtitlesHidden ? null : new Caption(scenario.title);
         if (scenario != null) { SeatedScene.install(objects); ListenerGaze.install(objects); }
         if (System.getProperty("gmit.modiff.dir") != null) {
             if (scenario == null) throw new IllegalArgumentException("MODIFF requires the seated scenario");
