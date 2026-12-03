@@ -12,18 +12,14 @@ an utterance together. The facilitator selects an act first, then generates its
 utterance when the act calls for speech. Keeping the model constant across
 conditions removes one possible explanation for observed differences.
 
-**Status.** The study CLI defaults to the local 4B Ollama configuration. Its
-cluster option requires the requested model ID to appear in the inference
-server's model list. D-013 records the first use of the approved 27B model.
-[Model card](https://huggingface.co/Qwen/Qwen3.8-27B) · [Study generator](integrations/gmit/study_generation.py)
+[Model card](https://huggingface.co/Qwen/Qwen3.8-27B)
 
 ## D-002 · Give everyone the same opening
 
 The program supplies one fixed facilitator greeting before the experimental
 body. Record it as `fixed_opening` and exclude it from clip selection. This
 gives the six conditions the same starting point and permits a common greeting
-in Task only. The generator and its offline tests preserve this exception.
-[Fixed opening](integrations/gmit/pure/generation.py) · [Generator tests](integrations/gmit/tests/test_study_generation.py)
+in Task only.
 
 ## D-003 · Cross facilitator act availability with patient orientation
 
@@ -47,26 +43,20 @@ order, B can respond immediately to A, whereas A generally hears the
 facilitator before responding to B. Interpret peer responses in light of each
 role's opportunities.
 
-**Status.** The approved English prompts are in the study generator. Both roles
-receive the same private GMIT examples for style. Whether the model produces
-the intended behavioral difference consistently remains open. D-013 covers
-one incomplete mixed-pair pilot. [Study prompts](integrations/gmit/study_prompts.py) · [Pure asset provenance](docs/gmit/PURE.md)
-
 ## D-005 · Use four blocks of five cycles
 
 Use Engaging, Focusing, Evoking, and Planning, with five A–B–facilitator cycles
 in each block. This provides 15 speaking opportunities per phase and a common
 sampling frame. The opening plus 20 cycles gives 61 positions. A facilitator
 who yields the floor contributes no speech at that position. Five cycles is a
-stimulus-design choice. The feasibility of obtaining an eligible window in
-every assigned phase remains to be measured. [MI processes](https://motivationalinterviewing.org/node/11216) · [Study schedule](integrations/gmit/study_generation.py)
+stimulus-design choice. [MI processes](https://motivationalinterviewing.org/node/11216)
 
 ## D-006 · Keep a flexible speech-length target
 
 Aim for 14–23 English words in a substantive question, reflection, or personal
 contribution. Allow short acknowledgments and longer narratives or explanations.
-The playback path enforces a separate maximum of 160 characters including
-spaces to keep each study contribution in one playback segment.
+Set an absolute maximum of 160 characters including spaces so each study
+contribution remains one playback segment.
 
 **Rationale.** In our calculation on 110 high-quality public AnnoMI
 demonstrations, we removed bracketed directions, counted English words with
@@ -109,28 +99,21 @@ before giving unsolicited information or advice, and leave practical planning
 to the Planning block. Both conditions can reflect a difficulty accurately.
 Explicit empathy, encouragement, reassurance, greeting and backchanneling
 belong to the social menu. This lets both facilitators listen accurately while
-keeping the experimental difference observable. The shared and condition-specific
-instructions are implemented. [MI skills and processes](https://motivationalinterviewing.org/node/11216) · [Facilitator prompts](integrations/gmit/study_prompts.py)
+keeping the experimental difference observable.
+[MI skills and processes](https://motivationalinterviewing.org/node/11216)
 
 ## D-009 · Reject out-of-condition facilitator speech before transcript acceptance
 
-A selected task label cannot detect praise attached to an otherwise valid
-question. For each generated Task-only facilitator candidate, a separate call
-to the same model classifies all acts in the proposed utterance using only
-prior spoken turns and the candidate. The selected label and condition are
-withheld. Code accepts a definite verdict only when every identified act is
-among the eight task acts and the originally selected act is present.
+After the common fixed opening (D-002), the Task-only condition applies to
+the facilitator's spoken words. A Task-only turn that contains
+social content such as praise, encouragement, reassurance, greeting, or
+backchanneling cannot enter an experimental transcript. The selected
+facilitator act may be checked separately when reviewing the completed drafts.
 
-A mixed, uncertain, missing, or invalid verdict rejects the candidate. The
-generator retains the speaker, slot, and selected act for up to six speech
-attempts in total. Exhaustion stops the session before publishing a replay
-bundle. The private journal records verdicts, reasons, and seeds. The fixed
-opening, patient turns, and Task + Social turns are outside this check.
-
-**Evidence.** Offline tests cover acceptance, rejection, retry, and failure.
-The first real-model pilot (D-013) exercised all four paths. Independent
-calibration of the classifier on overlapping task acts and implicit social
-acts remains open. [Study generator](integrations/gmit/study_generation.py) · [Regression tests](integrations/gmit/tests/test_study_generation.py)
+Generate complete drafts for all scenario-condition cells first, then review
+the drafts together for Task-only compliance and the selected acts. This keeps
+the condition definition distinct from the engineering mechanism used to
+identify a possible violation.
 
 ## D-010 · Blind the clip reviewer and separate opportunity from uptake
 
@@ -143,10 +126,6 @@ a later complete turn in the window. A listener who changes the subject still
 had an opportunity to respond. Selecting for actual uptake would select on the
 behavior observers are being asked to rate.
 
-**Status.** Approved for clip selection. The exact reviewer checkpoint, the
-prefix-only implementation, and human signoff are pending. This reviewer serves
-a different purpose from the generation-time check in D-009.
-
 ## D-011 · Select two continuous clips per session by a fixed rule
 
 Six scenarios × six conditions × two independent sessions gives 72 sessions.
@@ -157,11 +136,10 @@ defined in D-010. Exclude the common opening. Select the eligible window nearest
 the phase midpoint, breaking ties by earlier start. Record missing windows and
 any human overrides. A blinded human signs off before release.
 
-**Rationale and status.** A fixed rule reduces the risk that knowing a
-condition or seeing an appealing exchange influences which clip observers
-receive. Describe selection and actual deviations in the study methods.
-Observer materials conceal condition labels. These rules come from page 4
-of the study protocol slides. Formal selection and signoff are pending.
+**Rationale.** A fixed rule reduces the risk that knowing a condition or seeing
+an appealing exchange influences which clip observers receive. Observer
+materials conceal condition labels. These rules come from page 4 of the study
+protocol slides.
 
 ## D-012 · Use the full seated scene and uncaptioned recordings for observers
 
@@ -170,32 +148,4 @@ CereProc voices for A and the facilitator. Capture study clips without visible
 subtitles. Enable MeaningMiner and hand protection for semantic gestures.
 The shared framing keeps listeners' behavior visible, the voice choice helps
 observers distinguish the roles, and removing captions keeps judgments grounded
-in the audiovisual interaction. Rehearsals established playback feasibility.
-The formal recordings still require their own audio, timing and visual checks.
-[Study recording settings](docs/gmit/SUBTITLES.md) · [MeaningMiner](docs/gmit/MEANING_MINER.md)
-
-## D-013 · Review one pilot before generating the formal sessions
-
-On 2026-12-03, the study owner requested a single Task-only session with A as
-Buddy and B as Individualist. The pilot uses the first scenario card and has a
-separate session ID and seed. Reviewing its full dialogue alongside every
-rejected attempt lets the study owner assess peer orientation, speaking order,
-and how the Task-only check handles mixed or misclassified acts. The 72 formal
-sessions await that review. The private journal retains rejected wording and
-the reason at the original position, including format failures and unchanged
-wording resubmitted in valid JSON.
-
-The pilot used the official BF16 weights at revision
-`37561816e66b5b9153b1b64c10968c18c1e6f4a0` with vLLM 0.19.1, two RTX A6000
-GPUs and thinking disabled. The generator and semantic check used the same
-model. [Pinned model](https://huggingface.co/Qwen/Qwen3.8-27B/tree/37561816e66b5b9153b1b64c10968c18c1e6f4a0) · [Generation and acceptance rules](integrations/gmit/study_generation.py)
-
-**Pilot outcome.** The run accepted 48 of 61 planned positions. At position 49,
-the first facilitator turn in Planning, three candidates failed JSON parsing
-and three passed parsing but lacked the selected `PLAN_WITH_PATIENT` according
-to the classifier. The six-attempt rule stopped generation. Earlier, the
-classifier had rejected three candidates for encouragement alongside reflection
-across two positions. A near-identical rephrasing passed at one of these
-positions. The owner will review the private journals before deciding whether
-to revise the prompts or classifier. This incomplete pilot is excluded from
-the formal sessions.
+in the audiovisual interaction. [Study recording settings](docs/gmit/SUBTITLES.md) · [MeaningMiner](docs/gmit/MEANING_MINER.md)

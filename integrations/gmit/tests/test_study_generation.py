@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import json
 import tempfile
 import unittest
@@ -6,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
-from integrations.gmit.study_generation import generate, main, request_seed, validate_speech
+from integrations.gmit.study_generation import generate, main, request_seed, review_draft, validate_draft_speech, validate_speech
 from integrations.gmit.pure.generation import FIXED_OPENING_TEXT
 
 
@@ -19,6 +20,111 @@ class StudyGenerationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "current phase"):
             validate_speech("What would you replace the beef with?", [], "Engaging")
         validate_speech("What would you replace the beef with?", [], "Planning")
+        validate_draft_speech("A short draft contribution.")
+
+    def test_draft_skips_task_only_gate_but_keeps_turn_structure(self):
+        card = dict(topic="topic", paired_scope="scope", shared_context="context")
+        for side in "ab":
+            card[f"patient_{side}_neutral_start"] = "start"
+            card[f"patient_{side}_practical_barriers"] = "time"
+        review_calls = []
+
+        class Model:
+            def chat(self, messages, *, temperature, seed):
+                if temperature == 0:
+                    review_calls.append(seed)
+                    return json.dumps({"acts": ["ACK_ENCOURAGE"], "uncertain": False})
+                if temperature == 0.4:
+                    return json.dumps({"act": "REFLECTION"})
+                if "Your circumstances:" in messages[0]["content"]:
+                    return json.dumps({"act": "PERSONAL_INFO", "text": f"My contribution is {seed}."})
+                return json.dumps({"text": f"You are doing well with contribution {seed}."})
+
+        rows = generate(Model(), card, dict(facilitator_mode="task_only", patient_pairing="BI"), [],
+                        lambda row: None, base_seed=6, draft=True)
+        self.assertEqual(len(rows), 61)
+        self.assertEqual(review_calls, [])
+
+    def test_posthoc_review_never_marks_non_task_as_compliant(self):
+        with tempfile.TemporaryDirectory() as folder:
+            destination = Path(folder)
+            rows = [
+                dict(speaker="Therapist", source_turn=1, text=FIXED_OPENING_TEXT, source_kind="fixed_opening", act="GREET_CLOSE", stage="Opening"),
+                dict(speaker="Patient A", source_turn=2, text="My weekday meals feel rushed.", source_kind="llm", act="PERSONAL_INFO", stage="Engaging"),
+                dict(speaker="Therapist", source_turn=3, text="You are doing well with this.", source_kind="llm", act="REFLECTION", stage="Engaging"),
+            ]
+            draft_path = destination / "draft.jsonl"
+            draft_path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+            (destination / "receipt.json").write_text(json.dumps({
+                "kind": "unreviewed-study-draft",
+                "facilitator_mode": "task_only",
+                "draft_sha256": hashlib.sha256(draft_path.read_bytes()).hexdigest(),
+                "seed": 8,
+                "model": "unit-model",
+            }))
+
+            class Model:
+                def chat(self, messages, *, temperature, seed):
+                    return json.dumps({"acts": ["REFLECTION", "ACK_ENCOURAGE"], "uncertain": False})
+
+            review_draft(Model(), destination, base_seed=8)
+            review = json.loads((destination / "review.jsonl").read_text().splitlines()[-1])
+            self.assertFalse(review["pure_task"])
+            self.assertFalse(review["task_only_compliant"])
+            self.assertTrue(review["needs_manual_review"])
+            self.assertEqual((review["draft_sha256"], review["seed"], review["model"]),
+                             (hashlib.sha256(draft_path.read_bytes()).hexdigest(), 8, "unit-model"))
+
+    def test_failed_posthoc_review_leaves_no_partial_result(self):
+        with tempfile.TemporaryDirectory() as folder:
+            destination = Path(folder)
+            rows = [
+                dict(speaker="Therapist", source_turn=1, text=FIXED_OPENING_TEXT, source_kind="fixed_opening", act="GREET_CLOSE", stage="Opening"),
+                dict(speaker="Therapist", source_turn=2, text="What matters most to you?", source_kind="llm", act="ASK_INFO", stage="Engaging"),
+            ]
+            draft_path = destination / "draft.jsonl"
+            draft_path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+            (destination / "receipt.json").write_text(json.dumps({
+                "kind": "unreviewed-study-draft",
+                "facilitator_mode": "task_only",
+                "draft_sha256": hashlib.sha256(draft_path.read_bytes()).hexdigest(),
+                "seed": 8,
+                "model": "unit-model",
+            }))
+
+            class FailingModel:
+                def chat(self, messages, *, temperature, seed):
+                    raise RuntimeError("interrupted")
+
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                review_draft(FailingModel(), destination, base_seed=8)
+            self.assertFalse((destination / "review.jsonl").exists())
+            self.assertFalse(list(destination.glob(".review-*.jsonl")))
+
+    def test_posthoc_review_requires_frozen_draft(self):
+        with tempfile.TemporaryDirectory() as folder:
+            destination = Path(folder)
+            draft_path = destination / "draft.jsonl"
+            draft_path.write_text("{}\n")
+            (destination / "receipt.json").write_text(json.dumps({
+                "kind": "unreviewed-study-draft",
+                "facilitator_mode": "task_only",
+                "draft_sha256": "different",
+            }))
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                review_draft(object(), destination, base_seed=8)
+            self.assertFalse((destination / "review.jsonl").exists())
+
+    def test_strict_vllm_requests_keep_existing_options(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            prefix = "integrations.gmit.study_generation."
+            with patch(prefix + "OpenAICompatibleChatClient") as client, patch(prefix + "_read_openai_compatible_identity", return_value={}):
+                with self.assertRaises(FileNotFoundError):
+                    main(["--scenario-cards", str(root / "missing-cards.csv"), "--slots", str(root / "missing-slots.csv"),
+                          "--output-dir", str(root / "result"), "--session-id", "test", "--seed", "42",
+                          "--llm-provider", "openai-compatible", "--llm-base-url", "http://127.0.0.1:8000/v1"])
+            self.assertEqual(client.call_args.kwargs["base_options"], {"max_tokens": 256, "seed": 42})
 
     def test_cells_and_silent_floor(self):
         card = dict(topic="topic-X", paired_scope="scope", shared_context="different households",

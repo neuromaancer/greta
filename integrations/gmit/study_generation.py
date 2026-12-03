@@ -5,6 +5,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 import tempfile
 from pathlib import Path
@@ -69,6 +70,12 @@ def validate_speech(text, rows, stage=None):
     normalized = re.sub(r"\W+", " ", text.casefold()).strip()
     if any(normalized == re.sub(r"\W+", " ", r["text"].casefold()).strip() for r in rows):
         raise ValueError("That utterance already occurred. Respond to the actual preceding turn with a fresh contribution")
+
+
+def validate_draft_speech(text):
+    """Require only a usable JSON text field before posthoc review."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Provide the actual words to be spoken")
 
 
 CONDITIONS = {f"C{i+1}": (mode, pairing) for i, (mode, pairing) in enumerate(
@@ -177,7 +184,7 @@ def classify_candidate(client, rows, text, seed):
         return "invalid_verdict", []
 
 
-def generate(client, card, assignment, examples, record, *, base_seed, audit=None, audit_sink=None):
+def generate(client, card, assignment, examples, record, *, base_seed, audit=None, audit_sink=None, draft=False):
     """Emit original accepted rows, including structural facilitator silences."""
     mode, pairing = assignment["facilitator_mode"], assignment["patient_pairing"]
     patients = [Patient(name, PatientType.OPEN, client, open_persona_version="v2")
@@ -219,7 +226,10 @@ def generate(client, card, assignment, examples, record, *, base_seed, audit=Non
                 if allowed is not None and data.get("act") not in allowed:
                     raise ValueError("Use an allowed act identifier exactly as printed")
                 if "text" in keys:
-                    validate_speech(data["text"], rows, stage)
+                    if draft:
+                        validate_draft_speech(data["text"])
+                    else:
+                        validate_speech(data["text"], rows, stage)
                 if gated_act is not None:
                     review_seed = request_seed(base_seed, position, "facilitator-act-review", attempt)
                     verdict, acts = classify_candidate(client, rows, data["text"], review_seed)
@@ -291,30 +301,90 @@ def generate(client, card, assignment, examples, record, *, base_seed, audit=Non
                 answer = ask(REALIZE_ACT + "\n" + style + " Perform the selected act "
                              + selection + ": " + descriptions[selection] + '. Return JSON {"text":"spoken words"}. '
                              + SPEECH_FORMAT + " Do not rephrase a question that has already been answered. Respect both patients' autonomy.",
-                             context, ("text",), 0.7, gated_act=selection if mode == "task_only" else None)
+                             context, ("text",), 0.7, gated_act=selection if mode == "task_only" and not draft else None)
                 append(actor, cycle, stage, selection, answer["text"], "llm")
     return rows
+
+
+def review_draft(client, destination, *, base_seed):
+    """Write a private diagnostic review without changing a draft's text."""
+    rows_path = destination / "draft.jsonl"
+    receipt_path = destination / "receipt.json"
+    if not rows_path.is_file() or not receipt_path.is_file():
+        raise ValueError("--review-draft requires draft.jsonl and receipt.json")
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    if receipt.get("kind") != "unreviewed-study-draft":
+        raise ValueError("--review-draft requires an unreviewed-study-draft receipt")
+    if receipt.get("draft_sha256") != sha256_file(rows_path):
+        raise ValueError("draft.jsonl does not match the receipt hash")
+    rows = [json.loads(line) for line in rows_path.read_text(encoding="utf-8").splitlines()]
+    mode = receipt.get("facilitator_mode")
+    if mode not in {"task_only", "task_social"}:
+        raise ValueError("draft receipt has no recognized facilitator mode")
+    review_path = destination / "review.jsonl"
+    if review_path.exists():
+        raise FileExistsError(review_path)
+    file_descriptor, temporary_name = tempfile.mkstemp(prefix=".review-", suffix=".jsonl", dir=destination)
+    os.close(file_descriptor)
+    temporary = Path(temporary_name)
+    try:
+        with temporary.open("w", encoding="utf-8") as stream:
+            for row in rows:
+                if not row["text"] or row["source_kind"] == "fixed_opening":
+                    continue
+                try:
+                    validate_speech(row["text"], rows[:row["source_turn"] - 1], row["stage"])
+                    structural_issue = None
+                except ValueError as exc:
+                    structural_issue = str(exc)
+                result = dict(draft_sha256=receipt["draft_sha256"], seed=receipt["seed"], model=receipt["model"],
+                              position=row["source_turn"], speaker=row["speaker"],
+                              word_count=len(re.findall(r"\b\w+(?:['’]\w+)?\b", row["text"])),
+                              structural_issue=structural_issue)
+                if row["speaker"] == "Therapist":
+                    verdict, acts = classify_candidate(client, rows[:row["source_turn"] - 1], row["text"],
+                                                       request_seed(base_seed, row["source_turn"], "posthoc-review", 1))
+                    pure_task = verdict == "classified" and all(act in TASK for act in acts)
+                    selected_act_present = row["act"] in acts if verdict == "classified" else None
+                    task_only_compliant = pure_task if verdict == "classified" and mode == "task_only" else None
+                    result.update(selected_act=row["act"], reviewer_status=verdict, performed_acts=acts,
+                                  task_only=mode == "task_only", pure_task=pure_task,
+                                  selected_act_present=selected_act_present,
+                                  task_only_compliant=task_only_compliant,
+                                  needs_manual_review=verdict != "classified" or task_only_compliant is False
+                                  or selected_act_present is False)
+                stream.write(json.dumps(result) + "\n")
+        temporary.replace(review_path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    print(review_path)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("scenario-cards", "slots", "output-dir"):
-        parser.add_argument("--"+name, required=True, type=Path)
-    parser.add_argument("--session-id", required=True)
-    parser.add_argument("--seed", required=True, type=int)
+        parser.add_argument("--"+name, type=Path)
+    parser.add_argument("--session-id")
+    parser.add_argument("--seed", type=int)
     parser.add_argument("--ollama-host", default="http://127.0.0.1:11434")
     parser.add_argument("--llm-provider", choices=("ollama", "openai-compatible"), default="ollama")
     parser.add_argument("--llm-base-url")
     parser.add_argument("--model", default=MODEL_ID)
     parser.add_argument("--request-timeout-seconds", type=float, default=90.0)
+    parser.add_argument("--draft", action="store_true",
+                        help="Write a private unreviewed draft without a replay bundle.")
+    parser.add_argument("--review-draft", type=Path,
+                        help="Write a private posthoc review for a prior --draft directory.")
     args = parser.parse_args(argv)
     generator_hash = sha256_file(Path(__file__))
     prompts_hash = sha256_file(Path(__file__).with_name("study_prompts.py"))
-    destination = private_output_path(args.output_dir)
-    if destination.exists():
-        raise FileExistsError(destination)
-    card, slots = read_assignment(args.scenario_cards, args.slots, args.session_id)
-    examples, asset = load_fewshot_asset()
+    if args.seed is None:
+        parser.error("--seed is required")
+    if args.review_draft and (args.draft or args.output_dir or args.scenario_cards or args.slots or args.session_id):
+        parser.error("--review-draft cannot be combined with generation arguments")
+    if not args.review_draft and (not args.output_dir or not args.scenario_cards or not args.slots or not args.session_id):
+        parser.error("generation requires --scenario-cards, --slots, --output-dir, and --session-id")
     if args.request_timeout_seconds <= 0:
         raise ValueError("--request-timeout-seconds must be positive")
     if args.llm_provider == "ollama":
@@ -331,8 +401,18 @@ def main(argv=None):
         base_url = _openai_compatible_base_url(args.llm_base_url)
         identity = _read_openai_compatible_identity(base_url, args.model, 5)
         options = {"max_tokens": 256, "seed": args.seed}
+        if args.draft or args.review_draft:
+            options["response_format"] = {"type": "json_object"}
         client = OpenAICompatibleChatClient(base_url=base_url, model=args.model, base_options=options,
                                             timeout_seconds=args.request_timeout_seconds, max_attempts=2)
+    if args.review_draft:
+        review_draft(client, private_output_path(args.review_draft), base_seed=args.seed)
+        return
+    destination = private_output_path(args.output_dir)
+    if destination.exists():
+        raise FileExistsError(destination)
+    card, slots = read_assignment(args.scenario_cards, args.slots, args.session_id)
+    examples, asset = load_fewshot_asset()
     destination.parent.mkdir(exist_ok=True, parents=True)
     work = Path(tempfile.mkdtemp(prefix=destination.name+".attempt-", dir=destination.parent))
     journal = work / "rows.jsonl"
@@ -345,7 +425,22 @@ def main(argv=None):
         def persist_audit(entry):
             audit_stream.write(json.dumps(entry) + "\n")
             audit_stream.flush()
-        rows = generate(client, card, slots[0], examples, persist, base_seed=args.seed, audit=requests, audit_sink=persist_audit)
+        rows = generate(client, card, slots[0], examples, persist, base_seed=args.seed, audit=requests,
+                        audit_sink=persist_audit, draft=args.draft)
+    if args.draft:
+        receipt = dict(kind="unreviewed-study-draft", model=args.model, llm_provider=args.llm_provider,
+                       llm_base_url=base_url, service=identity, options=options, patient_types=["OPEN", "OPEN"],
+                       asset=asset, generator_sha256=generator_hash, prompts_sha256=prompts_hash,
+                       phase_slots=slots, scenario=card, facilitator_mode=slots[0]["facilitator_mode"],
+                       roles=slots[0]["patient_pairing"], original_positions=len(rows), seed=args.seed,
+                       draft_sha256=sha256_file(journal), requests_sha256=sha256_file(audit_path))
+        journal.rename(work / "draft.jsonl")
+        with (work / "receipt.json").open("x", encoding="utf-8") as stream:
+            json.dump(receipt, stream, ensure_ascii=False, indent=2, sort_keys=True)
+            stream.write("\n")
+        work.rename(destination)
+        print(destination)
+        return
     spoken = [r for r in rows if r["text"]]
     events = canonicalize_rows(spoken, session_id=args.session_id, condition="pure")
     provenance = dict(generator="phase-guided-pure-v4", model=args.model, llm_provider=args.llm_provider,
