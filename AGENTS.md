@@ -572,6 +572,11 @@ Reuse an equivalent existing record when available. Follow GMIT's continuity
 rules when work involves it, subject to the user's current scope; do not put
 private content in public documentation.
 
+Keep the root `DECISIONS.md` current when a study protocol decision is approved
+or revised. Record its date, scope, rationale, supporting references when
+available, and implementation or validation status. Link a superseding decision
+to the earlier one. Keep private study inputs and individual run outputs local.
+
 Run only key checks that address current risks: actor/content/order preservation,
 duplicates and failures, actual loaded artifacts, and isolation of basic
 behavior. Do not add excessive tests for simple configuration changes or perform
