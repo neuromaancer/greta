@@ -16,13 +16,14 @@ from .generation import (
     package_provenance,
 )
 from .episode import run_round_robin_episode
-from .ollama import OllamaChatClient
+from .ollama import OllamaChatClient, OpenAICompatibleChatClient
 
 __all__ = [
     "DEFAULT_FEWSHOT_PATH",
     "FIXED_OPENING_TEXT",
     "REQUIRED_FEWSHOT_PAIR_COUNT",
     "OllamaChatClient",
+    "OpenAICompatibleChatClient",
     "PureGenerationError",
     "load_fewshot_asset",
     "package_provenance",

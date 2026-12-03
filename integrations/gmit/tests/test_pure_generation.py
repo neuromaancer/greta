@@ -13,7 +13,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from integrations.gmit.event_bundle import BundleError, canonicalize_rows
-from integrations.gmit.pure import OllamaChatClient, PureGenerationError, REQUIRED_FEWSHOT_PAIR_COUNT, load_fewshot_asset, package_provenance, run_round_robin_episode
+from integrations.gmit.pure import OpenAICompatibleChatClient, OllamaChatClient, PureGenerationError, REQUIRED_FEWSHOT_PAIR_COUNT, load_fewshot_asset, package_provenance, run_round_robin_episode
+from integrations.gmit.pure.ollama import OllamaClientError
 from integrations.gmit.pure.taxonomy import PatientStyle, PatientType
 from integrations.gmit.run_pure import build_parser
 
@@ -171,6 +172,56 @@ print("isolated-stdlib-pure-ok")
         payload = json.loads(captured["body"])
         self.assertEqual(payload["options"], {"num_ctx": 8192, "seed": 42, "temperature": 0.4, "repetition_penalty": 1.15})
         self.assertEqual(captured["timeout"], 3)
+
+    def test_openai_compatible_options_match_vllm_shape(self) -> None:
+        captured: dict[str, object] = {}
+
+        class Response:
+            def read(self) -> bytes:
+                return b'{"choices":[{"message":{"content":"ok"}}]}'
+
+            def __enter__(self) -> "Response":
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                return None
+
+        def fake_open(request: object, timeout: float) -> Response:
+            captured["url"] = request.full_url  # type: ignore[attr-defined]
+            captured["body"] = request.data  # type: ignore[attr-defined]
+            captured["timeout"] = timeout
+            return Response()
+
+        client = OpenAICompatibleChatClient(
+            base_url="http://127.0.0.1:8000/v1", model="Qwen/Qwen3.8-27B",
+            base_options={"max_tokens": 256, "seed": 42}, timeout_seconds=3,
+        )
+        with patch("urllib.request.urlopen", fake_open):
+            self.assertEqual(client.chat([{"role": "user", "content": "hello"}], temperature=0.4), "ok")
+        payload = json.loads(captured["body"])
+        self.assertEqual(captured["url"], "http://127.0.0.1:8000/v1/chat/completions")
+        self.assertEqual(payload, {"model": "Qwen/Qwen3.8-27B", "messages": [{"role": "user", "content": "hello"}],
+                                   "temperature": 0.4, "max_tokens": 256, "seed": 42})
+        self.assertEqual(captured["timeout"], 3)
+
+    def test_openai_compatible_invalid_json_fails_closed(self) -> None:
+        class Response:
+            def read(self) -> bytes:
+                return b"not JSON"
+
+            def __enter__(self) -> "Response":
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                return None
+
+        client = OpenAICompatibleChatClient(
+            base_url="http://127.0.0.1:8000/v1", model="Qwen/Qwen3.8-27B",
+            base_options={}, timeout_seconds=3, max_attempts=1,
+        )
+        with patch("urllib.request.urlopen", return_value=Response()):
+            with self.assertRaisesRegex(OllamaClientError, "not valid JSON"):
+                client.chat([{"role": "user", "content": "hello"}], temperature=0.4)
 
 
 if __name__ == "__main__":

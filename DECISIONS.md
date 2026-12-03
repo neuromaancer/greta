@@ -12,9 +12,10 @@ an utterance together. The facilitator selects an act first, then generates its
 utterance when the act calls for speech. Keeping the model constant across
 conditions removes one possible explanation for observed differences.
 
-**Status.** The model choice is approved. The current CLI still uses the local
-4B Ollama configuration. Serving the selected model on the cluster and checking
-its dialogue quality on a pilot remain open. [Model card](https://huggingface.co/Qwen/Qwen3.8-27B) · [Study generator](integrations/gmit/study_generation.py)
+**Status.** The study CLI defaults to the local 4B Ollama configuration. Its
+cluster option requires the requested model ID to appear in the inference
+server's model list. D-013 records the first use of the approved 27B model.
+[Model card](https://huggingface.co/Qwen/Qwen3.8-27B) · [Study generator](integrations/gmit/study_generation.py)
 
 ## D-002 · Give everyone the same opening
 
@@ -48,7 +49,8 @@ role's opportunities.
 
 **Status.** The approved English prompts are in the study generator. Both roles
 receive the same private GMIT examples for style. Whether the model produces
-the intended behavioral difference still needs a pilot. [Study prompts](integrations/gmit/study_prompts.py) · [Pure asset provenance](docs/gmit/PURE.md)
+the intended behavioral difference consistently remains open. D-013 covers
+one incomplete mixed-pair pilot. [Study prompts](integrations/gmit/study_prompts.py) · [Pure asset provenance](docs/gmit/PURE.md)
 
 ## D-005 · Use four blocks of five cycles
 
@@ -125,9 +127,10 @@ attempts in total. Exhaustion stops the session before publishing a replay
 bundle. The private journal records verdicts, reasons, and seeds. The fixed
 opening, patient turns, and Task + Social turns are outside this check.
 
-**Evidence.** Offline tests verify the acceptance, rejection, retry, and
-failure paths with scripted model outputs. The classifier's ability to detect
-implicit social acts in real model output still needs evaluation. [Study generator](integrations/gmit/study_generation.py) · [Regression tests](integrations/gmit/tests/test_study_generation.py)
+**Evidence.** Offline tests cover acceptance, rejection, retry, and failure.
+The first real-model pilot (D-013) exercised all four paths. Independent
+calibration of the classifier on overlapping task acts and implicit social
+acts remains open. [Study generator](integrations/gmit/study_generation.py) · [Regression tests](integrations/gmit/tests/test_study_generation.py)
 
 ## D-010 · Blind the clip reviewer and separate opportunity from uptake
 
@@ -170,3 +173,29 @@ observers distinguish the roles, and removing captions keeps judgments grounded
 in the audiovisual interaction. Rehearsals established playback feasibility.
 The formal recordings still require their own audio, timing and visual checks.
 [Study recording settings](docs/gmit/SUBTITLES.md) · [MeaningMiner](docs/gmit/MEANING_MINER.md)
+
+## D-013 · Review one pilot before generating the formal sessions
+
+On 2026-12-03, the study owner requested a single Task-only session with A as
+Buddy and B as Individualist. The pilot uses the first scenario card and has a
+separate session ID and seed. Reviewing its full dialogue alongside every
+rejected attempt lets the study owner assess peer orientation, speaking order,
+and how the Task-only check handles mixed or misclassified acts. The 72 formal
+sessions await that review. The private journal retains rejected wording and
+the reason at the original position, including format failures and unchanged
+wording resubmitted in valid JSON.
+
+The pilot used the official BF16 weights at revision
+`37561816e66b5b9153b1b64c10968c18c1e6f4a0` with vLLM 0.19.1, two RTX A6000
+GPUs and thinking disabled. The generator and semantic check used the same
+model. [Pinned model](https://huggingface.co/Qwen/Qwen3.8-27B/tree/37561816e66b5b9153b1b64c10968c18c1e6f4a0) · [Generation and acceptance rules](integrations/gmit/study_generation.py)
+
+**Pilot outcome.** The run accepted 48 of 61 planned positions. At position 49,
+the first facilitator turn in Planning, three candidates failed JSON parsing
+and three passed parsing but lacked the selected `PLAN_WITH_PATIENT` according
+to the classifier. The six-attempt rule stopped generation. Earlier, the
+classifier had rejected three candidates for encouragement alongside reflection
+across two positions. A near-identical rephrasing passed at one of these
+positions. The owner will review the private journals before deciding whether
+to revise the prompts or classifier. This incomplete pilot is excluded from
+the formal sessions.

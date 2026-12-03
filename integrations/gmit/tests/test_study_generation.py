@@ -81,6 +81,7 @@ class StudyGenerationTest(unittest.TestCase):
         self.assertEqual(len(set(expected)), 3)
         self.assertNotEqual(calls[1][1], calls[2][1])
         self.assertIn("Rejected answer: " + json.dumps(FIXED_OPENING_TEXT), calls[2][1])
+        self.assertEqual(audit[0]["candidate"], FIXED_OPENING_TEXT)
 
     def test_generator_transport_failure_audits_seed_without_private_detail(self):
         card = dict(topic="topic", paired_scope="scope", shared_context="context")
@@ -140,7 +141,8 @@ class StudyGenerationTest(unittest.TestCase):
             self.assertEqual(sum(r["task"] == "facilitator-act" for r in audit), 1)
             checks = [r for r in audit if r["task"] == "facilitator-act-review"]
             self.assertEqual(len({r["seed"] for r in checks}), len(checks))
-            self.assertNotIn("great job", json.dumps(audit))
+            self.assertIn("Shopping is tricky, and you did well.", json.dumps(audit))
+            self.assertNotIn("Shopping is tricky, and you did well.", json.dumps(record))
             if verdict == "mixed":
                 self.assertEqual([r["status"] for r in checks], ["forbidden_act", "accepted"])
             else:

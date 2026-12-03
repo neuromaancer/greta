@@ -8,10 +8,15 @@ import json
 import re
 import tempfile
 from pathlib import Path
+import urllib.error
+import urllib.request
+from typing import Any
+from urllib.parse import urlsplit
 
 from .event_bundle import ERROR_TEXTS, canonicalize_rows, sha256_file, write_bundle
 from .importer import private_output_path
-from .pure import OllamaChatClient, load_fewshot_asset, package_provenance
+from .pure import (OllamaChatClient, OpenAICompatibleChatClient, load_fewshot_asset,
+                   package_provenance)
 from .pure.generation import FIXED_OPENING_TEXT
 from .pure.ollama import OllamaClientError
 from .pure.patient import Patient
@@ -91,6 +96,37 @@ def read_assignment(cards_path, slots_path, session_id):
 
 
 MAX_GENERATION_ATTEMPTS = 6
+
+
+def _openai_compatible_base_url(value: str) -> str:
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("--llm-base-url must be an http or https endpoint")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("--llm-base-url must not include credentials, a query, or a fragment")
+    path = parsed.path.rstrip("/")
+    if path not in ("", "/v1"):
+        raise ValueError("--llm-base-url must be a service root or end in /v1")
+    return value.rstrip("/") + ("" if path == "/v1" else "/v1")
+
+
+def _read_openai_compatible_identity(base_url: str, model: str, timeout_seconds: float) -> dict[str, Any]:
+    url = base_url.rstrip("/") + "/models"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, method="GET"), timeout=timeout_seconds) as response:
+            body = response.read()
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ValueError(f"OpenAI-compatible preflight failed for {url}: {exc}") from exc
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError as exc:
+        raise ValueError("OpenAI-compatible /models returned non-JSON data") from exc
+    listed = payload.get("data") if isinstance(payload, dict) else None
+    matches = [item for item in listed if isinstance(item, dict) and item.get("id") == model] if isinstance(listed, list) else []
+    if len(matches) != 1:
+        raise ValueError(f"OpenAI-compatible model {model!r} is not available exactly once")
+    return {"base_url": base_url, "model": model, "model_record": matches[0],
+            "models_sha256": hashlib.sha256(body).hexdigest()}
 
 
 def request_seed(base_seed, position, task, attempt):
@@ -196,6 +232,7 @@ def generate(client, card, assignment, examples, record, *, base_seed, audit=Non
                             verdict = "accepted"
                     log_request(dict(position=position, task="facilitator-act-review", attempt=attempt,
                                      seed=review_seed, status=verdict, performed_acts=acts, selected_act=gated_act,
+                                     candidate=data["text"],
                                      candidate_sha256=hashlib.sha256(data["text"].encode("utf-8")).hexdigest()))
                     if verdict != "accepted":
                         raise ValueError(f"Semantic review: {verdict}. Detected acts: {acts}. Realize {gated_act} using task acts only.")
@@ -208,7 +245,7 @@ def generate(client, card, assignment, examples, record, *, base_seed, audit=Non
                             + ". Reason: " + str(exc)
                             + ". Compose a fresh answer to the current turn within every original constraint.")
                 log_request(dict(position=position, task=task, attempt=attempt, seed=seed,
-                                 status="rejected", reason=str(exc)))
+                                 status="rejected", reason=str(exc), candidate=str(rejected)))
         raise ValueError(f"{task} at position {position} exhausted {MAX_GENERATION_ATTEMPTS} attempts")
 
     append("Therapist", 0, "Opening", "GREET_CLOSE", FIXED_OPENING_TEXT, "fixed_opening")
@@ -266,6 +303,10 @@ def main(argv=None):
     parser.add_argument("--session-id", required=True)
     parser.add_argument("--seed", required=True, type=int)
     parser.add_argument("--ollama-host", default="http://127.0.0.1:11434")
+    parser.add_argument("--llm-provider", choices=("ollama", "openai-compatible"), default="ollama")
+    parser.add_argument("--llm-base-url")
+    parser.add_argument("--model", default=MODEL_ID)
+    parser.add_argument("--request-timeout-seconds", type=float, default=90.0)
     args = parser.parse_args(argv)
     generator_hash = sha256_file(Path(__file__))
     prompts_hash = sha256_file(Path(__file__).with_name("study_prompts.py"))
@@ -274,10 +315,24 @@ def main(argv=None):
         raise FileExistsError(destination)
     card, slots = read_assignment(args.scenario_cards, args.slots, args.session_id)
     examples, asset = load_fewshot_asset()
-    host = _loopback_ollama_host(args.ollama_host)
-    identity = _read_ollama_identity(host, MODEL_ID, 5)
-    options = dict(OLLAMA_OPTIONS, seed=args.seed)
-    client = OllamaChatClient(base_url=host, model=MODEL_ID, base_options=options, timeout_seconds=90, max_attempts=2)
+    if args.request_timeout_seconds <= 0:
+        raise ValueError("--request-timeout-seconds must be positive")
+    if args.llm_provider == "ollama":
+        if args.llm_base_url:
+            raise ValueError("--llm-base-url requires --llm-provider openai-compatible")
+        base_url = _loopback_ollama_host(args.ollama_host)
+        identity = _read_ollama_identity(base_url, args.model, 5)
+        options = dict(OLLAMA_OPTIONS, seed=args.seed)
+        client = OllamaChatClient(base_url=base_url, model=args.model, base_options=options,
+                                  timeout_seconds=args.request_timeout_seconds, max_attempts=2)
+    else:
+        if not args.llm_base_url:
+            raise ValueError("--llm-base-url is required for --llm-provider openai-compatible")
+        base_url = _openai_compatible_base_url(args.llm_base_url)
+        identity = _read_openai_compatible_identity(base_url, args.model, 5)
+        options = {"max_tokens": 256, "seed": args.seed}
+        client = OpenAICompatibleChatClient(base_url=base_url, model=args.model, base_options=options,
+                                            timeout_seconds=args.request_timeout_seconds, max_attempts=2)
     destination.parent.mkdir(exist_ok=True, parents=True)
     work = Path(tempfile.mkdtemp(prefix=destination.name+".attempt-", dir=destination.parent))
     journal = work / "rows.jsonl"
@@ -293,8 +348,10 @@ def main(argv=None):
         rows = generate(client, card, slots[0], examples, persist, base_seed=args.seed, audit=requests, audit_sink=persist_audit)
     spoken = [r for r in rows if r["text"]]
     events = canonicalize_rows(spoken, session_id=args.session_id, condition="pure")
-    provenance = dict(generator="phase-guided-pure-v4", model=MODEL_ID, service=identity,
+    provenance = dict(generator="phase-guided-pure-v4", model=args.model, llm_provider=args.llm_provider,
+                      llm_base_url=base_url, service=identity,
                       options=options, patient_types=["OPEN","OPEN"], asset=asset, pure=package_provenance(),
+                      request_timeout_seconds=args.request_timeout_seconds,
                       generator_sha256=generator_hash, prompts_sha256=prompts_hash, phase_slots=slots, scenario=card,
                       task_only_review_temperature=0.0, requests_sha256=sha256_file(audit_path),
                       cards_sha256=sha256_file(args.scenario_cards), slots_sha256=sha256_file(args.slots),
