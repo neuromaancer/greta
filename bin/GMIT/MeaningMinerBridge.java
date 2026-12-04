@@ -351,10 +351,13 @@ public final class MeaningMinerBridge {
                 List<Object> allowed = filterSignals(state, signals);
                 if (state.active.speechSignals != 1) throw new IOException("MeaningMiner planner emitted " + state.active.speechSignals + " speech signals for " + key(actor, state.active.eventId));
                 if (!state.active.gestureSignals.isEmpty()) {
-                    Class.forName("SeatedScene").getMethod("beginMeaningTurn", String.class, String.class)
-                            .invoke(null, actor, state.active.eventId);
+                    Class.forName("SeatedScene").getMethod("beginMeaningTurn", String.class, String.class, Object.class)
+                            .invoke(null, actor, state.active.eventId, args[1]);
                 }
                 method.invoke(realizer, allowed, args[1], args[2]);
+                if (!state.active.gestureSignals.isEmpty())
+                    Class.forName("SeatedScene").getMethod("prepareMeaningOpening", String.class, String.class, Object.class)
+                            .invoke(null, actor, state.active.eventId, args[1]);
                 state.active.realizerCalls++;
                 state.active.forwarded = true;
                 auditRealized(state, allowed);

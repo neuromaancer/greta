@@ -12,12 +12,14 @@ import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeMap;
 
 /** Reproduce an overdue sparse Realizer frame with Greta's real queue and a fixed clock. */
 public final class SeatedArmQueueTest {
     public static final class Avatar {
         final APFrameList<BAPFrame> queue = new APFrameList<BAPFrame>(new BAPFrame(0));
-        public void performBAPFrames(List<BAPFrame> frames, ID id) { queue.addFrames(frames, id); }
+        int batches;
+        public void performBAPFrames(List<BAPFrame> frames, ID id) { queue.addFrames(frames, id); batches++; }
     }
 
     static Method method(Class<?> type, String name, Class<?>... args) throws Exception {
@@ -98,6 +100,71 @@ public final class SeatedArmQueueTest {
         } catch (InvocationTargetException expected) {
             require(expected.getCause().getMessage().contains("first_missing=9989"), "report first missed frame");
         }
-        System.out.println("PASS sparse source, contiguous 74-channel playback, static ownership and missed deadline");
+        checkReservedOpening(constructor, pose, active, replay, joints);
+        System.out.println("PASS sparse source, reserved opening, contiguous 74-channel playback, static ownership and missed deadline");
+    }
+
+    private static void checkReservedOpening(Constructor<?> constructor, Object pose, Field active, Method replay,
+            Set<?> joints) throws Exception {
+        int first = 10000;
+        Object id = greta.core.util.id.IDProvider.createID("same-name");
+        Object other = greta.core.util.id.IDProvider.createID("same-name");
+        TreeMap<Integer, Object> ids = new TreeMap<>();
+        TreeMap<Integer, BAPFrame> frames = new TreeMap<>();
+        for (int n = first - 2; n <= first; n++) {
+            BAPFrame source = new BAPFrame(n);
+            if (n != first - 1) source.setMaskAndValue(BAPType.l_wrist_flexion, true, 12345);
+            frames.put(n, source); ids.put(n, n == first - 2 ? other : id);
+        }
+        require(SeatedScene.queuedOpening(ids, frames, id, BAPType.class) == first, "identity and actual arm mask required");
+        require(SeatedScene.queuedOpening(ids, frames, new Object(), BAPType.class) == -1, "unrelated request ignored");
+        Avatar avatar = new Avatar();
+        Object owner = constructor.newInstance("patient-a", pose, new double[3], avatar, null);
+        MeaningGesture.Turn reserved = new MeaningGesture.Turn("patient-a", "reserved", .24);
+        active.set(owner, reserved);
+        Field selectedRequest = owner.getClass().getDeclaredField("meaningRequest");
+        selectedRequest.setAccessible(true);
+        selectedRequest.set(owner, id);
+        try {
+            method(owner.getClass(), "finishMeaningTurn", String.class).invoke(owner, "reserved");
+            throw new AssertionError("selected gesture without a source was accepted");
+        } catch (InvocationTargetException expected) {
+            require(expected.getCause().getMessage().contains("never received its arm source"), "an empty queue cannot hide a missing gesture");
+        }
+        reserved.reserveOpening(first);
+        Timer.setTimeMillis((first - 2L) * 40);
+        reserved.bind((first - 10L) * 40, (first + 100L) * 40);
+        replay.invoke(owner, reserved, true);
+        require(reserved.firstEmittedFrame() == first && reserved.lastEmittedFrame() == first + MeaningGesture.WORKSPACE_FRAMES
+                && reserved.rawFrameCount() == 0 && reserved.neutralJointCount() == 0, "only stock-independent opening queued");
+        try {
+            reserved.capture(first + 1, Collections.singletonMap("l_wrist_flexion", -33.0));
+            throw new AssertionError("different raw opening accepted");
+        } catch (IllegalStateException expected) { require(reserved.neutralJointCount() == 0, "failed source cannot set neutral"); }
+        Timer.setTimeMillis((first + MeaningGesture.WORKSPACE_FRAMES + 1L) * 40);
+        try {
+            replay.invoke(owner, reserved, false);
+            throw new AssertionError("missing reserved source accepted");
+        } catch (InvocationTargetException expected) {
+            require(expected.getCause().getMessage().contains("Missing reserved Meaning arm source"), "bounded reservation");
+        }
+        // The observed callback lateness was three timer frames. Advance the
+        // controlled fixture from this independent missing-source check.
+        Timer.setTimeMillis((first + 3L) * 40);
+        reserved.capture(first, Collections.singletonMap("l_wrist_flexion", -33.0));
+        replay.invoke(owner, reserved, true);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Double> bases = (java.util.Map<String, Double>)method(owner.getClass(), "armBases").invoke(owner);
+        for (int n = first; n <= first + 28; n++) {
+            java.util.Map<String, Double> actualSource = reserved.poseAt(n, bases);
+            for (Object name : joints) require(actualSource.get(name).equals(reserved.emittedValueAt((String)name, n)),
+                    "reserved and genuine source must agree at the original frame " + n);
+        }
+        int batches = avatar.batches;
+        BAPFrame unrelated = new BAPFrame(first + 7);
+        unrelated.setMaskAndValue(BAPType.l_wrist_flexion, true, 12345);
+        method(owner.getClass(), "forward", List.class, Object.class).invoke(owner, Collections.singletonList(unrelated), other);
+        require(avatar.batches == batches + 1 && reserved.rawFrameCount() == 1,
+                "unmatched source forwards its ordinary overlay exactly once without reprojecting the gesture");
     }
 }

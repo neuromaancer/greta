@@ -116,8 +116,21 @@ public final class SeatedScene {
      * The bridge calls this before the actor Realizer emits its body BAP frames.
      */
     public static synchronized void beginMeaningTurn(String actor, String eventId) throws Exception {
+        beginMeaningTurn(actor, eventId, null);
+    }
+
+    public static synchronized void beginMeaningTurn(String actor, String eventId, Object requestId) throws Exception {
         if (!MEANING_GESTURES || !ARMS || !installed) return;
-        controller(actor).beginMeaningTurn(eventId);
+        controller(actor).beginMeaningTurn(eventId, requestId);
+    }
+
+    public static void prepareMeaningOpening(String actor, String eventId, Object requestId) throws Exception {
+        PoseController owner;
+        synchronized (SeatedScene.class) {
+            if (!MEANING_GESTURES || !ARMS || !installed) return;
+            owner = controller(actor);
+        }
+        owner.prepareOpening(eventId, requestId);
     }
 
     /** Room-owned density policy; standalone semantic extraction retains all intentions. */
@@ -460,11 +473,30 @@ public final class SeatedScene {
     }
 
     /** Redirects body frames through a seated lower-body and tabletop-arm overlay without touching face or lip channels. */
+    static int queuedOpening(java.util.SortedMap<?, ?> ids, Map<?, ?> frames, Object requestId, Class<?> types) throws Exception {
+        int inspected = 0;
+        for (Map.Entry<?, ?> entry : ids.entrySet()) {
+            if (++inspected > MeaningGesture.MAX_RAW_FRAMES)
+                throw new IllegalStateException("Meaning opening queue exceeds the bounded source scan");
+            if (requestId == null || entry.getValue() != requestId) continue;
+            Object frame = frames.get(entry.getKey());
+            if (frame == null || !entry.getKey().equals(invoke(frame, "getFrameNumber")))
+                throw new IllegalStateException("Inconsistent Meaning arm queue frame");
+            for (String joint : ARM_JOINTS)
+                if (Boolean.TRUE.equals(invoke(frame, "getMask", PoseController.type(types, joint))))
+                    // Copy only the immutable source index. Leave every joint
+                    // value, including the neutral reference, to real delivery.
+                    return ((Integer)entry.getKey()).intValue();
+        }
+        return -1;
+    }
+
     private static final class PoseController {
         private final String actor; private final PoseSpec pose; private final Object avatar, body; private final ClassLoader loader;
         private final double[] table;
         private Object proxy;
         private volatile MeaningGesture.Turn meaningTurn;
+        private Object meaningRequest;
         private boolean observedMeaningMovement, observedMeaningRestored;
         private boolean observedMeaningBodyMaskFilter;
         private boolean observedMeaningPending;
@@ -631,13 +663,15 @@ public final class SeatedScene {
             // The BAP callback races SmokeProbe on a different thread; keeping
             // capture, adaptation, and avatar submission under one controller
             // lock prevents a partially captured turn from being observed.
-            for (Object frame : source) captureMeaningArms(frame);
+            boolean ownsSource = meaningRequest == null || meaningRequest == id;
+            if (ownsSource)
+                for (Object frame : source) captureMeaningArms(frame);
             MeaningGesture.Turn turn = meaningTurn;
             // Refresh all not-yet-current arm frames after every complete raw
             // batch. APFrameList blends same-frame masked channels with the
             // later submission, so this atomically replaces stale projected
             // return values without cancelling unrelated gaze frames.
-            if (turn != null && turn.isBound() && turn.hasRawFrames()) {
+            if (ownsSource && turn != null && turn.isBound() && turn.hasRawFrames()) {
                 // A later Realizer batch can change the remaining return even
                 // when the first projected frame has an identical pose.
                 checkedReturn = Collections.emptyMap();
@@ -658,10 +692,45 @@ public final class SeatedScene {
             return ((Number)timerClass.getMethod("getCurrentFrameNumber").invoke(null)).intValue();
         }
 
-        synchronized void beginMeaningTurn(String eventId) {
+        private void prepareOpening(String eventId, Object requestId) throws Exception {
+            MeaningGesture.Turn turn;
+            synchronized (this) {
+                turn = meaningTurn;
+                if (turn == null || !turn.eventId.equals(eventId) || requestId == null
+                        || meaningRequest != requestId || turn.hasRawFrames()) return;
+            }
+            // This Greta blender publishes one callback for each due frame, but
+            // already owns the composed source frames when the Realizer returns.
+            // Its send path holds the blender monitor and then takes our lock.
+            // Do not hold the controller or scene lock while inspecting its queue.
+            Class<?> performer = loader.loadClass("greta.core.animation.performer.AnimationKeyframePerformer");
+            Class<?> blenderType = loader.loadClass("greta.core.animation.performer.BodyAnimationBapBlender");
+            if (!performer.isInstance(body)) throw new IllegalStateException("Unsupported Meaning arm queue performer");
+            java.lang.reflect.Field field = performer.getDeclaredField("be");
+            field.setAccessible(true);
+            Object blender = field.get(body);
+            if (!blenderType.isInstance(blender)) throw new IllegalStateException("Unsupported Meaning arm queue blender");
+            java.lang.reflect.Field ids = blenderType.getDeclaredField("requestIds");
+            java.lang.reflect.Field frames = blenderType.getDeclaredField("requestFrames");
+            ids.setAccessible(true); frames.setAccessible(true);
+            int first;
+            synchronized (blender) {
+                first = queuedOpening((java.util.SortedMap<?, ?>)ids.get(blender), (Map<?, ?>)frames.get(blender),
+                        requestId, loader.loadClass("greta.core.animation.mpeg4.bap.BAPType"));
+            }
+            synchronized (this) {
+                if (meaningTurn != turn || meaningRequest != requestId || turn.hasRawFrames()) return;
+                if (first >= 0) turn.reserveOpening(first);
+                System.out.println("GMIT_HAND_SAFETY opening_queue actor=" + actor + " event=" + eventId + " first=" + first);
+                if (first >= 0 && turn.isBound()) replayCapturedArms(turn, true);
+            }
+        }
+
+        synchronized void beginMeaningTurn(String eventId, Object requestId) {
             if (meaningTurn != null && !meaningTurn.restoredAt(safeCurrentFrame()))
                 throw new IllegalStateException("Meaning gesture is already active for " + actor);
             meaningTurn = new MeaningGesture.Turn(actor, eventId, seatedGestureGain(), pose.gestureOffsets, pose.style, pose.releaseLead);
+            meaningRequest = requestId;
             meaningTurn.setDirectReturn(pose.directReturn);
             if (HAND_SAFETY) meaningTurn.setHandReturnPath(handOpeningPath, handOpeningWeights);
             checkedReturn = Collections.emptyMap();
@@ -716,7 +785,7 @@ public final class SeatedScene {
                     throw new IllegalStateException("Observed body/table clearance failed actor=" + actor + " frame=" + frameNumber);
                 safetyObservedFrames++; safetyLastObservedFrame = frameNumber;
             }
-            if (turn.activeAt(frameNumber) && !observedMeaningMovement) {
+            if (turn.hasRawFrames() && turn.activeAt(frameNumber) && !observedMeaningMovement) {
                 Class<?> types = loader.loadClass("greta.core.animation.mpeg4.bap.BAPType");
                 double left = degree(frame, types, "l_shoulder_flexion");
                 double right = degree(frame, types, "r_shoulder_flexion");
@@ -747,6 +816,8 @@ public final class SeatedScene {
             MeaningGesture.Turn turn = meaningTurn;
             if (turn == null || !turn.eventId.equals(eventId)) return;
             int frameNumber = currentFrame();
+            if ((meaningRequest != null || turn.openingFrame() >= 0) && !turn.hasRawFrames())
+                throw new IllegalStateException("Selected Meaning gesture never received its arm source: " + eventId);
             if (!turn.restoredAt(frameNumber))
                 throw new IllegalStateException("Meaning turn cannot finish before restoration actor=" + actor + " event=" + eventId);
             Object current = SeatedScene.invoke(avatar, "getCurrentBAPFrame");
@@ -1138,11 +1209,17 @@ public final class SeatedScene {
          */
         private void replayCapturedArms(MeaningGesture.Turn turn, boolean refresh) throws Exception {
             long started = System.nanoTime();
-            if (!turn.hasRawFrames()) return;
+            if (turn.openingFrame() < 0) return;
             int now = currentFrame();
             int from = turn.replayStartFrame(now);
             if (!refresh && !safePoses.isEmpty()) from = Math.max(from, safePoses.lastKey().intValue() + 1);
             int to = Math.min(turn.restoreEndFrame(), now + ARM_LOOKAHEAD_FRAMES);
+            if (!turn.hasRawFrames()) {
+                int lastIndependent = turn.openingFrame() + MeaningGesture.WORKSPACE_FRAMES;
+                if (now > lastIndependent) throw new IllegalStateException("Missing reserved Meaning arm source actor="
+                        + actor + " event=" + turn.eventId + " first_missing=" + (lastIndependent + 1));
+                to = Math.min(to, lastIndependent);
+            }
             if (from < 0 || to < from) return;
             int previousEnd = turn.lastEmittedFrame();
             if (previousEnd >= 0 && from > previousEnd + 1) {
@@ -1152,9 +1229,9 @@ public final class SeatedScene {
             }
             if (to - from > 520) throw new IllegalStateException("Meaning arm replay exceeds bounded frame range");
             if (HAND_SAFETY && safePoses.isEmpty()) {
-                int opening = Math.max(0, turn.firstRawFrame() + MeaningGesture.BLEND_FRAMES - from);
+                int opening = Math.max(0, turn.openingFrame() + MeaningGesture.BLEND_FRAMES - from);
                 System.out.println("GMIT_HAND_SAFETY opening actor=" + actor + " event=" + turn.eventId + " visible_frames=" + opening);
-                if (from > turn.firstRawFrame() + MeaningGesture.UNCLASP_FRAMES)
+                if (from > turn.openingFrame() + MeaningGesture.UNCLASP_FRAMES)
                     throw new IllegalStateException("Meaning arm frames arrived after the unclasp window for " + actor);
             }
             Class<?> frameClass = loader.loadClass("greta.core.animation.mpeg4.bap.BAPFrame");

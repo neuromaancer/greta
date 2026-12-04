@@ -131,6 +131,7 @@ public final class MeaningGesture {
         // proved that one-degree release needs another frame.
         private int directSettleFrames;
         private int audioStartFrame = -1, audioEndFrame = -1, firstRawFrame = -1, lastRawFrame = -1;
+        private int reservedOpening = -1;
         private boolean bound;
 
         Turn(String actor, String eventId, double gain) {
@@ -173,10 +174,14 @@ public final class MeaningGesture {
                 if (entry.getKey() == null || value == null || Double.isNaN(value) || Double.isInfinite(value))
                     throw new IllegalArgumentException("Meaning BAP arm value must be finite");
                 copy.put(entry.getKey(), value);
-                if (!stockNeutral.containsKey(entry.getKey())) stockNeutral.put(entry.getKey(), value);
             }
             if (copy.isEmpty()) return;
+            if (reservedOpening >= 0 && (frame < reservedOpening || (firstRawFrame < 0 && frame != reservedOpening)))
+                throw new IllegalStateException("Meaning arm source does not match the reserved opening: expected "
+                        + reservedOpening + " got " + frame);
             if (bound) validateFrame(frame);
+            for (Map.Entry<String, Double> entry : copy.entrySet())
+                if (!stockNeutral.containsKey(entry.getKey())) stockNeutral.put(entry.getKey(), entry.getValue());
             int nominalBefore = bound && directReturn ? nominalDirectRestoreEndFrame() : -1;
             Map<String, Double> prior = raw.get(Integer.valueOf(frame));
             if (prior != null) { Map<String, Double> merged = new LinkedHashMap<String, Double>(prior); merged.putAll(copy); copy = merged; }
@@ -198,6 +203,7 @@ public final class MeaningGesture {
             audioEndFrame = frameAtOrAfter(endMillis);
             if (audioEndFrame - audioStartFrame > 375) throw new IllegalArgumentException("Meaning audio interval exceeds 15 seconds");
             if (firstRawFrame >= 0) { validateFrame(firstRawFrame); validateFrame(lastRawFrame); }
+            if (reservedOpening >= 0) validateFrame(reservedOpening);
             bound = true;
         }
 
@@ -250,11 +256,19 @@ public final class MeaningGesture {
 
         synchronized boolean isBound() { return bound; }
         synchronized boolean hasRawFrames() { return firstRawFrame >= 0; }
+        synchronized void reserveOpening(int frame) {
+            if (hasRawFrames()) return;
+            if (frame < 0 || (reservedOpening >= 0 && frame != reservedOpening))
+                throw new IllegalArgumentException("Invalid Meaning arm opening reservation");
+            if (bound) validateFrame(frame);
+            reservedOpening = frame;
+        }
+        synchronized int openingFrame() { return hasRawFrames() ? firstRawFrame : reservedOpening; }
         synchronized int firstRawFrame() { return firstRawFrame; }
         synchronized int lastRawFrame() { return lastRawFrame; }
         synchronized int rawFrameCount() { return raw.size(); }
         synchronized int neutralJointCount() { return stockNeutral.size(); }
-        synchronized int replayStartFrame(int currentFrame) { return firstRawFrame < 0 ? -1 : Math.max(firstRawFrame, currentFrame + 1); }
+        synchronized int replayStartFrame(int currentFrame) { return openingFrame() < 0 ? -1 : Math.max(openingFrame(), currentFrame + 1); }
         synchronized int restoreEndFrame() {
             if (audioEndFrame < 0) return -1;
             if (directReturn) return nominalDirectRestoreEndFrame() + directSettleFrames;
@@ -271,7 +285,7 @@ public final class MeaningGesture {
             directSettleFrames++;
             return true;
         }
-        synchronized boolean activeAt(int frame) { return bound && firstRawFrame >= 0 && frame >= firstRawFrame && frame <= restoreEndFrame(); }
+        synchronized boolean activeAt(int frame) { return bound && openingFrame() >= 0 && frame >= openingFrame() && frame <= restoreEndFrame(); }
         synchronized boolean restoredAt(int frame) { return bound && restoreEndFrame() >= 0 && frame > restoreEndFrame(); }
 
         /** Deterministic, text-free diagnostic of captured BAP values and audio frame bounds. */
@@ -326,7 +340,7 @@ public final class MeaningGesture {
             // channels keep their calibrated target, but fingers still pass
             // through the shared release/reclasp timeline.
             double semantic = semanticValue(joint, rawValue, frame, seatedBase);
-            int first = firstRawFrame;
+            int first = openingFrame();
             int semanticStart = semanticStartFrame();
             if (frame < semanticStart) {
                 int offset = frame - first;
@@ -385,7 +399,7 @@ public final class MeaningGesture {
             if (!activeAt(frame) || frame >= restoreEndFrame()) return 0;
             int semanticStart = semanticStartFrame();
             if (frame < semanticStart) {
-                int releaseOffset = frame - firstRawFrame;
+                int releaseOffset = frame - openingFrame();
                 if (releaseOffset <= UNCLASP_FRAMES) return 0;
                 if (releaseOffset <= WORKSPACE_FRAMES)
                     return smooth((releaseOffset - UNCLASP_FRAMES) / (double) (WORKSPACE_FRAMES - UNCLASP_FRAMES));
@@ -403,7 +417,7 @@ public final class MeaningGesture {
         }
 
         synchronized String phaseNameAt(int frame) {
-            if (!bound || firstRawFrame < 0) return "static";
+            if (!bound || openingFrame() < 0) return "static";
             if (!activeAt(frame)) return frame > restoreEndFrame() ? "restored" : "static";
             if (frame < semanticStartFrame()) return "unclasp";
             if (frame < returnStartFrame()) return "semantic";
@@ -450,7 +464,7 @@ public final class MeaningGesture {
             return seated + offset.doubleValue();
         }
 
-        private int semanticStartFrame() { return firstRawFrame + BLEND_FRAMES; }
+        private int semanticStartFrame() { return openingFrame() + BLEND_FRAMES; }
         synchronized int returnStartFrame() {
             int start = Math.max(lastRawFrame + 1, audioEndFrame);
             return directReturn ? start + RETURN_DELAY_FRAMES : start;
