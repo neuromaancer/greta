@@ -23,5 +23,6 @@
     "bin/GMIT/Start-GMIT.ps1",
     "bin/GMIT/local/.gitignore"
   ],
-  "extractor_jar": "bin/Common/Lib/Internal/lib/MeaningMiner.jar"
+  "extractor_jar": "bin/Common/Lib/Internal/lib/MeaningMiner.jar",
+  "lip_model_jar": "bin/Common/Lib/Internal/LipModel.jar"
 }

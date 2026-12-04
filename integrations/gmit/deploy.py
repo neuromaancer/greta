@@ -30,6 +30,8 @@ def main():
     parser.add_argument('--runtime', required=True, type=Path)
     parser.add_argument('--extractor-jar', type=Path, metavar='BUILT_JAR',
                         help='Also deploy the rebuilt MeaningMiner module to the allowlisted runtime loader path')
+    parser.add_argument('--lip-model-jar', type=Path, metavar='BUILT_JAR',
+                        help='Also deploy the rebuilt lip interpolation module to its runtime loader path')
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--apply', action='store_true')
     action.add_argument('--rollback', type=Path, metavar='RECEIPT')
@@ -39,15 +41,23 @@ def main():
         raise ValueError('Runtime must be a separate existing Greta package')
     manifest = json.loads(MANIFEST.read_text())
     files = manifest['files']
-    extractor = manifest['extractor_jar']
+    modules = {
+        manifest['extractor_jar']: (args.extractor_jar, {
+            'greta/auxiliary/MeaningMiner/ImageSchemaExtractor.class',
+            'greta/auxiliary/MeaningMiner/SentenceMarkerOffsets.class'}),
+        manifest['lip_model_jar']: (args.lip_model_jar, {
+            'greta/core/animation/lipmodel/InterpolationLip.class',
+            'greta/core/animation/lipmodel/LipModel.class',
+            'greta/core/animation/lipmodel/TCBSpline.class'}),
+    }
     if args.rollback:
-        if args.extractor_jar:
+        if args.extractor_jar or args.lip_model_jar:
             parser.error('--rollback does not take a build artifact')
         receipt = json.loads(args.rollback.read_text())
         if Path(receipt['runtime']).resolve() != runtime:
             raise ValueError('Receipt belongs to another runtime')
         for row in receipt['files']:
-            if row['path'] not in files and row['path'] != extractor:
+            if row['path'] not in files and row['path'] not in modules:
                 raise ValueError('Receipt path not in the explicit deployment manifest')
             dst = under(runtime, row['path'])
             if digest(dst) != row['deployed_sha256']:
@@ -66,15 +76,15 @@ def main():
         print('Restored deployment files; retained receipt, evidence, and backups.')
         return
     sources = {relative: under(SOURCE, relative) for relative in files}
-    if args.extractor_jar:
-        with ZipFile(args.extractor_jar) as archive:
-            package = 'greta/auxiliary/MeaningMiner/'
-            required = {package + name for name in ('ImageSchemaExtractor.class', 'SentenceMarkerOffsets.class')}
+    for relative, (jar, required) in modules.items():
+        if jar is None:
+            continue
+        with ZipFile(jar) as archive:
             if not required.issubset(archive.namelist()):
-                raise ValueError('Build the MeaningMiner extractor with utterance-wide marker support first')
-        if args.extractor_jar.resolve() == under(runtime, extractor).resolve():
+                raise ValueError('Required compiled classes are missing from ' + relative)
+        if jar.resolve() == under(runtime, relative).resolve():
             raise ValueError('The build artifact must be separate from the deployment target')
-        sources[extractor] = args.extractor_jar.resolve()
+        sources[relative] = jar.resolve()
     rows = []
     for relative, src in sources.items():
         dst = under(runtime, relative)

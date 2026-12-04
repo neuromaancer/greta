@@ -283,11 +283,10 @@ public class TCBSpline {
         double timeTemp = timeStart;
         int nbOutput = 0;
         //System.out.println(" out of while structure  "+ timeTemp + " < " + +time[time.length-1]);
-        while(timeTemp <= time[time.length-1])
+        while (timeStart + nbOutput * (double)timeStep <= time[time.length - 1])
         {
             //System.out.println(" "+ timeTemp + " < " + +time[time.length-1]);
             nbOutput++;
-            timeTemp = timeTemp + timeStep;
         }
         //System.out.println("nbOutput = " + nbOutput);
         double[] output = new double[nbOutput];
@@ -298,7 +297,7 @@ public class TCBSpline {
 
         for (int f = 0; f < output.length; f++)
         {
-             timeTemp = timeStart + f * timeStep;
+             timeTemp = timeStart + f * (double)timeStep;
 
                       while (timeTemp > time[seg+1])
                       {

@@ -234,19 +234,19 @@ content, not desktop-window visibility. No automatic retries repeat a speech.
 
 ## Explicit deployment and recovery
 
-`integrations/gmit/deployment.json` lists all twenty runtime files: the scene,
+`integrations/gmit/deployment.json` lists the runtime files for the scene,
 four P1 BML files, the group MI scenario, the PowerShell launcher, Java probe
 source, seated-pose helper, listener-gaze helper, optional MODIFF bridge,
 MeaningMiner bridge, gesture and hand-geometry helpers, room layout, subtitle and
 video helpers, Java/Python Azure speech adapters, and local-output ignore
-file. Every source path maps to the identical
-relative runtime path.
-No resource tree or existing JAR is copied. Instructions, agent definitions,
-deployment tooling and this document remain in the development checkout.
-The current source change set affects seven existing mappings only:
-`MeaningMinerBridge.java`, `MeaningGesture.java`, `SmokeProbe.java`,
-`SeatedScene.java`, `ListenerGaze.java`, `Start-GMIT.ps1`, and the group-MI room
-XML. The allowlist itself is unchanged.
+file. Every source path maps to the same relative runtime path. Instructions,
+agent definitions and deployment tooling live in the development checkout.
+
+Pass `--lip-model-jar <built-LipModel.jar>` when deploying a change to the lip
+interpolator. The destination is `bin/Common/Lib/Internal/LipModel.jar`. The
+deployer checks the compiled class names and records and backs up the previous
+JAR under the same receipt as the scene files. The MeaningMiner extractor has
+its own optional `--extractor-jar` argument.
 
 From the greta WSL root:
 

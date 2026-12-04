@@ -247,15 +247,14 @@ public class InterpolationLip {
 
 
    public float[][] getTargetFapsSequence(double fre) {
-        float periode = 1.0f / (float)fre;
-
-        double timeTemp = 0.0;
         float timeStep = 1.0f / (float)fre;
+        if (!(timeStep > 0) || Float.isInfinite(timeStep)) {
+            throw new IllegalArgumentException("Lip frame frequency must be positive and finite");
+        }
         this.outSequenceLength = 0;
-        while(timeTemp <= targetTimes[0][startTargetLengthEnd - 1])
+        while (outSequenceLength * (double)timeStep <= targetTimes[0][startTargetLengthEnd - 1])
         {
             outSequenceLength++;
-            timeTemp = timeTemp + timeStep;
         }
         //outSequenceLength = nb;
         float[][] targetFapsSequence = new float[64][outSequenceLength];
@@ -293,7 +292,6 @@ public class InterpolationLip {
                   targetSeg[1] = -1;// index of last target in a unit
                   //==== if targetSeg[1] = 0; it means numSeg =  targetSeg[1] - targetSeg[0] = 0
                   //==== 0 can an index, for example, see function "for" beblow
-                  float time = 0.0f;
                   double[] oriPosSegStr = null;
                   double[] oriTimSegStr = null;
                   while ((pho < vcLable.length) && (vcLable[pho] == 1)) {
@@ -317,12 +315,9 @@ public class InterpolationLip {
                   }
                   interpolator = new TCBSpline(oriPosSegStr, oriTimSegStr, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f);
 
-                  double[] timTem = interpolator.getTime();
-
-                  double[] output = interpolator.getOutputStream(oriTimSegStr[0], (float) greta.core.util.Constants.FRAME_DURATION_SECONDS);
+                  double[] output = interpolator.getOutputStream(0, timeStep);
                   for (int f = 0; f<output.length; f++){
                           targetFapsSequence[fapIndex][ouputIndex] = (float)output[f];
-                          time = time + timeStep;
                           ouputIndex++;
                   }
                   while(pho < vcLable.length){
@@ -356,11 +351,12 @@ public class InterpolationLip {
                             //interpolator = new PolynomialFunctionLagrangeForm(oriTimSegStr, oriPosSegStr);
                              interpolator = new TCBSpline(oriPosSegStr, oriTimSegStr, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f);
 
-                             output = interpolator.getOutputStream(time, (float) greta.core.util.Constants.FRAME_DURATION_SECONDS);
+                             // Advance from the integer frame index. Rounding an
+                             // accumulated float clock can repeat a boundary sample.
+                             output = interpolator.getOutputStream(ouputIndex * (double)timeStep, timeStep);
 
                              for (int f = 0; f<output.length; f++){
                                     targetFapsSequence[fapIndex][ouputIndex] = (float)output[f];
-                                    time = time + periode;
                                     ouputIndex++;
                             }
                   }
