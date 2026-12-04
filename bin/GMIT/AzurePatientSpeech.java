@@ -141,6 +141,7 @@ final class AzurePatientSpeech implements TTS {
             throw new IOException("Unexpected Azure Speech timing metadata");
         long duration = Long.parseLong(root.getAttribute("duration-ticks"));
         if (duration <= 0 || duration > MAX_TICKS) throw new IOException("Azure speech duration is out of bounds");
+        orderLateInitialSilence(root);
         List<Phoneme> segments = new ArrayList<>();
         Map<String, Long> markers = new HashMap<>();
         long previous = 0;
@@ -170,7 +171,8 @@ final class AzurePatientSpeech implements TTS {
         }
         appendSegment(segments, previousType, duration - previous);
         if (!hasSpeechViseme || segments.size() < 3) throw new IOException("Azure speech has insufficient lip timing");
-        try (AudioInputStream input = AudioSystem.getAudioInputStream(wav.toFile())) {
+        try (java.io.BufferedInputStream file = new java.io.BufferedInputStream(Files.newInputStream(wav));
+                AudioInputStream input = AudioSystem.getAudioInputStream(file)) {
             AudioFormat format = input.getFormat();
             long frames = input.getFrameLength();
             if (!AudioFormat.Encoding.PCM_SIGNED.equals(format.getEncoding()) || format.getSampleRate() != SAMPLE_RATE
@@ -191,6 +193,23 @@ final class AzurePatientSpeech implements TTS {
         bookmarks = markers;
         durationTicks = duration;
         trailingSilenceTicks = silence;
+    }
+
+    // Jenny can deliver the time-zero silence callback after the closing silence.
+    // Restore only that unique origin; ordinary backwards timestamps remain errors.
+    static void orderLateInitialSilence(Element root) {
+        org.w3c.dom.NodeList events = root.getElementsByTagName("viseme");
+        int count = events.getLength();
+        if (count < 4) return;
+        Element first = (Element) events.item(0);
+        Element closing = (Element) events.item(count - 2);
+        Element origin = (Element) events.item(count - 1);
+        if (first.getParentNode() != root || origin.getParentNode() != root
+                || !"0".equals(first.getAttribute("id")) || !"0".equals(closing.getAttribute("id"))
+                || !"0".equals(origin.getAttribute("id")) || !"0".equals(origin.getAttribute("ticks"))) return;
+        for (int i = 0; i < count - 1; i++)
+            if (Long.parseLong(((Element) events.item(i)).getAttribute("ticks")) <= 0) return;
+        root.insertBefore(origin, first);
     }
 
     private static void appendSegment(List<Phoneme> phonemes, PhonemeType type, long ticks) {

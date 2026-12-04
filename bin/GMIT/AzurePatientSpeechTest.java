@@ -6,6 +6,10 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import javax.sound.sampled.*;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -15,7 +19,71 @@ public final class AzurePatientSpeechTest {
         trailingSuffixNeverMovesBackwards();
         decreasingInteriorBookmarkIsRejected();
         unEmittedStartBookmarkIsRejected();
+        lateInitialSilencePreservesSpeech();
+        if (args.length == 1) {
+            Path sample = Paths.get(args[0]);
+            AzurePatientSpeech actual = readAudio(sample.resolve("speech.wav"), sample.resolve("timing.xml"));
+            double seconds = actual.getPhonemes().stream().mapToDouble(p -> p.getDuration()).sum();
+            require(Math.abs(seconds - actual.getAudio().getBuffer().length / 96000.0) < .000001,
+                    "recorded phonemes span the exact PCM duration");
+            System.out.println("Recorded sample: " + actual.getPhonemes().size() + " segments, " + seconds + " seconds");
+        }
         System.out.println("AzurePatientSpeechTest PASS");
+    }
+
+    private static AzurePatientSpeech readAudio(Path wav, Path timing) throws Exception {
+        AzurePatientSpeech bridge = new AzurePatientSpeech(null, wav.toAbsolutePath().getParent().toString(), wav.getParent());
+        Method read = AzurePatientSpeech.class.getDeclaredMethod("readResult", Path.class, Path.class);
+        read.setAccessible(true);
+        try { read.invoke(bridge, wav, timing); }
+        catch (InvocationTargetException failure) {
+            if (failure.getCause() instanceof IOException) throw (IOException)failure.getCause();
+            throw failure;
+        }
+        return bridge;
+    }
+
+    private static void writeTiming(Path path, String events) throws Exception {
+        String header = "<azure-speech voice='en-US-JennyNeural' sample-rate='48000' duration-ticks='10000000'>";
+        Files.write(path, (header + events + "</azure-speech>").getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void lateInitialSilencePreservesSpeech() throws Exception {
+        Path dir = Files.createTempDirectory("azure-viseme-test");
+        Path wav = dir.resolve("speech.wav"), timing = dir.resolve("timing.xml");
+        try {
+            byte[] pcm = new byte[96000];
+            for (int i = 0; i < pcm.length; i++) pcm[i] = (byte)i;
+            try (AudioInputStream input = new AudioInputStream(new java.io.ByteArrayInputStream(pcm),
+                    new AudioFormat(48000, 16, 1, true, false), 48000);
+                    java.io.OutputStream out = Files.newOutputStream(wav)) {
+                AudioSystem.write(input, AudioFileFormat.Type.WAVE, out);
+            }
+            String origin = "<viseme id='0' ticks='0'/>";
+            String events = "<viseme id='0' ticks='500000'/><viseme id='18' ticks='1000000'/>"
+                    + "<viseme id='19' ticks='5000000'/><viseme id='0' ticks='9000000'/>";
+            writeTiming(timing, origin + events);
+            AzurePatientSpeech sorted = readAudio(wav, timing);
+            writeTiming(timing, events + origin);
+            AzurePatientSpeech late = readAudio(wav, timing);
+            require(Arrays.equals(pcm, late.getAudio().getBuffer()), "PCM preserved");
+            require(sorted.getPhonemes().size() == late.getPhonemes().size(), "segment count preserved");
+            for (int i = 0; i < sorted.getPhonemes().size(); i++) {
+                greta.core.util.speech.Phoneme a = sorted.getPhonemes().get(i), b = late.getPhonemes().get(i);
+                require(a.getPhonemeType() == b.getPhonemeType() && a.getDuration() == b.getDuration(),
+                        "every timed phoneme matches chronological callbacks");
+            }
+            for (String invalid : new String[]{origin + events + origin, events + "<viseme id='18' ticks='0'/>",
+                    events.replace("ticks='5000000'", "ticks='800000'") + origin,
+                    events.replace("id='18'", "id='22'") + origin}) {
+                writeTiming(timing, invalid);
+                expectIOException("Invalid Azure viseme", () -> readAudio(wav, timing));
+            }
+            writeTiming(timing, events.replace("9000000", "10000001") + origin);
+            expectIOException("Azure timing is outside the audio", () -> readAudio(wav, timing));
+        } finally {
+            Files.deleteIfExists(timing); Files.deleteIfExists(wav); Files.deleteIfExists(dir);
+        }
     }
 
     private static void trailingSuffixNeverMovesBackwards() throws Exception {
