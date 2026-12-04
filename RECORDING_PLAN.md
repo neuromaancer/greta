@@ -13,10 +13,8 @@ frame archive and the two clip decisions are tracked separately.
 
 ## Recording and clip selection
 
-- [ ] Archive the original frames for `SC01-C1-R2` and verify that the archive
-  reproduces them. Use its existing MP4 and speech timings to check its two
-  assigned slots, Evoking and Planning. The first session already has a verified
-  archive and a recorded outcome for both slots.
+- [x] Verify the frame archives and check both assigned slots for the first two
+  recordings. The second session yielded two candidates awaiting human sign-off.
 - [ ] Finish recording all 72 sessions in manifest order, one at a time. Use the
   frozen transcripts from `greta` and the complete `greta_2.1` runtime. Keep
   the full three-person view at 1080p, B's Azure Jenny voice, the existing
