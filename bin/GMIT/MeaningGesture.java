@@ -69,14 +69,25 @@ public final class MeaningGesture {
         // The largest lift gives more room to release
         // the accumulated arm correction before the palms reach the table.
         RAISED_SHOULDERS(6, 0, 0),
-        RIGHT_HAND_FIRST(0, 0, 0), LEFT_HAND_FIRST(0, 0, 0);
+        RIGHT_HAND_FIRST("r_", 9), LEFT_HAND_FIRST("l_", 9),
+        RIGHT_HAND_FIRST_EXTENDED("r_", 10), LEFT_HAND_FIRST_EXTENDED("l_", 10);
 
         private final int shoulders, leftElbow, rightElbow;
+        final String leadingSide;
+        final double delay;
 
         TabletopApproach(int shoulders, int leftElbow, int rightElbow) {
             this.shoulders = shoulders;
             this.leftElbow = leftElbow;
             this.rightElbow = rightElbow;
+            leadingSide = null;
+            delay = 0;
+        }
+
+        TabletopApproach(String leadingSide, int nominalDelayFrames) {
+            shoulders = leftElbow = rightElbow = 0;
+            this.leadingSide = leadingSide;
+            delay = nominalDelayFrames / (double)RETURN_FRAMES;
         }
 
         double lift(String joint) {
@@ -87,11 +98,10 @@ public final class MeaningGesture {
         }
 
         double progress(String joint, double fraction) {
-            if (this != LEFT_HAND_FIRST && this != RIGHT_HAND_FIRST) return fraction;
+            if (leadingSide == null) return fraction;
             // Separate intersecting return paths in time. Keep every channel
             // on a side together, with overlapping, minimum-jerk approaches.
-            boolean first = joint.startsWith(this == RIGHT_HAND_FIRST ? "r_" : "l_");
-            return (fraction - (first ? 0 : .30)) / .70;
+            return (fraction - (joint.startsWith(leadingSide) ? 0 : delay)) / (1 - delay);
         }
     }
 

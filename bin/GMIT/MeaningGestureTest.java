@@ -326,6 +326,12 @@ public final class MeaningGestureTest {
         require(rightFirst.get("r_wrist_flexion") > ordinary.get("r_wrist_flexion")
                         && rightFirst.get("l_wrist_flexion") == 40,
                 "at 30 percent the right wrist leads and the left wrist still holds its semantic endpoint");
+        int tenthFrame = directStart + 10;
+        require(direct.poseAt(tenthFrame, tabletopBase, MeaningGesture.TabletopApproach.RIGHT_HAND_FIRST).get("l_wrist_flexion") < 40
+                        && direct.poseAt(tenthFrame, tabletopBase, MeaningGesture.TabletopApproach.RIGHT_HAND_FIRST_EXTENDED).get("l_wrist_flexion") == 40
+                        && direct.poseAt(tenthFrame, tabletopBase, MeaningGesture.TabletopApproach.LEFT_HAND_FIRST).get("r_wrist_flexion") > -35
+                        && direct.poseAt(tenthFrame, tabletopBase, MeaningGesture.TabletopApproach.LEFT_HAND_FIRST_EXTENDED).get("r_wrist_flexion") == -35,
+                "fallback adds exactly one nominal frame to the trailing wrist hold on either side");
         for (MeaningGesture.TabletopApproach profile : MeaningGesture.TabletopApproach.values()) {
             require(direct.poseAt(directStart, tabletopBase, profile).equals(direct.poseAt(directStart, tabletopBase))
                             && direct.poseAt(nominalDirectEnd, tabletopBase, profile).equals(tabletopBase),
@@ -334,15 +340,14 @@ public final class MeaningGestureTest {
                 Map<String, Double> baseline = direct.poseAt(frame, tabletopBase);
                 Map<String, Double> approach = direct.poseAt(frame, tabletopBase, profile);
                 for (String joint : tabletopBase.keySet()) {
-                    if (profile == MeaningGesture.TabletopApproach.LEFT_HAND_FIRST
-                            || profile == MeaningGesture.TabletopApproach.RIGHT_HAND_FIRST) {
-                        boolean first = joint.startsWith(profile == MeaningGesture.TabletopApproach.RIGHT_HAND_FIRST ? "r_" : "l_");
+                    if (profile.leadingSide != null) {
+                        boolean first = joint.startsWith(profile.leadingSide);
                         double startValue = direct.poseAt(directStart, tabletopBase).get(joint);
                         double endValue = tabletopBase.get(joint);
                         double value = approach.get(joint);
                         require(value >= Math.min(startValue, endValue) - 1e-8 && value <= Math.max(startValue, endValue) + 1e-8,
                                 "staggered hand stays inside its original joint range");
-                        if (!first && frame <= directStart + 0.30 * MeaningGesture.RETURN_FRAMES)
+                        if (!first && frame <= directStart + profile.delay * MeaningGesture.RETURN_FRAMES)
                             require(Math.abs(value - startValue) < 1e-8, "trailing hand waits at the final gesture");
                         continue;
                     }
