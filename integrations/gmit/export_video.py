@@ -355,11 +355,18 @@ def _paced_timeline(
         output_cursor += turn_gap_ms
     if hold_ms:
         last = capture.audio[-1]
+        tail_end_ms = last.end_ms + hold_ms
+        # A delayed Ogre readback can put the first silent frame beyond the
+        # requested hold. In that case compress the captured postroll to fit.
+        if tail_end_ms < capture.end_ms and not any(
+            last.end_ms < frame.timer_ms < tail_end_ms for frame in capture.frames
+        ):
+            tail_end_ms = capture.end_ms
         _append_source_segment(
             points,
             capture,
             source_start_ms=last.end_ms,
-            source_end_ms=last.end_ms + hold_ms,
+            source_end_ms=tail_end_ms,
             output_start_ms=output_cursor,
             output_duration_ms=hold_ms,
             strict_start=True,

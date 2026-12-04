@@ -285,6 +285,28 @@ class VideoExportTests(unittest.TestCase):
             self.assertEqual(timeline.audio_starts_ms, (1000, 1720))
             self.assertEqual(by_time[1760], "frame-000008.png")
 
+    def test_short_hold_uses_genuine_later_postroll_frames_only_when_needed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = _two_turn_capture(Path(temp))
+            manifest_path = root / "video-frames.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            # Last speech ends at 2040. Both silent frames arrive after a 10 ms hold.
+            manifest["capture_end_greta_timer_millis"] = 2100
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            capture = load_capture(root)
+            timeline = _paced_timeline(capture, turn_gap_ms=600, lead_ms=1000, end_hold_ms=10)
+            self.assertEqual(timeline.audio_starts_ms, (1000, 1720))
+            self.assertAlmostEqual(timeline.duration_seconds, 1.850)
+            self.assertEqual([(f.timer_ms, f.path.name) for f in timeline.frames if f.timer_ms >= 1840],
+                             [(1840, "frame-000009.png"), (1847, "frame-000010.png")])
+            # An existing frame within the hold keeps its original source interval.
+            wider = _paced_timeline(capture, turn_gap_ms=600, lead_ms=1000, end_hold_ms=25)
+            self.assertEqual([f.path.name for f in wider.frames if f.timer_ms >= 1840], ["frame-000009.png"])
+            manifest["frames"] = [f for f in manifest["frames"] if f["greta_timer_millis"] <= 2040]
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(VideoExportError, "no captured full-camera frame inside a silent interval"):
+                _paced_timeline(load_capture(root), turn_gap_ms=600, lead_ms=1000, end_hold_ms=10)
+
     def test_subtitle_output_must_be_a_sibling_of_movie(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "capture"
