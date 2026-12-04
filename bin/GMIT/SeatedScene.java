@@ -867,15 +867,10 @@ public final class SeatedScene {
             // channels plus explicit room XML overrides, not a newly masked
             // universe of finger channels.
             if (turn == null || !turn.activeAt(frameNumber)) { applyStaticArms(frame, types); return; }
-            if (frameNumber > currentFrame() + ARM_LOOKAHEAD_FRAMES) {
-                // The observer will supply these arm channels near their due
-                // time. Future standing-source masks must not bypass it.
-                for (String joint : ARM_JOINTS) invoke(frame, "setMask", type(types, joint), Boolean.FALSE);
-                return;
-            }
-            Map<String, Double> emitted = projectArms(turn, frameNumber);
-            for (String joint : ARM_JOINTS) setDegrees(frame, types, joint, emitted.get(joint).doubleValue());
-            turn.recordEmitted(frameNumber, emitted);
+            // The contiguous replay batch owns every active arm channel. A sparse
+            // source frame can predate the first schedulable frame, even when
+            // forwarded after that batch. Do not retroactively start the gesture.
+            for (String joint : ARM_JOINTS) invoke(frame, "setMask", type(types, joint), Boolean.FALSE);
         }
 
         private Map<String, Double> armBases() {
@@ -1141,6 +1136,10 @@ public final class SeatedScene {
             if (!refresh && !safePoses.isEmpty()) from = Math.max(from, safePoses.lastKey().intValue() + 1);
             int to = Math.min(turn.restoreEndFrame(), now + ARM_LOOKAHEAD_FRAMES);
             if (from < 0 || to < from) return;
+            int previousEnd = turn.lastEmittedFrame();
+            if (previousEnd >= 0 && from > previousEnd + 1)
+                throw new IllegalStateException("Missed Meaning arm submission actor=" + actor
+                        + " event=" + turn.eventId + " first_missing=" + (previousEnd + 1) + " next=" + from);
             if (to - from > 520) throw new IllegalStateException("Meaning arm replay exceeds bounded frame range");
             if (HAND_SAFETY && safePoses.isEmpty()) {
                 int opening = Math.max(0, turn.firstRawFrame() + MeaningGesture.BLEND_FRAMES - from);
@@ -1152,6 +1151,7 @@ public final class SeatedScene {
             Constructor<?> constructor = frameClass.getConstructor(Integer.TYPE);
             Class<?> types = loader.loadClass("greta.core.animation.mpeg4.bap.BAPType");
             List<Object> output = new ArrayList<Object>();
+            List<Map<String, Double>> submitted = new ArrayList<Map<String, Double>>();
             safePoses.tailMap(Integer.valueOf(from), true).clear();
             candidatePoses.tailMap(Integer.valueOf(from), true).clear();
             requiredClearances.tailMap(Integer.valueOf(from), true).clear();
@@ -1161,10 +1161,11 @@ public final class SeatedScene {
                 Object armFrame = constructor.newInstance(number);
                 Map<String, Double> emitted = projectArms(turn, number);
                 for (String joint : ARM_JOINTS) setDegrees(armFrame, types, joint, emitted.get(joint).doubleValue());
-                turn.recordEmitted(number, emitted);
+                submitted.add(emitted);
                 output.add(armFrame);
             }
             invoke(avatar, "performBAPFrames", output, newID());
+            for (int i = 0; i < submitted.size(); i++) turn.recordEmitted(from + i, submitted.get(i));
             safetyMaxBatchNanos = Math.max(safetyMaxBatchNanos, System.nanoTime() - started);
         }
         private int safeCurrentFrame() {
