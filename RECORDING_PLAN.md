@@ -1,11 +1,15 @@
-# GMIT observer study plan
+# GMIT recording plan
 
-## Where to resume
+## Recording progress
 
-Recording is paused as of 2026-12-04. All 72 Pure LLM transcripts are frozen.
-The first two full-session MP4s, `SC01-C1-R1` and `SC01-C1-R2`, match their
-export receipts. **Finish post-processing the second video, then record
-`SC01-C2-R1` as video 3.** Resume production when the study team requests it.
+<!-- recording-progress:start -->
+**2/72 full-session videos verified.** Last completed: `SC01-C1-R2`. Next recording: `SC01-C2-R1`.
+<!-- recording-progress:end -->
+
+All 72 Pure LLM transcripts are frozen. Count a recording when its complete
+MP4 matches its export receipt and the receipt matches the native capture.
+Update and push this section after each verified full-session video. The
+frame archive and the two clip decisions are tracked separately.
 
 ## Recording and clip selection
 
@@ -13,7 +17,7 @@ export receipts. **Finish post-processing the second video, then record
   reproduces them. Use its existing MP4 and speech timings to check its two
   assigned slots, Evoking and Planning. The first session already has a verified
   archive and a recorded outcome for both slots.
-- [ ] Record the remaining 70 sessions in manifest order, one at a time. Use the
+- [ ] Finish recording all 72 sessions in manifest order, one at a time. Use the
   frozen transcripts from `greta` and the complete `greta_2.1` runtime. Keep
   the full three-person view at 1080p, B's Azure Jenny voice, the existing
   CereProc voices for A and the facilitator, MeaningMiner, hand protection,
