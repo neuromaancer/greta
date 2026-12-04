@@ -1033,18 +1033,26 @@ public final class SeatedScene {
                 Map<String, Double> target = turn.poseAt(frame, handBase, approach);
                 List<Object> key = projectionKey("normal", target, predecessor, previousCandidate, handBase,
                         phase, handContact, handContact, fingerPalmContact, fingerPalmContact);
-                HandCollision.Result result = handModel.correct(target, handBase, phase, predecessor, previousCandidate,
-                        handContact, handContact, fingerPalmContact, fingerPalmContact);
-                safetySolves++;
+                HandCollision.Result result = projectionMemo.get(key);
+                if (result == null) {
+                    result = handModel.correct(target, handBase, phase, predecessor, previousCandidate,
+                            handContact, handContact, fingerPalmContact, fingerPalmContact);
+                    projectionMemo.put(key, result);
+                    safetySolves++;
+                } else safetyMemoHits++;
                 trial.put(key, result);
                 if (terminal && result.cleared) return true;
                 if (terminal) {
                     if (frame == end + MeaningGesture.MAX_DIRECT_SETTLE_FRAMES) return false;
                     key = projectionKey("release-only", handBase, predecessor, previousCandidate, handBase,
                             phase, handContact, handContact, fingerPalmContact, fingerPalmContact);
-                    result = handModel.settleAtBase(handBase, predecessor, previousCandidate,
-                            handContact, handContact, fingerPalmContact, fingerPalmContact);
-                    safetySolves++;
+                    result = projectionMemo.get(key);
+                    if (result == null) {
+                        result = handModel.settleAtBase(handBase, predecessor, previousCandidate,
+                                handContact, handContact, fingerPalmContact, fingerPalmContact);
+                        projectionMemo.put(key, result);
+                        safetySolves++;
+                    } else safetyMemoHits++;
                     trial.put(key, result);
                 }
                 if (!result.cleared) return false;
@@ -1137,9 +1145,11 @@ public final class SeatedScene {
             int to = Math.min(turn.restoreEndFrame(), now + ARM_LOOKAHEAD_FRAMES);
             if (from < 0 || to < from) return;
             int previousEnd = turn.lastEmittedFrame();
-            if (previousEnd >= 0 && from > previousEnd + 1)
+            if (previousEnd >= 0 && from > previousEnd + 1) {
+                writeSafetyTrace(turn);
                 throw new IllegalStateException("Missed Meaning arm submission actor=" + actor
                         + " event=" + turn.eventId + " first_missing=" + (previousEnd + 1) + " next=" + from);
+            }
             if (to - from > 520) throw new IllegalStateException("Meaning arm replay exceeds bounded frame range");
             if (HAND_SAFETY && safePoses.isEmpty()) {
                 int opening = Math.max(0, turn.firstRawFrame() + MeaningGesture.BLEND_FRAMES - from);

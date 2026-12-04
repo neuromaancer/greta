@@ -72,6 +72,9 @@ public final class HandCollision {
         /* Optional calibrated rest that permits physical palm/table contact only. */
         private final TableContactRest tableContactRest;
         private final Map<String, Vec> tableContactLandmarks;
+        // Numerical searches revisit the same endpoints and swept samples.
+        // Each entry belongs to this exact captured skeleton and room calibration.
+        private transient Map<Map<String, Double>, Metrics> measuredPoses;
 
         Model(Map<String, Bone> bones, Map<String, Mapper> mappers) {
             this(bones, mappers, Collections.<String, Double>emptyMap(), Boundaries.none(), null);
@@ -116,7 +119,22 @@ public final class HandCollision {
         }
 
         /** Evaluates a degree-valued BAP pose without accessing native Ogre state. */
-        public Metrics measure(Map<String, Double> degrees) {
+        public synchronized Metrics measure(Map<String, Double> degrees) {
+            if (measuredPoses == null)
+                measuredPoses = new LinkedHashMap<Map<String, Double>, Metrics>(256, .75f, true) {
+                    @Override protected boolean removeEldestEntry(Map.Entry<Map<String, Double>, Metrics> eldest) {
+                        return size() > 256;
+                    }
+                };
+            Metrics known = measuredPoses.get(degrees);
+            if (known != null) return known;
+            Metrics result = measurePose(degrees);
+            // Some callers reuse their working pose for the next search step.
+            measuredPoses.put(new LinkedHashMap<String, Double>(degrees), result);
+            return result;
+        }
+
+        private Metrics measurePose(Map<String, Double> degrees) {
             degrees = resolvedPose(degrees);
             Map<String, Transform> world = new LinkedHashMap<String, Transform>();
             Vec leftArm = position("LeftArm", degrees, world);
@@ -138,9 +156,11 @@ public final class HandCollision {
             double forearms = segmentDistance(leftForearm, leftHand, rightForearm, rightHand) - leftForearmRadius - rightForearmRadius;
             double leftHandToRightForearm = segmentDistance(leftHand, leftMiddle, rightForearm, rightHand) - leftPalm - rightForearmRadius;
             double rightHandToLeftForearm = segmentDistance(rightHand, rightMiddle, leftForearm, leftHand) - rightPalm - leftForearmRadius;
-            double fingers = fingerClearance("Left", "Right", pose(degrees, world), leftPalm * .22, rightPalm * .22, leftForearm, leftHand, rightForearm, rightHand, leftForearmRadius, rightForearmRadius);
-            double fingerPalm = fingerPalmClearance("Left", "Right", pose(degrees, world), leftPalm * .22, rightPalm * .22);
-            BoundaryMetrics boundary = boundaryMetrics(degrees, world, leftPalm, rightPalm, leftForearmRadius, rightForearmRadius,
+            Map<String, Vec> points = pose(degrees, world);
+            List<Segment> leftFingers = fingerSegments("Left", points), rightFingers = fingerSegments("Right", points);
+            double fingers = fingerClearance(leftFingers, rightFingers, leftPalm * .22, rightPalm * .22, leftForearm, leftHand, rightForearm, rightHand, leftForearmRadius, rightForearmRadius);
+            double fingerPalm = fingerPalmClearance(leftFingers, rightFingers, points, leftPalm * .22, rightPalm * .22);
+            BoundaryMetrics boundary = boundaryMetrics(degrees, world, points, leftFingers, rightFingers, leftPalm, rightPalm, leftForearmRadius, rightForearmRadius,
                     leftArm, leftForearm, leftHand, rightArm, rightForearm, rightHand);
             return new Metrics(hands, forearms, leftHandToRightForearm, rightHandToLeftForearm, fingers, fingerPalm,
                     boundary.handsToTorso, boundary.handsToUpperArms, boundary.tabletop, boundary.upperArmsToTorso, boundary.upperArmsToTable,
@@ -156,11 +176,11 @@ public final class HandCollision {
         }
 
         private BoundaryMetrics boundaryMetrics(Map<String, Double> degrees, Map<String, Transform> world,
+                Map<String, Vec> points, List<Segment> leftFingers, List<Segment> rightFingers,
                 double leftPalm, double rightPalm, double leftForearmRadius, double rightForearmRadius,
                 Vec leftArm, Vec leftForearm, Vec leftHand, Vec rightArm, Vec rightForearm, Vec rightHand) {
             Boundaries active = boundaries == null ? Boundaries.none() : boundaries;
             if (!active.enabled()) return BoundaryMetrics.NONE;
-            Map<String, Vec> points = pose(degrees, world);
             List<BoundarySegment> moving = new ArrayList<BoundarySegment>();
             BoundarySegment leftForearmSegment = new BoundarySegment(new Segment(leftForearm, leftHand), leftForearmRadius, "Left", false);
             BoundarySegment rightForearmSegment = new BoundarySegment(new Segment(rightForearm, rightHand), rightForearmRadius, "Right", false);
@@ -169,16 +189,17 @@ public final class HandCollision {
             // dedicated middle-ray capsule at the captured palm radius.
             moving.add(new BoundarySegment(new Segment(leftHand, points.get("LeftHandMiddle1")), leftPalm, "Left", true));
             moving.add(new BoundarySegment(new Segment(rightHand, points.get("RightHandMiddle1")), rightPalm, "Right", true));
-            for (Segment segment : fingerSegments("Left", points)) moving.add(new BoundarySegment(segment, leftPalm * .22, "Left", true));
-            for (Segment segment : fingerSegments("Right", points)) moving.add(new BoundarySegment(segment, rightPalm * .22, "Right", true));
+            for (Segment segment : leftFingers) moving.add(new BoundarySegment(segment, leftPalm * .22, "Left", true));
+            for (Segment segment : rightFingers) moving.add(new BoundarySegment(segment, rightPalm * .22, "Right", true));
             double torso = Double.POSITIVE_INFINITY, upper = Double.POSITIVE_INFINITY, table = Double.POSITIVE_INFINITY;
             double upperTorso = Double.POSITIVE_INFINITY, upperTable = Double.POSITIVE_INFINITY;
             if (active.bodyEnabled) {
                 double shoulderWidth = leftArm.distance(rightArm);
                 double torsoRadius = shoulderWidth * active.torsoRadiusScale + active.torsoMargin;
                 double upperRadius = Math.max(Math.max(leftForearmRadius, rightForearmRadius), shoulderWidth * active.upperArmRadiusScale) + active.upperArmMargin;
+                List<Segment> torsoBones = torsoSegments(degrees, world);
                 for (BoundarySegment movingSegment : moving) {
-                    for (Segment torsoSegment : torsoSegments(degrees, world)) torso = Math.min(torso,
+                    for (Segment torsoSegment : torsoBones) torso = Math.min(torso,
                             segmentDistance(movingSegment.segment.start, movingSegment.segment.end, torsoSegment.start, torsoSegment.end) - movingSegment.radius - torsoRadius);
                     // A forearm is adjacent to its own upper arm at the elbow;
                     // only the opposite upper arm is a collision pair for it.
@@ -203,7 +224,7 @@ public final class HandCollision {
                 // upper-arm volume against the torso capsule chain.
                 Segment leftUpper = trimmedUpperArm(leftArm, leftForearm);
                 Segment rightUpper = trimmedUpperArm(rightArm, rightForearm);
-                for (Segment torsoSegment : torsoSegments(degrees, world)) {
+                for (Segment torsoSegment : torsoBones) {
                     upperTorso = Math.min(upperTorso, segmentDistance(leftUpper.start, leftUpper.end, torsoSegment.start, torsoSegment.end) - upperRadius - torsoRadius);
                     upperTorso = Math.min(upperTorso, segmentDistance(rightUpper.start, rightUpper.end, torsoSegment.start, torsoSegment.end) - upperRadius - torsoRadius);
                 }
@@ -276,8 +297,8 @@ public final class HandCollision {
             return points;
         }
 
-        private double fingerClearance(String left, String right, Map<String, Vec> points, double leftRadius, double rightRadius, Vec leftForearm, Vec leftHand, Vec rightForearm, Vec rightHand, double leftForearmRadius, double rightForearmRadius) {
-            List<Segment> leftSegments = fingerSegments(left, points), rightSegments = fingerSegments(right, points); double minimum = Double.POSITIVE_INFINITY;
+        private double fingerClearance(List<Segment> leftSegments, List<Segment> rightSegments, double leftRadius, double rightRadius, Vec leftForearm, Vec leftHand, Vec rightForearm, Vec rightHand, double leftForearmRadius, double rightForearmRadius) {
+            double minimum = Double.POSITIVE_INFINITY;
             for (Segment a : leftSegments) for (Segment b : rightSegments) minimum = Math.min(minimum, segmentDistance(a.start, a.end, b.start, b.end) - leftRadius - rightRadius);
             for (Segment a : leftSegments) minimum = Math.min(minimum, segmentDistance(a.start, a.end, rightForearm, rightHand) - leftRadius - rightForearmRadius);
             for (Segment b : rightSegments) minimum = Math.min(minimum, segmentDistance(b.start, b.end, leftForearm, leftHand) - rightRadius - leftForearmRadius);
@@ -291,9 +312,8 @@ public final class HandCollision {
             }
             return segments;
         }
-        private double fingerPalmClearance(String left, String right, Map<String, Vec> points, double leftFingerRadius, double rightFingerRadius) {
-            List<Segment> leftFingers = fingerSegments(left, points), rightFingers = fingerSegments(right, points);
-            List<Segment> leftPalm = palmSegments(left, points), rightPalm = palmSegments(right, points); double minimum = Double.POSITIVE_INFINITY;
+        private double fingerPalmClearance(List<Segment> leftFingers, List<Segment> rightFingers, Map<String, Vec> points, double leftFingerRadius, double rightFingerRadius) {
+            List<Segment> leftPalm = palmSegments("Left", points), rightPalm = palmSegments("Right", points); double minimum = Double.POSITIVE_INFINITY;
             for (Segment finger : leftFingers) for (Segment palm : rightPalm) minimum = Math.min(minimum, segmentDistance(finger.start, finger.end, palm.start, palm.end) - leftFingerRadius - rightFingerRadius);
             for (Segment finger : rightFingers) for (Segment palm : leftPalm) minimum = Math.min(minimum, segmentDistance(finger.start, finger.end, palm.start, palm.end) - rightFingerRadius - leftFingerRadius);
             return minimum;
@@ -486,6 +506,9 @@ public final class HandCollision {
             for (Map<String, Double> trial : cornerCandidates(candidate, joints, levels)) {
                 trial = boundedCorrection(trial, candidate, previousProjected, previousCandidate);
                 Metrics measured = measure(trial);
+                // Only admissible corners enter this stage. Swept checks can
+                // lower the endpoint score, but can never raise it.
+                if (endpointScore(measured, clearance, fingerPalmClearance) < -1e-8) continue;
                 PathMargins margins = pathMargins(previousProjected, trial, previousClearance, clearance, previousFingerPalmClearance, fingerPalmClearance);
                 double trialScore = safetyScore(measured, margins.existing, margins.fingerPalm, margins.boundary, clearance, fingerPalmClearance);
                 if (trialScore < -1e-8) continue;
@@ -521,8 +544,20 @@ public final class HandCollision {
                     Map<String, Double> trial = boundedCorrection(desired, candidate, previousProjected, previousCandidate);
                     if (!visited.add(correctionKey(trial, candidate))) continue;
                     if (++evaluated > 768) break search;
-                    Metrics measured = measure(trial); PathMargins margins = pathMargins(previousProjected, trial, previousClearance, clearance, previousFingerPalmClearance, fingerPalmClearance); double trialScore = safetyScore(measured, margins.existing, margins.fingerPalm, margins.boundary, clearance, fingerPalmClearance);
-                    Search found = new Search(trial, measured, trialScore); next.add(found);
+                    Metrics measured = measure(trial);
+                    double upper = endpointScore(measured, clearance, fingerPalmClearance);
+                    // This candidate can neither clear the guards nor outrank
+                    // the eight retained frames even with a perfect swept path.
+                    if (next.size() == 8 && upper < -1e-8 && upper < next.get(7).score) continue;
+                    PathMargins margins = pathMargins(previousProjected, trial, previousClearance, clearance, previousFingerPalmClearance, fingerPalmClearance);
+                    double trialScore = safetyScore(measured, margins.existing, margins.fingerPalm, margins.boundary, clearance, fingerPalmClearance);
+                    Search found = new Search(trial, measured, trialScore);
+                    // Stable descending order, including ties, as in the
+                    // original full sort. Keep exactly its first eight entries.
+                    int slot = next.size();
+                    while (slot > 0 && Double.compare(found.score, next.get(slot - 1).score) > 0) slot--;
+                    next.add(slot, found);
+                    if (next.size() > 8) next.remove(8);
                     if (found.score > best.score) best = found;
                     if (trialScore >= -1e-8) {
                         trial = refineTowardPrevious(trial, candidate, previousProjected, previousCandidate,
@@ -531,8 +566,7 @@ public final class HandCollision {
                     }
                 }
                 if (next.isEmpty()) break;
-                Collections.sort(next, new Comparator<Search>() { @Override public int compare(Search a, Search b) { return Double.compare(b.score, a.score); } });
-                beam = new ArrayList<Search>(next.subList(0, Math.min(8, next.size())));
+                beam = next;
             }
             projected = best.pose; after = best.metrics; score = best.score;
             boolean cleared = after.minimum() >= clearance && after.fingerPalm >= fingerPalmClearance && after.boundaryMinimum() >= 0 && safePath(previousProjected, projected, previousClearance, clearance, previousFingerPalmClearance, fingerPalmClearance);
@@ -865,6 +899,10 @@ public final class HandCollision {
         private static double correctionMaximum(String joint) { return joint.indexOf("elbow") >= 0 ? 16.0 : 16.0; }
         private static double[] directions(String joint) { return new double[] {-1.0, 1.0}; }
         private static double safetyScore(Metrics metrics, PathMargin path, PathMargin fingerPalmPath, PathMargin boundaryPath, double clearance, double fingerPalmClearance) { return Math.min(Math.min(Math.min(metrics.minimum() - clearance, path.minimumMargin), Math.min(metrics.fingerPalm - fingerPalmClearance, fingerPalmPath.minimumMargin)), Math.min(metrics.boundaryMinimum(), boundaryPath.minimumMargin)); }
+        private static double endpointScore(Metrics metrics, double clearance, double fingerPalmClearance) {
+            return Math.min(metrics.minimum() - clearance,
+                    Math.min(metrics.fingerPalm - fingerPalmClearance, metrics.boundaryMinimum()));
+        }
         private static double maxCorrection(Map<String, Double> projected, Map<String, Double> candidate) { double maximum = 0; for (String joint : correctionJoints()) { Double a=projected.get(joint), b=candidate.get(joint); if(a!=null&&b!=null) maximum=Math.max(maximum,Math.abs(a.doubleValue()-b.doubleValue())); } return maximum; }
     private static String correctionKey(Map<String, Double> pose, Map<String, Double> candidate) { StringBuilder key = new StringBuilder(); for (String joint : correctionJoints()) { Double value=pose.get(joint), base=candidate.get(joint); key.append(Math.round(((value==null||base==null?0:value.doubleValue()-base.doubleValue()) * 2.0))).append('/'); } return key.toString(); }
 
