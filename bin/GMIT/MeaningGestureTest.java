@@ -282,6 +282,7 @@ public final class MeaningGestureTest {
         direct.setDirectReturn(true);
         Map<String, Double> wrist = new LinkedHashMap<String, Double>();
         wrist.put("l_wrist_flexion", Double.valueOf(40));
+        wrist.put("r_wrist_flexion", Double.valueOf(-35));
         direct.capture(100, wrist); direct.capture(120, wrist); direct.bind(4000, 5600);
         int directStart = direct.returnStartFrame();
         require(direct.valueAt("l_wrist_flexion", directStart, 12) == 40,
@@ -303,10 +304,28 @@ public final class MeaningGestureTest {
                 "direct endpoint uses the geometry solver's checked exact-rest branch");
         int nominalDirectEnd = direct.restoreEndFrame();
         Map<String, Double> tabletopBase = new LinkedHashMap<String, Double>(wrist);
+        tabletopBase.put("l_wrist_flexion", 12.0);
+        tabletopBase.put("r_wrist_flexion", -5.0);
         tabletopBase.put("l_shoulder_flexion", -55.0);
         tabletopBase.put("r_shoulder_flexion", -55.0);
         tabletopBase.put("l_elbow_flexion", -38.0);
         tabletopBase.put("r_elbow_flexion", -38.0);
+        require(nominalDirectEnd - directStart == 30
+                        && MeaningGesture.TabletopApproach.values()[0] == MeaningGesture.TabletopApproach.DIRECT,
+                "ordinary direct return keeps first priority and its 30-frame schedule");
+        int ninthFrame = directStart + 9;
+        Map<String, Double> ordinary = direct.poseAt(ninthFrame, tabletopBase);
+        require(ordinary.equals(direct.poseAt(ninthFrame, tabletopBase, MeaningGesture.TabletopApproach.DIRECT))
+                        && ordinary.get("l_wrist_flexion") < 40 && ordinary.get("r_wrist_flexion") > -35,
+                "ordinary return moves both wrists toward their distinct rests");
+        Map<String, Double> leftFirst = direct.poseAt(ninthFrame, tabletopBase, MeaningGesture.TabletopApproach.LEFT_HAND_FIRST);
+        Map<String, Double> rightFirst = direct.poseAt(ninthFrame, tabletopBase, MeaningGesture.TabletopApproach.RIGHT_HAND_FIRST);
+        require(leftFirst.get("l_wrist_flexion") < ordinary.get("l_wrist_flexion")
+                        && leftFirst.get("r_wrist_flexion") == -35,
+                "at 30 percent the left wrist leads and the right wrist still holds its semantic endpoint");
+        require(rightFirst.get("r_wrist_flexion") > ordinary.get("r_wrist_flexion")
+                        && rightFirst.get("l_wrist_flexion") == 40,
+                "at 30 percent the right wrist leads and the left wrist still holds its semantic endpoint");
         for (MeaningGesture.TabletopApproach profile : MeaningGesture.TabletopApproach.values()) {
             require(direct.poseAt(directStart, tabletopBase, profile).equals(direct.poseAt(directStart, tabletopBase))
                             && direct.poseAt(nominalDirectEnd, tabletopBase, profile).equals(tabletopBase),
@@ -315,6 +334,18 @@ public final class MeaningGestureTest {
                 Map<String, Double> baseline = direct.poseAt(frame, tabletopBase);
                 Map<String, Double> approach = direct.poseAt(frame, tabletopBase, profile);
                 for (String joint : tabletopBase.keySet()) {
+                    if (profile == MeaningGesture.TabletopApproach.LEFT_HAND_FIRST
+                            || profile == MeaningGesture.TabletopApproach.RIGHT_HAND_FIRST) {
+                        boolean first = joint.startsWith(profile == MeaningGesture.TabletopApproach.RIGHT_HAND_FIRST ? "r_" : "l_");
+                        double startValue = direct.poseAt(directStart, tabletopBase).get(joint);
+                        double endValue = tabletopBase.get(joint);
+                        double value = approach.get(joint);
+                        require(value >= Math.min(startValue, endValue) - 1e-8 && value <= Math.max(startValue, endValue) + 1e-8,
+                                "staggered hand stays inside its original joint range");
+                        if (!first && frame <= directStart + 0.30 * MeaningGesture.RETURN_FRAMES)
+                            require(Math.abs(value - startValue) < 1e-8, "trailing hand waits at the final gesture");
+                        continue;
+                    }
                     double lift = baseline.get(joint) - approach.get(joint);
                     require(lift >= 0 && lift <= profile.lift(joint),
                             "tabletop approach keeps the handshape and bounded joint targets");

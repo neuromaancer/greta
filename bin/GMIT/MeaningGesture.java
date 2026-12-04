@@ -66,9 +66,10 @@ public final class MeaningGesture {
     enum TabletopApproach {
         DIRECT(0, 0, 0), LEFT_ELBOW(0, 1, 0), RIGHT_ELBOW(0, 0, 1),
         SHOULDERS(1, 0, 0), HIGHER_SHOULDERS(2, 0, 0),
-        // Tried last when the smaller lifts leave too little room to release
+        // The largest lift gives more room to release
         // the accumulated arm correction before the palms reach the table.
-        RAISED_SHOULDERS(6, 0, 0);
+        RAISED_SHOULDERS(6, 0, 0),
+        RIGHT_HAND_FIRST(0, 0, 0), LEFT_HAND_FIRST(0, 0, 0);
 
         private final int shoulders, leftElbow, rightElbow;
 
@@ -83,6 +84,14 @@ public final class MeaningGesture {
             if ("l_elbow_flexion".equals(joint)) return leftElbow;
             if ("r_elbow_flexion".equals(joint)) return rightElbow;
             return 0;
+        }
+
+        double progress(String joint, double fraction) {
+            if (this != LEFT_HAND_FIRST && this != RIGHT_HAND_FIRST) return fraction;
+            // Separate intersecting return paths in time. Keep every channel
+            // on a side together, with overlapping, minimum-jerk approaches.
+            boolean first = joint.startsWith(this == RIGHT_HAND_FIRST ? "r_" : "l_");
+            return (fraction - (first ? 0 : .30)) / .70;
         }
     }
 
@@ -342,7 +351,7 @@ public final class MeaningGesture {
             if (directReturn) {
                 if (frame >= nominalDirectRestoreEndFrame()) return seatedBase;
                 double progress = (frame - returnStart) / (double) directReturnFrames;
-                double target = interpolate(semantic, seatedBase, settleEase(progress));
+                double target = interpolate(semantic, seatedBase, settleEase(approach.progress(joint, progress)));
                 double lift = approach.lift(joint);
                 if (lift > 0) {
                     // Keep room to release lateral corrections before lowering
