@@ -149,3 +149,17 @@ subtitles. Enable MeaningMiner and hand protection for semantic gestures.
 The shared framing keeps listeners' behavior visible, the voice choice helps
 observers distinguish the roles, and removing captions keeps judgments grounded
 in the audiovisual interaction. [Study recording settings](docs/gmit/SUBTITLES.md) · [MeaningMiner](docs/gmit/MEANING_MINER.md)
+
+## D-013 · Review phase boundaries in all 72 frozen transcripts
+
+Give human phase reviewers all 72 transcripts under neutral review IDs. Each
+transcript contains the original speech in order, labeled by speaker and turn.
+Withhold the condition, assigned phase, candidate clip windows and automated
+judgments. For each of the four MI phases, reviewers mark the first turn with
+sustained evidence, or record that the phase is absent or uncertain. They can
+also note phases that recur or appear out of order.
+
+**Rationale.** Reviewing every session gives each condition the same coverage.
+Withholding the automated boundaries lets reviewers judge from the conversation
+itself. Keep the independent judgments alongside the automatic review so any
+change to a candidate window can be traced under D-011.
