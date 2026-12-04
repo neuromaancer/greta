@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.ThreadFactory;
 import greta.core.behaviorplanner.Planner;
+import greta.core.signals.SpeechSignal;
 
 /**
  * Optional MeaningMiner bridge.  MeaningMiner turns deliberately use the
@@ -386,7 +387,11 @@ public final class MeaningMinerBridge {
         List<Object> allowed = new ArrayList<Object>();
         for (Object signal : signals) {
             String kind = signal.getClass().getSimpleName();
-            if ("SpeechSignal".equals(kind)) { state.active.speechSignals++; allowed.add(signal); }
+            if (signal instanceof SpeechSignal) {
+                state.active.speechSignals++;
+                SpeechSignal speech = (SpeechSignal) signal;
+                allowed.add(speech.getAudio() == null ? speech : new PlannedSpeechSignal(speech));
+            }
             else if (kind.contains("Gesture") || kind.contains("Pointing")) {
                 Class.forName("SeatedScene").getMethod("applyMeaningStyle", String.class, Object.class)
                         .invoke(null, state.actor, signal);
@@ -398,6 +403,24 @@ public final class MeaningMinerBridge {
             else throw new IOException("MeaningMiner emitted unsupported signal modality: " + kind);
         }
         return allowed;
+    }
+
+    /** Keep the PCM, phonemes and word markers that timed this turn's semantic gestures. */
+    private static final class PlannedSpeechSignal extends SpeechSignal {
+        PlannedSpeechSignal(SpeechSignal speech) throws IOException {
+            super(speech.getCharacterManager(), speech);
+            long millis = getAudio().getDurationMillis();
+            double interval = (getEnd().getValue() - getStart().getValue()) * 1000;
+            if (!getStart().isConcretized() || !getEnd().isConcretized() || !Double.isFinite(interval)
+                    || millis <= 0 || Math.abs(millis - interval) > 40
+                    || getPhonems() == null || getPhonems().isEmpty()) {
+                throw new IOException("Incomplete planned speech: audio_ms=" + millis + " interval_ms=" + interval);
+            }
+        }
+
+        @Override public void schedule() {
+            // The Realizer may revisit an unvoiced marker. A second TTS call could replace the timed speech.
+        }
     }
 
     static void validateEmissionKinds(List<String> kinds, int callbacks) throws IOException {

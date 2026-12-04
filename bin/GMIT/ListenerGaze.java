@@ -250,7 +250,7 @@ public final class ListenerGaze {
         }
         Actor target = requireActor(event.target, event.kind + " target");
         actor.shift(event.start - 1, gazeAngles(actor, target), event.duration);
-        actor.publishTransition(event.start - 1, plan.endFrame);
+        actor.publishTransition(event.start - 1, event.lastGazeFrame(plan.endFrame));
         GazeModiffAdapter.scheduleTarget(event.actor, event.target, event.start);
         System.out.println("GMIT_GAZE target actor=" + event.actor + " kind=" + event.kind
                 + " target=" + event.target + " transition_frame=" + event.start
@@ -287,6 +287,10 @@ public final class ListenerGaze {
         }
         static TimingEvent gaze(String kind, String actor, String target, int start, int duration) {
             return new TimingEvent(kind, actor, target, start, duration, false, 0);
+        }
+        int lastGazeFrame(int audioEndFrame) {
+            // An idle listener has no further body or eye frames to finish a turn after short speech.
+            return Math.max(audioEndFrame, start - 1 + duration);
         }
         static TimingEvent nod(String actor, int start, int duration, double pitch) {
             return new TimingEvent("listener-nod", actor, null, start, duration, true, pitch);

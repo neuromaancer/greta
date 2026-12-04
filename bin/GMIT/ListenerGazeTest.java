@@ -6,6 +6,14 @@ public final class ListenerGazeTest {
         ListenerGaze.TimingPlan shortTurn = ListenerGaze.planTiming(
                 "facilitator", "patient-a", "patient-b", 1000, 2800, 71L, 0);
         require(shortTurn.listenerFrame == 30, "both listeners begin at Audio+200 ms rounded to 25 fps");
+        ListenerGaze.TimingPlan brief = ListenerGaze.planTiming(
+                "patient-a", "facilitator", null, 346042, 346702, 71L, 8650);
+        ListenerGaze.TimingEvent listener = event(brief, "listener-start", "patient-b");
+        require(brief.endFrame == 8668 && listener.start == 8657
+                        && listener.lastGazeFrame(brief.endFrame) == 8674,
+                "an idle listener receives the final head and eye pose after a short audio chunk");
+        require(event(shortTurn, "listener-start", "patient-a").lastGazeFrame(shortTurn.endFrame) == shortTurn.endFrame,
+                "normal utterances remain covered through the end of speech");
         require(event(shortTurn, "listener-start", "patient-a").start == 30, "first listener onset");
         require(event(shortTurn, "listener-start", "patient-b").start == 30, "second listener onset");
         ListenerGaze.TimingEvent handoff = event(shortTurn, "speaker-handoff", "facilitator");
