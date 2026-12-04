@@ -64,7 +64,11 @@ public final class MeaningGesture {
     }
 
     enum TabletopApproach {
-        DIRECT(0, 0, 0), LEFT_ELBOW(0, 1, 0), RIGHT_ELBOW(0, 0, 1), SHOULDERS(1, 0, 0), HIGHER_SHOULDERS(2, 0, 0);
+        DIRECT(0, 0, 0), LEFT_ELBOW(0, 1, 0), RIGHT_ELBOW(0, 0, 1),
+        SHOULDERS(1, 0, 0), HIGHER_SHOULDERS(2, 0, 0),
+        // Tried last when the smaller lifts leave too little room to release
+        // the accumulated arm correction before the palms reach the table.
+        RAISED_SHOULDERS(6, 0, 0);
 
         private final int shoulders, leftElbow, rightElbow;
 
