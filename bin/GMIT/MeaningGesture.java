@@ -176,8 +176,8 @@ public final class MeaningGesture {
             this.semanticArmOffsets = Collections.unmodifiableMap(copiedOffsets);
         }
 
-        synchronized void capture(int frame, Map<String, Double> values) {
-            if (frame < 0 || values == null || values.isEmpty()) return;
+        synchronized boolean capture(int frame, Map<String, Double> values) {
+            if (frame < 0 || values == null || values.isEmpty()) return false;
             Map<String, Double> copy = new LinkedHashMap<String, Double>();
             for (Map.Entry<String, Double> entry : values.entrySet()) {
                 Double value = entry.getValue();
@@ -185,15 +185,20 @@ public final class MeaningGesture {
                     throw new IllegalArgumentException("Meaning BAP arm value must be finite");
                 copy.put(entry.getKey(), value);
             }
-            if (copy.isEmpty()) return;
             if (reservedOpening >= 0 && (frame < reservedOpening || (firstRawFrame < 0 && frame != reservedOpening)))
                 throw new IllegalStateException("Meaning arm source does not match the reserved opening: expected "
                         + reservedOpening + " got " + frame);
             if (bound) validateFrame(frame);
+            Map<String, Double> prior = raw.get(Integer.valueOf(frame));
+            if (prior != null && prior.entrySet().containsAll(copy.entrySet())) return false;
+            // Until the audio endpoint, appending an identical masked pose
+            // only records another source index. Both return modes keep the
+            // same end/return times and valueAtOrBefore holds the same values.
+            boolean unchangedHold = bound && lastRawFrame >= 0 && frame > lastRawFrame
+                    && frame < audioEndFrame && raw.get(Integer.valueOf(lastRawFrame)).equals(copy);
             for (Map.Entry<String, Double> entry : copy.entrySet())
                 if (!stockNeutral.containsKey(entry.getKey())) stockNeutral.put(entry.getKey(), entry.getValue());
             int nominalBefore = bound && directReturn ? nominalDirectRestoreEndFrame() : -1;
-            Map<String, Double> prior = raw.get(Integer.valueOf(frame));
             if (prior != null) { Map<String, Double> merged = new LinkedHashMap<String, Double>(prior); merged.putAll(copy); copy = merged; }
             if (prior == null && raw.size() >= MAX_RAW_FRAMES) throw new IllegalStateException("Meaning BAP capture exceeds frame bound");
             raw.put(Integer.valueOf(frame), Collections.unmodifiableMap(copy));
@@ -205,6 +210,7 @@ public final class MeaningGesture {
                 // the newly extended semantic trajectory.
                 if (bound && directReturn && nominalDirectRestoreEndFrame() > nominalBefore) directSettleFrames = 0;
             }
+            return !unchangedHold;
         }
 
         synchronized void bind(long startMillis, long endMillis) {

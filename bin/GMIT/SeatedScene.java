@@ -664,14 +664,15 @@ public final class SeatedScene {
             // capture, adaptation, and avatar submission under one controller
             // lock prevents a partially captured turn from being observed.
             boolean ownsSource = meaningRequest == null || meaningRequest == id;
+            boolean changed = false;
             if (ownsSource)
-                for (Object frame : source) captureMeaningArms(frame);
+                for (Object frame : source) changed |= captureMeaningArms(frame);
             MeaningGesture.Turn turn = meaningTurn;
             // Refresh all not-yet-current arm frames after every complete raw
             // batch. APFrameList blends same-frame masked channels with the
             // later submission, so this atomically replaces stale projected
             // return values without cancelling unrelated gaze frames.
-            if (ownsSource && turn != null && turn.isBound() && turn.hasRawFrames()) {
+            if (changed && turn != null && turn.isBound()) {
                 // A later Realizer batch can change the remaining return even
                 // when the first projected frame has an identical pose.
                 checkedReturn = Collections.emptyMap();
@@ -1188,9 +1189,9 @@ public final class SeatedScene {
             for (Map.Entry<String, Double> override : pose.armOverrides.entrySet()) assertArm(frame, types, override.getKey(), override.getValue().doubleValue());
         }
 
-        private void captureMeaningArms(Object frame) throws Exception {
+        private boolean captureMeaningArms(Object frame) throws Exception {
             MeaningGesture.Turn turn = meaningTurn;
-            if (turn == null) return;
+            if (turn == null) return false;
             int frameNumber = ((Number)invoke(frame, "getFrameNumber")).intValue();
             Class<?> types = loader.loadClass("greta.core.animation.mpeg4.bap.BAPType");
             Map<String, Double> captured = new LinkedHashMap<String, Double>();
@@ -1199,7 +1200,7 @@ public final class SeatedScene {
                 if (((Boolean)invoke(frame, "getMask", jointType)).booleanValue())
                     captured.put(joint, Double.valueOf(degree(frame, types, joint)));
             }
-            turn.capture(frameNumber, captured);
+            return turn.capture(frameNumber, captured);
         }
         /**
          * Body BAP normally arrives before the Audio callback.  It was already

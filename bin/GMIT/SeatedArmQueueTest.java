@@ -166,5 +166,37 @@ public final class SeatedArmQueueTest {
         method(owner.getClass(), "forward", List.class, Object.class).invoke(owner, Collections.singletonList(unrelated), other);
         require(avatar.batches == batches + 1 && reserved.rawFrameCount() == 1,
                 "unmatched source forwards its ordinary overlay exactly once without reprojecting the gesture");
+        Method forward = method(owner.getClass(), "forward", List.class, Object.class);
+        BAPFrame empty = new BAPFrame(first + 7);
+        empty.setMaskAndValue(BAPType.l_hip_flexion, true, 4321);
+        batches = avatar.batches;
+        forward.invoke(owner, Collections.singletonList(empty), id);
+        require(avatar.batches == batches + 1 && reserved.lastRawFrame() == first,
+                "matching source with only body channels does not reset a checked arm plan");
+        forward.invoke(owner, Collections.singletonList(unrelated), id);
+        require(avatar.batches == batches + 3 && reserved.lastRawFrame() == first + 7 && reserved.rawFrameCount() == 2,
+                "new source frame is captured and the future arm batch is refreshed");
+        forward.invoke(owner, Collections.singletonList(unrelated), id);
+        require(avatar.batches == batches + 4 && reserved.rawFrameCount() == 2,
+                "identical arm values at the same source index do not refresh twice");
+        unrelated.setMaskAndValue(BAPType.l_wrist_flexion, true, 12346);
+        forward.invoke(owner, Collections.singletonList(unrelated), id);
+        require(avatar.batches == batches + 6 && reserved.rawFrameCount() == 2,
+                "corrected value at the same source index refreshes the projection");
+        unrelated.setFrameNumber(first + 8);
+        forward.invoke(owner, Collections.singletonList(unrelated), id);
+        require(avatar.batches == batches + 7 && reserved.rawFrameCount() == 3 && reserved.lastRawFrame() == first + 8,
+                "identical pre-end hold retains its new source index without an arm replay");
+        for (boolean direct : new boolean[]{true, false}) {
+            MeaningGesture.Turn tail = new MeaningGesture.Turn("patient-a", "tail", .24);
+            tail.setDirectReturn(direct);
+            tail.bind(first * 40L, (first + 100) * 40L);
+            java.util.Map<String, Double> wrist = Collections.singletonMap("l_wrist_flexion", -33.0);
+            require(tail.capture(first + 20, wrist) && !tail.capture(first + 21, wrist)
+                    && tail.capture(first + 19, wrist) && tail.capture(first + 101, wrist),
+                    "preserve out-of-order input and refresh a hold that changes the return boundary");
+            require(tail.rawFrameCount() == 4 && tail.lastRawFrame() == first + 101 && tail.neutralJointCount() == 1,
+                    "every source index remains auditable in both modes");
+        }
     }
 }
