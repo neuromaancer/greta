@@ -31,7 +31,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.ThreadFactory;
 import greta.core.behaviorplanner.Planner;
+import greta.core.repositories.Gestuary;
+import greta.core.repositories.SignalEntry;
 import greta.core.signals.SpeechSignal;
+import greta.core.signals.gesture.GestureSignal;
 
 /**
  * Optional MeaningMiner bridge.  MeaningMiner turns deliberately use the
@@ -147,6 +150,7 @@ public final class MeaningMinerBridge {
                 boolean boost = BOOST_SPARSE_ACTIVATION && turn.sparseAdmission && state.sparseActivationGate != null;
                 if (boost) state.sparseActivationGate.activate(actor, eventId, turn.admittedIntentions);
                 try {
+                    if (turn.schemaTypes.contains("near")) completeNearGesture(Gestuary.global_gestuary);
                     state.performIntentions.invoke(state.planner, turn.admittedIntentions, id, mode);
                 } finally {
                     if (boost) state.sparseActivationGate.clear();
@@ -158,6 +162,17 @@ public final class MeaningMinerBridge {
                 failure = unwrap(error); throw asException(failure);
             } finally { state.active = null; }
         }
+    }
+
+    static void completeNearGesture(Gestuary gestuary) throws IOException {
+        // The stock intention lexicons select NEAR_Ges_R, but the stock gestuaries only define L and B.
+        String rightReference = "imageschema=NEAR_Ges_R";
+        if (gestuary.getSignal(rightReference) != null) return;
+        GestureSignal left = gestuary.getSignal("imageschema=NEAR_Ges_L");
+        if (left == null) throw new IOException("MeaningMiner NEAR gesture is missing both unilateral definitions");
+        GestureSignal right = left.generateMirrorGesture("NEAR_Ges_R");
+        right.setReference(rightReference);
+        gestuary.getCurrentDefinition().addParameter(new SignalEntry<GestureSignal>(rightReference, right));
     }
 
     public static boolean hasPrepared(String actor, String eventId) { return PREPARED.containsKey(key(actor, eventId)); }
