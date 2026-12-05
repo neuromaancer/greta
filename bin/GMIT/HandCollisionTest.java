@@ -35,6 +35,16 @@ public final class HandCollisionTest {
         HandCollision.Metrics before = model.measure(crossed);
         require(before.minimum() == Math.min(Math.min(Math.min(before.hands, before.forearms), Math.min(before.leftHandToRightForearm, before.rightHandToLeftForearm)), before.fingers), "finger-to-palm proxy is an independent baseline category");
         require(before.minimum() < clearance, "fixture has a palm or forearm proxy contact");
+        Map<String, Double> coupled = model.coupledArmCorrection(crossed, base, base,
+                clearance, clearance, clearance, clearance);
+        require(coupled != null, "coordinated shoulders and elbows clear a crossing pose");
+        HandCollision.Metrics coupledMetrics = model.measure(coupled);
+        require(coupledMetrics.minimum() >= clearance && coupledMetrics.fingerPalm >= clearance
+                        && coupledMetrics.boundaryMinimum() >= 0 && model.pathMarginAll(base, coupled, clearance, clearance) >= 0,
+                "coupled fallback clears all endpoint and sampled-path constraints");
+        requireRateBound(coupled, crossed, base, base, "coupled fallback obeys the correction step limit");
+        for (String joint : crossed.keySet())
+            require(Math.abs(coupled.get(joint) - crossed.get(joint)) <= 16, "coupled fallback obeys the absolute correction limit");
         HandCollision.Result first = model.correct(crossed, base, 1, null, clearance);
         require(first.cleared, "paired correction clears captured proxy geometry");
         require(first.after.minimum() >= clearance, "clearance is measured as capsule surface separation");

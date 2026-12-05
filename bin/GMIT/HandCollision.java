@@ -570,7 +570,38 @@ public final class HandCollision {
             }
             projected = best.pose; after = best.metrics; score = best.score;
             boolean cleared = after.minimum() >= clearance && after.fingerPalm >= fingerPalmClearance && after.boundaryMinimum() >= 0 && safePath(previousProjected, projected, previousClearance, clearance, previousFingerPalmClearance, fingerPalmClearance);
+            if (!cleared && phaseWeight == 1 && previousProjected != null && previousCandidate != null) {
+                Map<String, Double> coupled = coupledArmCorrection(candidate, previousProjected, previousCandidate,
+                        previousClearance, clearance, previousFingerPalmClearance, fingerPalmClearance);
+                if (coupled != null) return new Result(coupled, before, measure(coupled), true, maxCorrection(coupled, candidate));
+            }
             return new Result(projected, before, after, cleared, maxCorrection(projected, candidate));
+        }
+
+        /** Separate both hands while bending both elbows, using four coordinated degrees of freedom. */
+        Map<String, Double> coupledArmCorrection(Map<String, Double> candidate, Map<String, Double> previousProjected,
+                Map<String, Double> previousCandidate, double previousClearance, double clearance,
+                double previousPalmClearance, double palmClearance) {
+            Map<String, Double> retained = retainedCorrection(candidate, previousProjected, previousCandidate);
+            String ls = "l_shoulder_abduct", rs = "r_shoulder_abduct", le = "l_elbow_flexion", re = "r_elbow_flexion";
+            if (!retained.containsKey(ls) || !retained.containsKey(rs) || !retained.containsKey(le) || !retained.containsKey(re))
+                return null;
+            double[] steps = {RELAX_CORRECTION_STEP, -RELAX_CORRECTION_STEP, MAX_CORRECTION_STEP / 2,
+                    -MAX_CORRECTION_STEP / 2, MAX_CORRECTION_STEP, -MAX_CORRECTION_STEP};
+            for (double spread : steps) for (double bend : steps) {
+                Map<String, Double> trial = new LinkedHashMap<String, Double>(retained);
+                trial.put(ls, retained.get(ls) - spread);
+                trial.put(rs, retained.get(rs) + spread);
+                trial.put(le, retained.get(le) + bend);
+                trial.put(re, retained.get(re) + bend);
+                trial = boundedCorrection(trial, candidate, previousProjected, previousCandidate);
+                Metrics metrics = measure(trial);
+                if (metrics.minimum() >= clearance && metrics.fingerPalm >= palmClearance && metrics.boundaryMinimum() >= 0
+                        && safePath(previousProjected, trial, previousClearance, clearance, previousPalmClearance, palmClearance))
+                    return refineTowardPrevious(trial, candidate, previousProjected, previousCandidate,
+                            previousClearance, clearance, previousPalmClearance, palmClearance);
+            }
+            return null;
         }
 
         /**
