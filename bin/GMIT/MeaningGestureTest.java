@@ -332,6 +332,9 @@ public final class MeaningGestureTest {
                         && direct.poseAt(tenthFrame, tabletopBase, MeaningGesture.TabletopApproach.LEFT_HAND_FIRST).get("r_wrist_flexion") > -35
                         && direct.poseAt(tenthFrame, tabletopBase, MeaningGesture.TabletopApproach.LEFT_HAND_FIRST_EXTENDED).get("r_wrist_flexion") == -35,
                 "fallback adds exactly one nominal frame to the trailing wrist hold on either side");
+        require(direct.poseAt(ninthFrame, tabletopBase, MeaningGesture.TabletopApproach.RIGHT_HAND_FIRST_SHORTENED).get("l_wrist_flexion") < 40
+                        && direct.poseAt(ninthFrame, tabletopBase, MeaningGesture.TabletopApproach.LEFT_HAND_FIRST_SHORTENED).get("r_wrist_flexion") > -35,
+                "shortened fallback releases the trailing wrist one nominal frame earlier on either side");
         for (MeaningGesture.TabletopApproach profile : MeaningGesture.TabletopApproach.values()) {
             require(direct.poseAt(directStart, tabletopBase, profile).equals(direct.poseAt(directStart, tabletopBase))
                             && direct.poseAt(nominalDirectEnd, tabletopBase, profile).equals(tabletopBase),

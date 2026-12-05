@@ -70,7 +70,8 @@ public final class MeaningGesture {
         // the accumulated arm correction before the palms reach the table.
         RAISED_SHOULDERS(6, 0, 0),
         RIGHT_HAND_FIRST("r_", 9), LEFT_HAND_FIRST("l_", 9),
-        RIGHT_HAND_FIRST_EXTENDED("r_", 10), LEFT_HAND_FIRST_EXTENDED("l_", 10);
+        RIGHT_HAND_FIRST_EXTENDED("r_", 10), LEFT_HAND_FIRST_EXTENDED("l_", 10),
+        RIGHT_HAND_FIRST_SHORTENED("r_", 8), LEFT_HAND_FIRST_SHORTENED("l_", 8);
 
         private final int shoulders, leftElbow, rightElbow;
         final String leadingSide;
