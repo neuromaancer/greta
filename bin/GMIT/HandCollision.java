@@ -574,6 +574,17 @@ public final class HandCollision {
                 Map<String, Double> coupled = coupledArmCorrection(candidate, previousProjected, previousCandidate,
                         previousClearance, clearance, previousFingerPalmClearance, fingerPalmClearance);
                 if (coupled != null) return new Result(coupled, before, measure(coupled), true, maxCorrection(coupled, candidate));
+                // A safe pose can lie between the half-degree beam samples.
+                for (String joint : correctionJoints()) for (double direction : directions(joint)) {
+                    if (!candidate.containsKey(joint)) continue;
+                    Map<String, Double> desired = independentTrial(projected, candidate, joint, direction / 16.0);
+                    Map<String, Double> trial = boundedCorrection(desired, candidate, previousProjected, previousCandidate);
+                    Metrics metrics = measure(trial);
+                    if (endpointScore(metrics, clearance, fingerPalmClearance) >= 0
+                            && safePath(previousProjected, trial, previousClearance, clearance,
+                                    previousFingerPalmClearance, fingerPalmClearance))
+                        return new Result(trial, before, metrics, true, maxCorrection(trial, candidate));
+                }
             }
             return new Result(projected, before, after, cleared, maxCorrection(projected, candidate));
         }
