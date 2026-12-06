@@ -15,12 +15,13 @@ frame archive and the two clip decisions are tracked separately.
 
 - [x] Verify the frame archives and check both assigned slots for the first two
   recordings. The second session yielded two candidates awaiting human sign-off.
-- [ ] Finish recording all 72 sessions in manifest order, one at a time. Use the
+- [x] Finish recording all 72 sessions in manifest order, one at a time. Use the
   frozen transcripts from `greta` and the complete `greta_2.1` runtime. Keep
   the full three-person view at 1080p, B's Azure Jenny voice, the existing
   CereProc voices for A and the facilitator, MeaningMiner, hand protection,
   gaze and listener nods. Export with a 0.6-second gap and no visible subtitles.
   Verify each MP4 against its speech events and retain a recoverable frame archive.
+  The final audit matched all 72 movies and frame archives to their receipts.
 - [ ] In parallel, have human reviewers use the prepared anonymous transcript
   pack to mark phase boundaries in all 72 sessions. Reviewers can mark a phase
   absent, uncertain or recurring. Keep their judgments independent of the
@@ -32,7 +33,9 @@ frame archive and the two clip decisions are tracked separately.
   Exclude the fixed opening. Choose the eligible window nearest the phase
   midpoint, breaking ties by earlier start. A slot with no eligible window
   stays missing. Record any human override and obtain blinded sign-off before
-  releasing a clip. [Selection rules and rationale](DECISIONS.md)
+  releasing a clip. The timing check has recorded an outcome for all 144 slots.
+  Blinded human review and sign-off are pending.
+  [Selection rules and rationale](DECISIONS.md)
 
 ## Observer ratings and analysis
 
