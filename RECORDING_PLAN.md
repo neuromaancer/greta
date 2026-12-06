@@ -3,7 +3,7 @@
 ## Recording progress
 
 <!-- recording-progress:start -->
-**71/72 full-session videos verified.** Last completed: `SC06-C6-R1`. Next recording: `SC06-C6-R2`.
+**72/72 full-session videos verified.** Last completed: `SC06-C6-R2`. Next recording: none.
 <!-- recording-progress:end -->
 
 All 72 Pure LLM transcripts are frozen. Count a recording when its complete
