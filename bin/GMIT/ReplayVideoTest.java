@@ -80,8 +80,12 @@ public final class ReplayVideoTest {
         File hdDirectory = Files.createTempDirectory("replay-video-hd-clean-").toFile();
         System.setProperty("gmit.video.fullHD", "true");
         ReplayVideo hdClean = new ReplayVideo(hdDirectory);
+        require(hdClean.diagnosticFrameReference() == null, "there is no source frame before capture");
         hdClean.frame(width, height, rgb, 44, "A: This must not be visible.");
-        byte[] fullFrame = Files.readAllBytes(new File(hdDirectory, "video-frames/frame-000001.ppm").toPath());
+        File producedFrame = new File(hdDirectory, "video-frames/frame-000001.ppm");
+        require("file=video-frames/frame-000001.ppm video_greta_timer_millis=44".equals(hdClean.diagnosticFrameReference()),
+                "diagnostic references the captured frame and its actual timestamp");
+        byte[] fullFrame = Files.readAllBytes(producedFrame.toPath());
         byte[] header = ("P6\n" + width + " " + height + "\n255\n").getBytes(StandardCharsets.US_ASCII);
         require(fullFrame.length == header.length + width * height * 3, "complete RGB frame");
         int start = header.length;
@@ -96,6 +100,8 @@ public final class ReplayVideoTest {
         File captionDirectory = Files.createTempDirectory("replay-video-captioned-").toFile();
         ReplayVideo captioned = new ReplayVideo(captionDirectory);
         captioned.frame(width, height, rgb, 44, "Facilitator: These words are burned into the image.");
+        require(captioned.diagnosticFrameReference() == null,
+                "captioned frames cannot serve as clean diagnostics");
         byte[] captionedFrame = Files.readAllBytes(new File(captionDirectory, "video-frames/frame-000001.ppm").toPath());
         int brightPixels = 0;
         for (int index = start + width * (height / 2) * 3; index < captionedFrame.length; index += 3) {

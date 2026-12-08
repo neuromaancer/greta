@@ -357,6 +357,15 @@ public final class SmokeProbe {
         // This is a no-op outside a bound MeaningMiner turn.
         SeatedScene.observeMeaningGesture();
         long captureStarted = System.currentTimeMillis();
+        if (video != null && !name.equals("00-scene") && "1".equals(System.getenv("GRETA_GMIT_VIDEO_REUSE_DIAGNOSTICS"))) {
+            String reference = video.diagnosticFrameReference();
+            if (reference != null) {
+                log("diagnostic_frame name=" + name + " " + reference);
+                diagnosticCaptureCount++;
+                diagnosticCaptureMaxMillis = Math.max(diagnosticCaptureMaxMillis, System.currentTimeMillis() - captureStarted);
+                return;
+            }
+        }
         if (captureTarget == null) {
             Object player = objects.get("gmit-player");
             if (player == null) throw new IllegalStateException("Ogre player failed to load");
@@ -397,10 +406,16 @@ public final class SmokeProbe {
         if (video == null) return;
         if (!video.isDue(((Number)clock.invoke(null)).longValue())) return;
         SeatedScene.observeMeaningGesture();
+        long readStarted = System.nanoTime();
         int w=(Integer)call(captureTarget,"getCaptureWidth"), h=(Integer)call(captureTarget,"getCaptureHeight");
         byte[] rgb=(byte[])call(captureTarget,"getCaptureData");
+        long readMillis = (System.nanoTime() - readStarted) / 1000000;
         long now=((Number)clock.invoke(null)).longValue();
+        long writeStarted = System.nanoTime();
         video.frame(w,h,rgb,now,subtitles == null ? "" : subtitles.textAt(now));
+        long writeMillis = (System.nanoTime() - writeStarted) / 1000000;
+        if (readMillis + writeMillis >= 200)
+            log("slow_video_frame greta_timer_millis=" + now + " read_ms=" + readMillis + " write_ms=" + writeMillis);
     }
     private static void recordVideoFrame() throws Exception { if (video != null) recordVideoFrame(videoClock); }
     private static void observeAudio(final String actor) throws Exception {
