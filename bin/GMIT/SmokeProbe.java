@@ -35,8 +35,67 @@ public final class SmokeProbe {
     private static ReplaySubtitles subtitles;
     private static ReplayVideo video;
     private static Method videoClock;
+    private static RecordingFrameWorker frameWorker;
     private static String completionSummary;
     private static final String[] ACTORS = {"facilitator", "patient-a", "patient-b"};
+
+    @FunctionalInterface
+    interface RecordingTask {
+        void run() throws Exception;
+    }
+
+    /** A slow Ogre readback or disk write must not hold up the actor scheduling thread. */
+    static final class RecordingFrameWorker implements AutoCloseable {
+        private final Queue<RecordingTask> audio = new ConcurrentLinkedQueue<>();
+        private final ExecutorService executor = Executors.newSingleThreadExecutor(task -> {
+            Thread worker = new Thread(task, "gmit-recording-frames");
+            worker.setDaemon(true);
+            return worker;
+        });
+        private Future<?> frame;
+
+        void request(RecordingTask capture) throws Exception {
+            // A capture starts only when its predecessor has finished. There is no frame backlog.
+            if (frame != null && !frame.isDone()) return;
+            awaitFrame();
+            frame = executor.submit(() -> {
+                drainAudio();
+                capture.run();
+                return null;
+            });
+        }
+
+        void audio(RecordingTask task) { audio.add(task); }
+
+        private void drainAudio() throws Exception {
+            for (RecordingTask item; (item = audio.poll()) != null;) item.run();
+        }
+
+        void awaitFrame() throws Exception {
+            if (frame == null) return;
+            Future<?> pending = frame;
+            try {
+                pending.get(15, TimeUnit.SECONDS);
+            } catch (ExecutionException failed) {
+                throw new IllegalStateException("Recording frame worker failed", failed.getCause());
+            } finally {
+                if (pending.isDone()) frame = null;
+            }
+        }
+
+        boolean stopped() { return executor.isTerminated(); }
+
+        @Override public void close() throws Exception {
+            try {
+                awaitFrame();
+                drainAudio();
+            } finally {
+                executor.shutdownNow();
+                if (!executor.awaitTermination(2, TimeUnit.SECONDS))
+                    throw new IllegalStateException("Recording frame worker did not stop");
+            }
+        }
+    }
 
     private static final class Turn {
         final int sequence;
@@ -357,7 +416,8 @@ public final class SmokeProbe {
         // This is a no-op outside a bound MeaningMiner turn.
         SeatedScene.observeMeaningGesture();
         long captureStarted = System.currentTimeMillis();
-        if (video != null && !name.equals("00-scene") && "1".equals(System.getenv("GRETA_GMIT_VIDEO_REUSE_DIAGNOSTICS"))) {
+        if (video != null && !name.equals("00-scene") && (frameWorker != null
+                || "1".equals(System.getenv("GRETA_GMIT_VIDEO_REUSE_DIAGNOSTICS")))) {
             String reference = video.diagnosticFrameReference();
             if (reference != null) {
                 log("diagnostic_frame name=" + name + " " + reference);
@@ -404,15 +464,23 @@ public final class SmokeProbe {
     }
     private static void recordVideoFrame(Method clock) throws Exception {
         if (video == null) return;
+        if (frameWorker != null) {
+            frameWorker.request(() -> captureVideoFrame(clock));
+            return;
+        }
         if (!video.isDue(((Number)clock.invoke(null)).longValue())) return;
         SeatedScene.observeMeaningGesture();
+        captureVideoFrame(clock);
+    }
+    private static void captureVideoFrame(Method clock) throws Exception {
+        if (!video.isDue(((Number)clock.invoke(null)).longValue())) return;
         long readStarted = System.nanoTime();
         int w=(Integer)call(captureTarget,"getCaptureWidth"), h=(Integer)call(captureTarget,"getCaptureHeight");
         byte[] rgb=(byte[])call(captureTarget,"getCaptureData");
         long readMillis = (System.nanoTime() - readStarted) / 1000000;
         long now=((Number)clock.invoke(null)).longValue();
         long writeStarted = System.nanoTime();
-        video.frame(w,h,rgb,now,subtitles == null ? "" : subtitles.textAt(now));
+        video.frame(w,h,rgb,now,frameWorker != null || subtitles == null ? "" : subtitles.textAt(now));
         long writeMillis = (System.nanoTime() - writeStarted) / 1000000;
         if (readMillis + writeMillis >= 200)
             log("slow_video_frame greta_timer_millis=" + now + " read_ms=" + readMillis + " write_ms=" + writeMillis);
@@ -452,6 +520,7 @@ public final class SmokeProbe {
         Method clock = objects.get("gmit-player").getClass().getClassLoader()
                 .loadClass("greta.core.util.time.Timer").getMethod("getTimeMillis");
         recordVideoFrame(clock);
+        if (frameWorker != null) frameWorker.awaitFrame();
         title("Turn " + ordinal + "/" + total + ": " + speakerLabel(actor));
         boolean meaningTurn = scenarioTurn != null && meaningPlans.contains(scenarioTurn.eventId);
         log("dispatch sequence=" + ordinal + " actor=" + actor + " route="
@@ -485,8 +554,12 @@ public final class SmokeProbe {
                     scenarioTurn.chunkCount, start, end);
             log("subtitle_scheduled event_id=" + scenarioTurn.eventId + " actor=" + scenarioTurn.actor
                     + " start_greta_ms=" + start + " end_greta_ms=" + end);
-            if (video != null) video.audio(scenarioTurn.eventId, scenarioTurn.actor,
-                    actor + "-" + (expected.get(actor) + 1) + ".wav", start, end);
+            if (video != null) {
+                String audioFile = actor + "-" + (expected.get(actor) + 1) + ".wav";
+                RecordingTask event = () -> video.audio(scenarioTurn.eventId, scenarioTurn.actor, audioFile, start, end);
+                if (frameWorker == null) event.run();
+                else frameWorker.audio(event);
+            }
         }
         String gazePeer = gazePeer(actor, ordinal);
         long gazeSeed = Long.getLong("gmit.gaze.seed", 711L).longValue()
@@ -570,6 +643,12 @@ public final class SmokeProbe {
         catch (Throwable e) { log("FAILED " + e); e.printStackTrace(); }
         finally {
             try {
+                if (frameWorker != null) frameWorker.close();
+            } catch (Throwable e) {
+                log("FAILED recording_frame_cleanup " + e);
+                status = 1;
+            }
+            try {
                 MeaningMinerBridge.close();
                 GazeModiffAdapter.close();
                 ListenerGaze.close();
@@ -584,7 +663,9 @@ public final class SmokeProbe {
             }
             try {
                 long videoEnd = video == null ? 0 : ((Number)videoClock.invoke(null)).longValue();
-                ReplayVideo.finishTogether(subtitles, video, status == 0, videoEnd);
+                // A stuck daemon must not race the manifest finalizer.
+                ReplayVideo finishedVideo = frameWorker == null || frameWorker.stopped() ? video : null;
+                ReplayVideo.finishTogether(subtitles, finishedVideo, status == 0, videoEnd);
                 if (subtitles != null) {
                     log("subtitles_export srt=" + subtitles.getSrtFile().getName()
                             + " json=" + subtitles.getJsonFile().getName()
@@ -727,7 +808,15 @@ public final class SmokeProbe {
         if (scenario != null && videoEnabled) {
             video = new ReplayVideo(output);
             videoClock = entry.getClassLoader().loadClass("greta.core.util.time.Timer").getMethod("getTimeMillis");
+            if ("1".equals(System.getenv("GRETA_GMIT_VIDEO_ASYNC_CAPTURE"))) {
+                if (!Boolean.getBoolean("gmit.video.fullHD") || !Boolean.getBoolean("gmit.audio.muted")
+                        || Boolean.getBoolean("gmit.video.burnSubtitles"))
+                    throw new IllegalArgumentException("Asynchronous capture requires muted, uncaptioned Full HD recording");
+                frameWorker = new RecordingFrameWorker();
+                log("recording_frames async=true pending_limit=1");
+            }
             recordVideoFrame(videoClock);
+            if (frameWorker != null) frameWorker.awaitFrame();
         }
         Map<String,Integer> expected = new HashMap<>(); for (String actor : ACTORS) expected.put(actor, 0);
         String scenarioOrder = null;

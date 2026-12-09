@@ -28,7 +28,7 @@ public final class ReplayVideo {
     private final boolean burnSubtitles = Boolean.getBoolean("gmit.video.burnSubtitles");
     private final List<String> frameRows = new ArrayList<String>();
     private final List<String> audioRows = new ArrayList<String>();
-    private File lastFrameFile;
+    private volatile String latestDiagnosticReference;
     private int width, height;
     private long firstAudio = -1, lastAudioEnd = -1, lastFrame = -1, captureEnd = -1;
     private boolean finished, completed;
@@ -74,7 +74,8 @@ public final class ReplayVideo {
         width = w;
         height = h;
         lastFrame = timerMillis;
-        lastFrameFile = file;
+        if (fullHD && !burnSubtitles)
+            latestDiagnosticReference = "file=video-frames/" + name + " video_greta_timer_millis=" + timerMillis;
         captureEnd = timerMillis;
         frameRows.add("{\"file\":\"video-frames/" + name + "\",\"greta_timer_millis\":" + timerMillis + "}");
         if (frameRows.size() % 20 == 0) write(false);
@@ -82,8 +83,7 @@ public final class ReplayVideo {
 
     /** A Full HD diagnostic can reference the actual uncaptioned production frame. */
     String diagnosticFrameReference() {
-        if (!fullHD || burnSubtitles || lastFrameFile == null) return null;
-        return "file=video-frames/" + lastFrameFile.getName() + " video_greta_timer_millis=" + lastFrame;
+        return latestDiagnosticReference;
     }
 
     // Ogre supplies a fresh packed RGB readback. Draw directly into those

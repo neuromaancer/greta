@@ -13,6 +13,34 @@ public final class ReplayVideoTest {
     public static void main(String[] args) throws Exception {
         System.clearProperty("gmit.video.burnSubtitles");
         System.clearProperty("gmit.video.fullHD");
+        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<String> outputOrder = new java.util.ArrayList<>();
+        try (SmokeProbe.RecordingFrameWorker worker = new SmokeProbe.RecordingFrameWorker()) {
+            worker.request(() -> {
+                started.countDown();
+                require(release.await(5, java.util.concurrent.TimeUnit.SECONDS), "test must release the pending frame");
+                outputOrder.add("first frame");
+            });
+            try {
+                require(started.await(5, java.util.concurrent.TimeUnit.SECONDS), "frame capture must start independently");
+                worker.request(() -> outputOrder.add("backlogged frame"));
+                worker.audio(() -> outputOrder.add("audio"));
+            } finally { release.countDown(); }
+            worker.awaitFrame();
+            worker.request(() -> outputOrder.add("second frame"));
+        }
+        require(outputOrder.equals(java.util.Arrays.asList("first frame", "audio", "second frame")),
+                "pending capture must not backlog or drop the scheduled audio");
+        IllegalStateException failure = new IllegalStateException("injected capture failure");
+        boolean failedAsExpected = false;
+        try (SmokeProbe.RecordingFrameWorker worker = new SmokeProbe.RecordingFrameWorker()) {
+            worker.request(() -> { throw failure; });
+        } catch (IllegalStateException expected) {
+            require(expected.getCause() == failure, "encoder must see the worker failure");
+            failedAsExpected = true;
+        }
+        require(failedAsExpected, "worker failure must prevent successful completion");
         File directory = Files.createTempDirectory("replay-video-test-").toFile();
         ReplayVideo recording = new ReplayVideo(directory);
         int width = 640, height = 240;
