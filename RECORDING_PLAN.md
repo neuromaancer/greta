@@ -37,6 +37,14 @@ frame archive and the two clip decisions are tracked separately.
   Blinded human review and sign-off are pending.
   [Selection rules and rationale](DECISIONS.md)
 
+## Targeted clip replacements
+
+Three revised sessions were recorded in full for a targeted replacement pass.
+The local researcher candidate set contains 144 clips, with two replacements
+from each revised session. The original set is retained for comparison. The
+local recording plan tracks the source recordings, clip windows, and review
+flags. Blinded human review remains required before assigning clips to observers.
+
 ## Observer ratings and analysis
 
 - [ ] Count signed-off clips by condition and phase before assigning viewers.
