@@ -11,6 +11,24 @@ public final class ReplayVideoTest {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 1 && args[0].equals("sample-interval")) {
+            ReplayVideo recorder = new ReplayVideo(Files.createTempDirectory("replay-video-interval-").toFile());
+            recorder.frame(2, 2, new byte[12], 100, "");
+            require(!recorder.isDue(179) && recorder.isDue(180), "configured capture samples are 80 ms apart");
+            System.out.println("ReplayVideoTest PASS 80 ms sample interval");
+            return;
+        }
+        java.util.List<SmokeProbe.Turn> turns = java.util.Arrays.asList(
+                new SmokeProbe.Turn(1, "one", "facilitator", "", "", "Opening", "one", "1", 1, 1),
+                new SmokeProbe.Turn(2, "two-1", "patient-b", "", "", "Part one", "two", "24", 1, 2),
+                new SmokeProbe.Turn(3, "two-2", "patient-b", "", "", "Part two", "two", "24", 2, 2),
+                new SmokeProbe.Turn(4, "four", "patient-a", "", "", "Closing", "four", "33", 1, 1));
+        require(java.util.Arrays.equals(SmokeProbe.resolveVideoWindow(turns, "24:33"), new int[]{2, 4}),
+                "source window keeps all chunks and original playback positions");
+        try {
+            SmokeProbe.resolveVideoWindow(turns, "25:33");
+            throw new AssertionError("absent source boundaries must fail");
+        } catch (IllegalArgumentException expected) { }
         System.clearProperty("gmit.video.burnSubtitles");
         System.clearProperty("gmit.video.fullHD");
         java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);

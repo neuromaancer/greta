@@ -36,6 +36,9 @@ public final class SmokeProbe {
     private static ReplayVideo video;
     private static Method videoClock;
     private static RecordingFrameWorker frameWorker;
+    private static int firstVideoTurn = 1, lastVideoTurn = Integer.MAX_VALUE;
+    private static boolean insideVideoWindow = true;
+    private static long videoWindowEnd = -1;
     private static String completionSummary;
     private static final String[] ACTORS = {"facilitator", "patient-a", "patient-b"};
 
@@ -97,7 +100,7 @@ public final class SmokeProbe {
         }
     }
 
-    private static final class Turn {
+    static final class Turn {
         final int sequence;
         final String eventId;
         final String actor;
@@ -415,6 +418,7 @@ public final class SmokeProbe {
         // Keep the bounded Meaning arm window ahead of an expensive readback.
         // This is a no-op outside a bound MeaningMiner turn.
         SeatedScene.observeMeaningGesture();
+        if (video != null && !insideVideoWindow) return;
         long captureStarted = System.currentTimeMillis();
         if (video != null && !name.equals("00-scene") && (frameWorker != null
                 || "1".equals(System.getenv("GRETA_GMIT_VIDEO_REUSE_DIAGNOSTICS")))) {
@@ -463,7 +467,7 @@ public final class SmokeProbe {
         diagnosticCaptureMaxMillis = Math.max(diagnosticCaptureMaxMillis, System.currentTimeMillis() - captureStarted);
     }
     private static void recordVideoFrame(Method clock) throws Exception {
-        if (video == null) return;
+        if (video == null || !insideVideoWindow) return;
         if (frameWorker != null) {
             frameWorker.request(() -> captureVideoFrame(clock));
             return;
@@ -519,6 +523,14 @@ public final class SmokeProbe {
         if (caption != null) caption.checkCancelled();
         Method clock = objects.get("gmit-player").getClass().getClassLoader()
                 .loadClass("greta.core.util.time.Timer").getMethod("getTimeMillis");
+        if (video != null) {
+            boolean included = firstVideoTurn <= ordinal && ordinal <= lastVideoTurn;
+            if (insideVideoWindow && !included) {
+                if (frameWorker != null) frameWorker.awaitFrame();
+                videoWindowEnd = ((Number)clock.invoke(null)).longValue();
+            }
+            insideVideoWindow = included;
+        }
         recordVideoFrame(clock);
         if (frameWorker != null) frameWorker.awaitFrame();
         title("Turn " + ordinal + "/" + total + ": " + speakerLabel(actor));
@@ -548,7 +560,7 @@ public final class SmokeProbe {
         long start = ((Number)call(a,"getTimeMillis")).longValue();
         long end = ((Number)call(a,"getEndMillis")).longValue();
         if (meaningTurn) SeatedScene.bindMeaningTurn(actor, scenarioTurn.eventId, start, end);
-        if (scenarioTurn != null && subtitles != null) {
+        if (scenarioTurn != null && subtitles != null && insideVideoWindow) {
             subtitles.schedule(scenarioTurn.sequence, scenarioTurn.eventId, scenarioTurn.actor, scenarioTurn.text,
                     scenarioTurn.sourceEventId, scenarioTurn.sourceTurn, scenarioTurn.chunkIndex,
                     scenarioTurn.chunkCount, start, end);
@@ -662,7 +674,8 @@ public final class SmokeProbe {
                 status = 1;
             }
             try {
-                long videoEnd = video == null ? 0 : ((Number)videoClock.invoke(null)).longValue();
+                long videoEnd = video == null ? 0 : videoWindowEnd >= 0
+                        ? videoWindowEnd : ((Number)videoClock.invoke(null)).longValue();
                 // A stuck daemon must not race the manifest finalizer.
                 ReplayVideo finishedVideo = frameWorker == null || frameWorker.stopped() ? video : null;
                 ReplayVideo.finishTogether(subtitles, finishedVideo, status == 0, videoEnd);
@@ -805,6 +818,18 @@ public final class SmokeProbe {
             title(runLabel + " starts in " + seconds + " seconds"); Thread.sleep(1000);
         }
         if (scenario != null) subtitles = new ReplaySubtitles(output);
+        String sourceWindow = System.getenv("GRETA_GMIT_VIDEO_SOURCE_WINDOW");
+        if (sourceWindow != null && !sourceWindow.isEmpty()) {
+            if (scenario == null || !videoEnabled || !Boolean.getBoolean("gmit.audio.muted")
+                    || Boolean.getBoolean("gmit.video.burnSubtitles"))
+                throw new IllegalArgumentException("A video source window requires muted, uncaptioned scenario recording");
+            int[] range = resolveVideoWindow(scenario.turns, sourceWindow);
+            firstVideoTurn = range[0];
+            lastVideoTurn = range[1];
+            insideVideoWindow = firstVideoTurn == 1;
+            log("video_source_window range=" + sourceWindow + " first_sequence=" + firstVideoTurn
+                    + " last_sequence=" + lastVideoTurn);
+        }
         if (scenario != null && videoEnabled) {
             video = new ReplayVideo(output);
             videoClock = entry.getClassLoader().loadClass("greta.core.util.time.Timer").getMethod("getTimeMillis");
@@ -866,5 +891,22 @@ public final class SmokeProbe {
         } finally {
             if (caption != null) caption.close();
         }
+    }
+
+    static int[] resolveVideoWindow(List<Turn> turns, String window) {
+        if (!window.matches("[1-9][0-9]*:[1-9][0-9]*"))
+            throw new IllegalArgumentException("Expected a source window as first:last");
+        String[] parts = window.split(":");
+        int first = Integer.parseInt(parts[0]), last = Integer.parseInt(parts[1]);
+        int from = 0, to = 0, previous = 0;
+        for (Turn turn : turns) {
+            int source = Integer.parseInt(turn.sourceTurn);
+            if (source < previous) throw new IllegalArgumentException("Replay source turns are not ordered");
+            previous = source;
+            if (source == first && from == 0) from = turn.sequence;
+            if (source == last) to = turn.sequence;
+        }
+        if (from == 0 || from > to) throw new IllegalArgumentException("Both source window boundaries must be spoken");
+        return new int[]{from, to};
     }
 }

@@ -26,6 +26,7 @@ public final class ReplayVideo {
     private final File manifest;
     private final boolean fullHD = Boolean.getBoolean("gmit.video.fullHD");
     private final boolean burnSubtitles = Boolean.getBoolean("gmit.video.burnSubtitles");
+    private final int captureIntervalMillis = captureIntervalMillis();
     private final List<String> frameRows = new ArrayList<String>();
     private final List<String> audioRows = new ArrayList<String>();
     private volatile String latestDiagnosticReference;
@@ -43,11 +44,20 @@ public final class ReplayVideo {
         write(false);
     }
 
+    private static int captureIntervalMillis() {
+        String setting = System.getenv("GRETA_GMIT_VIDEO_SAMPLE_INTERVAL_MS");
+        if (setting == null || setting.isEmpty()) return FRAME_MILLIS;
+        int interval = Integer.parseInt(setting);
+        if (interval < FRAME_MILLIS || interval > 120 || !"1".equals(System.getenv("GRETA_GMIT_VIDEO_ASYNC_CAPTURE")))
+            throw new IllegalArgumentException("Video sample interval requires async capture and 40–120 ms");
+        return interval;
+    }
+
     /** Check before native readback, not merely before PNG encoding. */
     public boolean isDue(long timerMillis) {
         if (timerMillis < 0 || (lastFrame >= 0 && timerMillis < lastFrame))
             throw new IllegalArgumentException("Video clock moved backwards");
-        return !finished && (lastFrame < 0 || timerMillis - lastFrame >= FRAME_MILLIS);
+        return !finished && (lastFrame < 0 || timerMillis - lastFrame >= captureIntervalMillis);
     }
 
     public void frame(int w, int h, byte[] rgb, long timerMillis, String subtitle) throws Exception {

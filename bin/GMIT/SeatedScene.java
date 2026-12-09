@@ -76,6 +76,7 @@ public final class SeatedScene {
         evidenceDirectory = output;
         if (!MEANING_GESTURES || !ARMS || !HAND_SAFETY) return;
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        int poseRefreshes = 0;
         while (System.nanoTime() < deadline) {
             final CountDownLatch finished = new CountDownLatch(1);
             final Throwable[] problem = new Throwable[1];
@@ -91,11 +92,23 @@ public final class SeatedScene {
                 }
             });
             if (!finished.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out capturing Autodesk hand geometry");
+            if (problem[0] instanceof NativeGeometryMismatch && poseRefreshes < 2) {
+                ++poseRefreshes;
+                System.out.println("GMIT_HAND_SAFETY refresh_pending_pose attempt=" + poseRefreshes
+                        + " reason=" + problem[0].getMessage());
+                for (PoseController controller : CONTROLLERS) controller.publishInitialHold();
+                Thread.sleep(500);
+                continue;
+            }
             if (problem[0] != null) throw new IllegalStateException("Cannot initialize hand collision protection", problem[0]);
             if (ready[0]) return;
             Thread.sleep(200);
         }
         throw new IllegalStateException("Native Autodesk avatars did not become ready within 60 seconds");
+    }
+
+    private static final class NativeGeometryMismatch extends IllegalStateException {
+        NativeGeometryMismatch(String message) { super(message); }
     }
 
     /** Checks actual root and leg BAP values after idle or speech body output. */
@@ -568,8 +581,9 @@ public final class SeatedScene {
             Files.write(new File(evidenceDirectory, "hand-skeleton-" + actor + ".txt").toPath(),
                     handModel.debugSnapshot().getBytes(StandardCharsets.UTF_8));
             System.out.println("GMIT_HAND_SAFETY calibration actor=" + actor + " max_fk_error=" + residual + " tolerance=" + tolerance);
-            if (!Double.isFinite(residual) || residual > tolerance)
-                throw new IllegalStateException("Native hand geometry validation failed for " + actor + ": " + residual);
+            if (!Double.isFinite(residual)) throw new IllegalStateException("Non-finite native hand geometry for " + actor);
+            if (residual > tolerance)
+                throw new NativeGeometryMismatch("Native hand geometry validation failed for " + actor + ": " + residual);
             try (ObjectOutputStream snapshotFile = new ObjectOutputStream(new FileOutputStream(
                     new File(evidenceDirectory, "hand-skeleton-" + actor + ".ser")))) {
                 // Trusted local diagnostic only: no model loader is exposed by this extension.
@@ -640,8 +654,10 @@ public final class SeatedScene {
             });
             invoke(body, "removeBAPFramePerformer", avatar);
             invoke(body, "addBAPFramePerformer", proxy);
-            forward(initialHold(), newID());
+            publishInitialHold();
         }
+
+        private void publishInitialHold() throws Exception { forward(initialHold(), newID()); }
 
         void close() {
             if (proxy == null) return;

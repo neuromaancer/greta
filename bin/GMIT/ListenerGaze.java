@@ -5,12 +5,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Bounded listener eye/head tracking for the existing seated Autodesk avatars. */
 public final class ListenerGaze {
     private static final String[] ACTORS = {"facilitator", "patient-a", "patient-b"};
     private static final Map<String, Actor> actors = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> nodOpportunities = new java.util.HashMap<>();
+    private static Set<String> individualists = Collections.emptySet();
     private static final boolean ENABLED = enabled("gmit.gaze.enabled");
     private static final boolean HEAD = enabled("gmit.gaze.head");
     private static final boolean EYES = enabled("gmit.gaze.eyes");
@@ -37,6 +40,13 @@ public final class ListenerGaze {
         if (!ENABLED) { System.out.println("GMIT_GAZE disabled"); return; }
         if (!actors.isEmpty()) throw new IllegalStateException("Listener gaze already installed");
         failure = null;
+        String orientation = System.getenv("GRETA_GMIT_INDIVIDUALISTS");
+        Set<String> selected = new java.util.HashSet<>();
+        if (orientation != null && !orientation.isEmpty()) for (String id : orientation.split(",", -1)) {
+            if (!("patient-a".equals(id) || "patient-b".equals(id)) || !selected.add(id))
+                throw new IllegalArgumentException("Invalid Individualist actor: " + id);
+        }
+        individualists = selected;
         try {
             for (String id : ACTORS) {
                 Actor actor = new Actor(id, objects.get("gmit-" + id + "-avatar"), objects.get("gmit-" + id + "-lipblender"));
@@ -97,9 +107,8 @@ public final class ListenerGaze {
         if (audioEndMillis <= audioStartMillis || audioEndMillis - audioStartMillis > 15000)
             throw new IllegalArgumentException("Gaze requires a bounded audio interval of at most 15 seconds");
         int now = ((Number)currentFrame.invoke(null)).intValue();
-        Map<String, Integer> nodCounts = new java.util.HashMap<>();
-        for (Actor actor : actors.values()) nodCounts.put(actor.id, Integer.valueOf(actor.nodCount()));
-        TimingPlan plan = planTiming(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, now, nodCounts);
+        TimingPlan plan = planTiming(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, now, nodOpportunities);
+        plan = applyOrientation(plan, activeSpeaker, nextSpeaker, individualists);
         for (TimingEvent event : plan.events()) schedule(plan, event);
         speaker = activeSpeaker;
         System.out.println("GMIT_GAZE scheduled speaker=" + activeSpeaker + " peer=" + speakerPeer
@@ -172,6 +181,25 @@ public final class ListenerGaze {
         return count == null ? 0 : count.intValue();
     }
 
+    static TimingPlan applyOrientation(TimingPlan original, String activeSpeaker, String nextSpeaker, Set<String> individualists) {
+        if (individualists.isEmpty()) return original;
+        boolean individualistSpeaking = individualists.contains(activeSpeaker);
+        List<TimingEvent> events = new ArrayList<>();
+        for (TimingEvent event : original.events()) {
+            if (!event.nod && individualistSpeaking && activeSpeaker.equals(event.actor)) {
+                if (event.kind.equals("speaker-start"))
+                    events.add(TimingEvent.gaze(event.kind, event.actor, "facilitator", event.start, event.duration));
+            } else if (event.nod && individualists.contains(event.actor) && !"facilitator".equals(activeSpeaker)) {
+                events.add(new TimingEvent("suppressed-peer-nod", event.actor, null, event.start, event.duration, true, event.pitch));
+            } else events.add(event);
+        }
+        if (individualists.contains(nextSpeaker))
+            events.add(TimingEvent.gaze("individualist-pre-turn", nextSpeaker, "facilitator",
+                    original.endFrame, TRANSITION_FRAMES));
+        return new TimingPlan(original.speakerFrame, original.listenerFrame, original.endFrame,
+                individualistSpeaking ? -1 : original.handoffFrame, events);
+    }
+
     private static void addOneNod(List<TimingEvent> events, String speakerId, int listenerFrame,
                                   int latestFrame, long seed, Map<String, Integer> nodCounts) {
         // Callers commonly derive adjacent per-event seeds. Random's first draw
@@ -241,6 +269,12 @@ public final class ListenerGaze {
     private static void schedule(TimingPlan plan, TimingEvent event) throws Exception {
         Actor actor = requireActor(event.actor, event.kind);
         if (event.nod) {
+            // Count the original opportunity even when no nod is played, so it is never reassigned.
+            nodOpportunities.put(event.actor, nodCount(nodOpportunities, event.actor) + 1);
+            if (event.kind.equals("suppressed-peer-nod")) {
+                System.out.println("GMIT_GAZE suppressed_peer_nod actor=" + event.actor + " start_frame=" + event.start);
+                return;
+            }
             actor.nod(event.start, event.duration, event.pitch);
             actor.publishTransition(event.start - 1, plan.endFrame);
             System.out.println("GMIT_GAZE backchannel actor=" + event.actor + " kind=nod"
@@ -268,7 +302,7 @@ public final class ListenerGaze {
             this.events = Collections.unmodifiableList(new ArrayList<>(events));
         }
         List<TimingEvent> events() { return events; }
-        int nodCount() { int count = 0; for (TimingEvent event : events) if (event.nod) count++; return count; }
+        int nodCount() { int count = 0; for (TimingEvent event : events) if (event.kind.equals("listener-nod")) count++; return count; }
         String speakerFinalTarget(String speakerId) {
             String target = null;
             for (TimingEvent event : events) if (!event.nod && speakerId.equals(event.actor)) target = event.target;
@@ -363,7 +397,7 @@ public final class ListenerGaze {
 
     public static synchronized void close() {
         for (Actor actor : actors.values()) actor.close();
-        actors.clear(); speaker = null;
+        actors.clear(); nodOpportunities.clear(); speaker = null;
     }
 
     private static void near(String actor, String channel, double actual, double expected) {
@@ -433,7 +467,6 @@ public final class ListenerGaze {
             if (durationFrames <= 0 || !Double.isFinite(pitch)) throw new IllegalArgumentException("Invalid nod timing or pitch");
             nods.add(new Nod(start, durationFrames, pitch));
         }
-        synchronized int nodCount() { return nods.size(); }
         synchronized double[] bodyAngles(int frame) {
             double[] result = at(frame);
             for (Nod nod : nods) result[1] += nod.at(frame);

@@ -87,6 +87,30 @@ Add `-Dgmit.subtitles.hidden=true` to the NetBeans VM Options for a replay
 without the separate caption dialog. `-Dgmit.video.burnSubtitles=true` is also
 forwarded to the replay child when an IDE-owned recording route enables video.
 
+### Matched nonverbal recordings
+
+Set `GRETA_GMIT_INDIVIDUALISTS` to `patient-a`, `patient-b`, or both IDs
+separated by a comma. A configured patient prepares to face the facilitator
+after the previous utterance and keeps that target while speaking. When the
+other patient speaks, a selected nod is suppressed without reallocating its
+opportunity. Ordinary replay uses the existing gaze and nod rules.
+
+For a muted, uncaptioned scenario recording, optionally set
+`GRETA_GMIT_VIDEO_SOURCE_WINDOW` to a pair of spoken source turns such as
+`24:33`. The interval includes all chunks of both endpoint turns. Greta
+replays the whole scenario, including earlier turns and their behavior state,
+while writing video frames and export cues only for the selected window.
+Both modes retain their original source IDs and can use the same compatible
+`-AzureReplayFrom` cache. Export the recorded window with the same presentation
+gap as the full version and set lead and end hold to zero for a speech-boundary
+comparison. Diagnostic opening and scheduled WAV files remain local.
+For explicitly enabled asynchronous capture, `GRETA_GMIT_VIDEO_SAMPLE_INTERVAL_MS`
+can increase the minimum interval between frame samples from 40 ms up to
+120 ms. Compare actual capture intervals when reviewing visual continuity.
+Compare nod onset relative to its utterance as well as recipient. The seeded
+planner chooses a frame inside the available interval, whose length can differ
+by a frame between otherwise matched replays.
+
 ## Azure Speech for patient B
 
 Pass `-AzurePython <absolute Windows python.exe>` to `Start-GMIT.ps1` with

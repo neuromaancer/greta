@@ -111,7 +111,27 @@ public final class ListenerGazeTest {
                     "patient-a", "facilitator", "patient-b", 1000, 6000, seed, 0).nodCount() == 0,
                     "backchannel property disables every nod");
         }
-        System.out.println("PASS ListenerGaze timing: simultaneous listener yaw, bounded handoff, exclusive nods");
+        java.util.Set<String> individualists = java.util.Collections.singleton("patient-b");
+        ListenerGaze.TimingPlan speaking = ListenerGaze.applyOrientation(ListenerGaze.planTiming(
+                "patient-b", "patient-a", "patient-a", 1000, 9000, 711, 0), "patient-b", "patient-a", individualists);
+        require("facilitator".equals(speaking.speakerFinalTarget("patient-b"))
+                && event(speaking, "speaker-midpoint", "patient-b") == null && speaking.handoffFrame == -1,
+                "Individualist speech has one facilitator target with no peer handoff");
+        java.util.Map<String, Integer> counts = java.util.Collections.singletonMap("facilitator", 10);
+        for (long seed = 0; seed < 32; seed++) {
+            ListenerGaze.TimingPlan base = ListenerGaze.planTiming("patient-a", "facilitator", "patient-b",
+                    1000, 9000, seed, 0, counts);
+            ListenerGaze.TimingPlan restricted = ListenerGaze.applyOrientation(base, "patient-a", "patient-b", individualists);
+            ListenerGaze.TimingEvent preparation = event(restricted, "individualist-pre-turn", "patient-b");
+            require(preparation != null && preparation.start == base.endFrame
+                    && "facilitator".equals(preparation.target), "Individualist prepares at the preceding audio end");
+            require(restricted.nodCount() == 0 && (event(restricted, "suppressed-peer-nod", "patient-b") != null)
+                    == (base.nodCount() == 1), "peer nod is suppressed without reallocating its opportunity");
+            ListenerGaze.TimingPlan facilitator = ListenerGaze.planTiming("facilitator", "patient-a", null,
+                    1000, 9000, seed, 0);
+            samePlan(facilitator, ListenerGaze.applyOrientation(facilitator, "facilitator", null, individualists));
+        }
+        System.out.println("PASS ListenerGaze timing: bounded handoff, exclusive nods, Individualist orientation");
     }
 
     private static ListenerGaze.TimingEvent event(ListenerGaze.TimingPlan plan, String kind, String actor) {
