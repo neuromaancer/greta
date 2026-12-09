@@ -163,3 +163,28 @@ also note phases that recur or appear out of order.
 Withholding the automated boundaries lets reviewers judge from the conversation
 itself. Keep the independent judgments alongside the automatic review so any
 change to a candidate window can be traced under D-011.
+
+## D-014 · Re-record Individualist clips with distinct nonverbal rules
+
+*Decided 2026-12-09.* An Individualist patient looks only at the facilitator
+while speaking. It turns smoothly toward the facilitator before speaking and
+keeps that target throughout the turn. It makes no midpoint switch and does not
+turn early toward the next speaker. When the other patient speaks, an
+Individualist may look at that patient but does not nod. It still nods to the
+facilitator. A suppressed nod is not reassigned to another listener, and the
+opportunity still counts toward the nod schedule. Blinking is unchanged, and
+small eye movements are not added.
+
+Re-record all 48 sessions that include an Individualist (C2, C3, C5 and C6),
+yielding 96 clips. Keep each clip's transcript, speech audio and window.
+Reuse B's recorded Jenny audio. Replay each full session so that earlier
+behavior state is preserved, but capture only the span covering both clips.
+The three sessions revised on 8–9 December use their revised transcripts and
+windows. The 48 Buddy/Buddy clips (C1, C4) are unchanged.
+
+**Rationale.** In the original recordings, the two patient orientations
+differed in speech but not in nonverbal behavior. Holding everything except
+gaze and nods constant lets observers' ratings reflect the orientation
+manipulation rather than incidental differences in text, timing or voice.
+Blinded human sign-off is still required before clips are released.
+[Matched nonverbal recordings](docs/gmit/REPLAY.md)

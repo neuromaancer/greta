@@ -45,6 +45,27 @@ from each revised session. The original set is retained for comparison. The
 local recording plan tracks the source recordings, clip windows, and review
 flags. Blinded human review remains required before assigning clips to observers.
 
+## Individualist nonverbal re-recording
+
+**1/48 sessions verified (2/96 clips); the first session is awaiting the
+user's visual check.** Batch recording of the remaining 47 starts after approval.
+
+Following [D-014](DECISIONS.md), each session that includes an Individualist
+is replayed in full. Only the span covering its two clips is captured, with the
+original text, Jenny audio and windows. The first session (C3, both patients
+Individualist) passed the automated checks:
+
+- The replay completed with the original turn order.
+- All of B's turns replayed from the Jenny cache.
+- Individualists faced only the facilitator while speaking.
+- Every Individualist nod during the other patient's turn was suppressed and
+  not reassigned.
+- Clip durations matched the originals.
+- Audio aligned with the original clips at 0 ms offset (correlation ≥ 0.9999).
+- Both MP4s decoded cleanly with no subtitle track.
+
+Media, receipts and logs stay in the ignored local directory.
+
 ## Observer ratings and analysis
 
 - [ ] Count signed-off clips by condition and phase before assigning viewers.
