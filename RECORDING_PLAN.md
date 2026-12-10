@@ -47,23 +47,36 @@ flags. Blinded human review remains required before assigning clips to observers
 
 ## Individualist nonverbal re-recording
 
-**1/48 sessions verified (2/96 clips); the first session is awaiting the
-user's visual check.** Batch recording of the remaining 47 starts after approval.
+**48/48 sessions verified (96/96 clips).** Blinded human sign-off is pending.
+The clips have not yet replaced the observer set.
 
 Following [D-014](DECISIONS.md), each session that includes an Individualist
-is replayed in full. Only the span covering its two clips is captured, with the
-original text, Jenny audio and windows. The first session (C3, both patients
-Individualist) passed the automated checks:
+was replayed in full. Only the span covering its two clips was captured, with
+the original text, Jenny audio and windows. A final audit re-checked every
+session against the final rules:
 
-- The replay completed with the original turn order.
-- All of B's turns replayed from the Jenny cache.
+- Each replay completed in the original turn order.
+- All of B's turns were replayed from the Jenny cache.
+- Every scheduled audio file in the captured spans was byte-identical to the
+  original recording.
 - Individualists faced only the facilitator while speaking.
-- Every Individualist nod during the other patient's turn was suppressed and
-  not reassigned.
-- Clip durations matched the originals.
-- Audio aligned with the original clips at 0 ms offset (correlation ≥ 0.9999).
-- Both MP4s decoded cleanly with no subtitle track.
+- Every Individualist nod while the other patient spoke was suppressed and not
+  reassigned.
+- Only the active speaker's mouth moved. One closed-mouth backchannel showed no
+  jaw opening, the same as in the original recording.
+- Clip lengths matched the original windows to within one frame.
+- Audio aligned with the original clips (correlation ≥ 0.9998, 0 ms offset).
+- An independent frame-level check found no black, flashing or missing frames.
+  Picture similarity to the originals remained high, with mean SSIM between
+  0.995 and 0.997.
 
+Four sessions stopped on a timing-dependent runtime guard. Each passed on one
+separately recorded retry, and the guard was not changed. In nine clips, the
+cut fell just after a frame boundary. These were trimmed on the nearest frame,
+leaving the audio within 20 ms of the picture. Seven clips contain still
+stretches of 7–10 seconds, about twice the original. These occur while an
+Individualist speaks without a gesture and keeps looking at the facilitator.
+Reviewers should note whether these stretches look unnatural.
 Media, receipts and logs stay in the ignored local directory.
 
 ## Observer ratings and analysis
