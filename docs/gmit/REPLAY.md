@@ -131,6 +131,18 @@ their timing evidence are stored in the ignored run directory. A failed Azure
 request stops the replay. Omit the option for fully local CereProc playback.
 The NetBeans profiles use their existing local CereProc route.
 
+For a voice pilot, `-AzureVoices 'facilitator=en-US-<Name>Neural,patient-a=en-US-<Name>Neural'`
+also routes the facilitator and/or patient A to neutral en-US Azure voices
+(no style, rate, pitch or volume settings). Their speech comes from
+`-AzurePython`, or from `-AzureVoiceReplayFrom <absolute prior run>`, which
+replays the cached `azure-f-*`/`azure-a-*` requests after an exact SSML check.
+`-AzureReplayFrom` may then supply B's Jenny cache alongside `-AzurePython`.
+Synthesizing the same SSML again yields the same duration but not identical
+PCM bytes, so matched recordings should replay one cache. Some voices report
+closing silence or bookmarks up to 50 ms after the PCM or repeat the time-zero
+silence; the reader clamps closing events within 100 ms and drops that exact
+duplicate, while speech timing remains strict.
+
 ## Seated hand rests
 
 All three actors start with both palms down on the table. Each actor returns

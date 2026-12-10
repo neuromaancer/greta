@@ -20,6 +20,7 @@ public final class AzurePatientSpeechTest {
         decreasingInteriorBookmarkIsRejected();
         unEmittedStartBookmarkIsRejected();
         lateInitialSilencePreservesSpeech();
+        voiceSpecificationIsValidated();
         if (args.length == 1) {
             Path sample = Paths.get(args[0]);
             AzurePatientSpeech actual = readAudio(sample.resolve("speech.wav"), sample.resolve("timing.xml"));
@@ -29,6 +30,20 @@ public final class AzurePatientSpeechTest {
             System.out.println("Recorded sample: " + actual.getPhonemes().size() + " segments, " + seconds + " seconds");
         }
         System.out.println("AzurePatientSpeechTest PASS");
+    }
+
+    private static void voiceSpecificationIsValidated() {
+        Map<String, String> voices = AzurePatientSpeech.parseVoices("facilitator=en-US-AvaNeural,patient-a=en-US-AndrewNeural");
+        require(voices.size() == 2 && "en-US-AndrewNeural".equals(voices.get("patient-a")), "pilot voices parse per actor");
+        require(AzurePatientSpeech.parseVoices(null).isEmpty(), "no pilot voices by default");
+        for (String invalid : new String[]{"patient-b=en-US-AvaNeural", "facilitator=en-GB-SoniaNeural",
+                "facilitator=en-US-AvaNeural,facilitator=en-US-EmmaNeural", "facilitator=en-US-Ava<Neural"}) {
+            try { AzurePatientSpeech.parseVoices(invalid); throw new AssertionError("accepted " + invalid); }
+            catch (IllegalArgumentException expected) { }
+        }
+        require("azure-f-".equals(AzurePatientSpeech.requestPrefix("facilitator"))
+                && "azure-a-".equals(AzurePatientSpeech.requestPrefix("patient-a"))
+                && "azure-b-".equals(AzurePatientSpeech.requestPrefix("patient-b")), "requests stay separate per actor");
     }
 
     private static AzurePatientSpeech readAudio(Path wav, Path timing) throws Exception {
@@ -73,13 +88,25 @@ public final class AzurePatientSpeechTest {
                 require(a.getPhonemeType() == b.getPhonemeType() && a.getDuration() == b.getDuration(),
                         "every timed phoneme matches chronological callbacks");
             }
-            for (String invalid : new String[]{origin + events + origin, events + "<viseme id='18' ticks='0'/>",
+            // A duplicate time-zero silence after the closing silence is dropped (Andrew).
+            writeTiming(timing, origin + events + origin);
+            AzurePatientSpeech duplicate = readAudio(wav, timing);
+            require(duplicate.getPhonemes().size() == sorted.getPhonemes().size(), "duplicate origin dropped");
+            for (String invalid : new String[]{origin + origin + events + origin, events + "<viseme id='18' ticks='0'/>",
                     events.replace("ticks='5000000'", "ticks='800000'") + origin,
                     events.replace("id='18'", "id='22'") + origin}) {
                 writeTiming(timing, invalid);
                 expectIOException("Invalid Azure viseme", () -> readAudio(wav, timing));
             }
-            writeTiming(timing, events.replace("9000000", "10000001") + origin);
+            // A closing silence or bookmark up to 100 ms after the PCM is clamped to its end;
+            // later closing events and any speech viseme past the end still fail.
+            writeTiming(timing, events.replace("9000000", "10500000") + "<bookmark id='end' ticks='10500000'/>" + origin);
+            AzurePatientSpeech clamped = readAudio(wav, timing);
+            require(Math.abs(clamped.getPhonemes().stream().mapToDouble(p -> p.getDuration()).sum() - 1.0) < 1e-9,
+                    "clamped closing events keep the exact PCM span");
+            writeTiming(timing, events.replace("9000000", "11000001") + origin);
+            expectIOException("Azure timing is outside the audio", () -> readAudio(wav, timing));
+            writeTiming(timing, events.replace("<viseme id='0' ticks='9000000'/>", "<viseme id='19' ticks='10000001'/>") + origin);
             expectIOException("Azure timing is outside the audio", () -> readAudio(wav, timing));
         } finally {
             Files.deleteIfExists(timing); Files.deleteIfExists(wav); Files.deleteIfExists(dir);

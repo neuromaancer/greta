@@ -41,6 +41,8 @@ public final class SmokeProbe {
     private static long videoWindowEnd = -1;
     private static String completionSummary;
     private static final String[] ACTORS = {"facilitator", "patient-a", "patient-b"};
+    // Actors whose Azure speech is synthesized live receive the longer TTS wait.
+    private static final Set<String> AZURE_SYNTHESIS = new java.util.HashSet<>();
 
     @FunctionalInterface
     interface RecordingTask {
@@ -541,7 +543,7 @@ public final class SmokeProbe {
         if (meaningTurn) MeaningMinerBridge.dispatch(actor, scenarioTurn.eventId);
         else call(objects.get(readerId), "load", new Class<?>[]{String.class}, bml.getPath());
         long until = System.currentTimeMillis()
-                + ("patient-b".equals(actor) && System.getProperty("gmit.azure.python") != null ? 35000 : 10000);
+                + (AZURE_SYNTHESIS.contains(actor) ? 35000 : 10000);
         Map<String, Integer> scheduled = new HashMap<>(expected);
         scheduled.put(actor, expected.get(actor) + 1);
         while (audio.get(actor).size() == expected.get(actor) && System.currentTimeMillis() < until) {
@@ -755,12 +757,32 @@ public final class SmokeProbe {
         hideAutomaticReaderFrames();
         String azurePython = System.getProperty("gmit.azure.python");
         String azureReplay = System.getProperty("gmit.azure.replayFrom");
+        Map<String, String> azureVoices = AzurePatientSpeech.parseVoices(System.getProperty("gmit.azure.voices"));
+        String voiceReplay = System.getProperty("gmit.azure.voiceReplayFrom");
+        if ((azurePython != null || azureReplay != null || !azureVoices.isEmpty())
+                && (scenario == null || Boolean.getBoolean("gmit.preview")))
+            throw new IllegalArgumentException("Azure Speech requires a spoken GMIT scenario");
+        if (azurePython != null && azureReplay != null && azureVoices.isEmpty())
+            throw new IllegalArgumentException("Choose one Jenny speech source");
+        if (voiceReplay != null && azureVoices.isEmpty())
+            throw new IllegalArgumentException("Azure voice replay requires facilitator/patient-a voices");
+        // Pilot voices for the facilitator and patient A. Patient B keeps its
+        // own Jenny source below; a recorded Jenny cache takes precedence.
+        for (Map.Entry<String, String> voice : azureVoices.entrySet()) {
+            String python = voiceReplay == null ? azurePython : null;
+            call(objects.get("gmit-" + voice.getKey() + "-manager"), "setTTS",
+                    new Class<?>[]{greta.core.util.speech.TTS.class},
+                    new AzurePatientSpeech(voice.getKey(), voice.getValue(), python, voiceReplay, output.toPath()));
+            if (python != null) AZURE_SYNTHESIS.add(voice.getKey());
+            log("voice actor=" + voice.getKey() + " backend=azure voice=" + voice.getValue()
+                    + " source=" + (python != null ? "synthesis" : "replay"));
+        }
         if (azurePython != null || azureReplay != null) {
-            if (scenario == null || Boolean.getBoolean("gmit.preview"))
-                throw new IllegalArgumentException("Azure Speech requires a spoken GMIT scenario");
+            String python = azureReplay == null ? azurePython : null;
             call(objects.get("gmit-patient-b-manager"), "setTTS",
                     new Class<?>[]{greta.core.util.speech.TTS.class},
-                    new AzurePatientSpeech(azurePython, azureReplay, output.toPath()));
+                    new AzurePatientSpeech("patient-b", AzurePatientSpeech.JENNY, python, azureReplay, output.toPath()));
+            if (python != null) AZURE_SYNTHESIS.add("patient-b");
             log("voice actor=patient-b backend=azure voice=en-US-JennyNeural");
         } else {
             call(objects.get("gmit-patient-b-cereproc"), "setRateAndPitch",

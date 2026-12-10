@@ -4,7 +4,7 @@ param(
     [switch]$MeaningMiner, [switch]$BoostGestureActivation, [switch]$DisableHandSafety,
     [switch]$VaryRestPoses, [int]$RestSeed = 711,
     [switch]$Muted, [switch]$RecordVideo, [switch]$BurnSubtitles, [switch]$HideSubtitles, [switch]$FullHD,
-    [string]$AzurePython, [string]$AzureReplayFrom,
+    [string]$AzurePython, [string]$AzureReplayFrom, [string]$AzureVoices, [string]$AzureVoiceReplayFrom,
     [ValidateSet('all','ideational-main','ideational-grounded','ideational-sparse')][string]$GestureAdmission,
     [string]$ModiffDirectory,
     [ValidateRange(0,15)][int]$StartDelaySeconds = 0,
@@ -31,9 +31,23 @@ if ($BoostGestureActivation) {
 }
 if ($GestureAdmission -and -not $MeaningMiner) { throw '-GestureAdmission requires -MeaningMiner.' }
 if ($AzureReplayFrom) {
-    if ($AzurePython -or -not ($GroupMI -or $Replay) -or $Preview -or
+    if (($AzurePython -and -not $AzureVoices) -or -not ($GroupMI -or $Replay) -or $Preview -or
         -not ([IO.Path]::IsPathRooted($AzureReplayFrom) -and (Test-Path -LiteralPath $AzureReplayFrom -PathType Container))) {
         throw '-AzureReplayFrom requires a spoken scenario and an absolute recording directory. Choose one Jenny source.'
+    }
+}
+if ($AzureVoices) {
+    # Opt-in pilot: neutral en-US Azure voices for the facilitator and patient A.
+    # Their speech comes from -AzurePython or an exact -AzureVoiceReplayFrom cache.
+    if ((-not ($GroupMI -or $Replay)) -or $Preview) { throw '-AzureVoices requires a GroupMI/Replay run with speech.' }
+    if ($AzureVoices -notmatch '^(facilitator|patient-a)=en-US-[A-Za-z]+Neural(,(facilitator|patient-a)=en-US-[A-Za-z]+Neural)?$') {
+        throw '-AzureVoices must map facilitator and/or patient-a to en-US neural voices, e.g. facilitator=en-US-AvaNeural,patient-a=en-US-AndrewNeural.'
+    }
+    if (-not ($AzurePython -or $AzureVoiceReplayFrom)) { throw '-AzureVoices requires -AzurePython or -AzureVoiceReplayFrom.' }
+}
+if ($AzureVoiceReplayFrom) {
+    if (-not $AzureVoices -or -not ([IO.Path]::IsPathRooted($AzureVoiceReplayFrom) -and (Test-Path -LiteralPath $AzureVoiceReplayFrom -PathType Container))) {
+        throw '-AzureVoiceReplayFrom requires -AzureVoices and an absolute recording directory.'
     }
 }
 if ($Muted -and -not $automatic) { throw '-Muted requires an automatic Smoke/GroupMI/Replay run.' }
@@ -111,7 +125,7 @@ $runTimeoutSeconds = 120 + $StartDelaySeconds + $EndHoldSeconds + $turnCount * (
 # and a conservative 9-second seated gesture return budget per turn. This
 # covers the bounded restore plus observation margin.
 if ($MeaningMiner) { $runTimeoutSeconds += 90 + $turnCount * (30 + 9) }
-if ($AzurePython) { $runTimeoutSeconds += 25 * $turnCount }
+if ($AzurePython) { $runTimeoutSeconds += 25 * $turnCount * $(if ($AzureVoices -and -not $AzureVoiceReplayFrom) { 3 } else { 1 }) }
 $runPrefix = if ($GroupMI) { 'group-mi-' } elseif ($Replay) { 'replay-' } else { 'run-' }
 $run = Join-Path $PSScriptRoot ('local\' + $runPrefix + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $run | Out-Null
@@ -169,6 +183,8 @@ try {
         }
         if ($AzurePython) { $arguments = @(('"-Dgmit.azure.python=' + $AzurePython + '"')) + $arguments }
         if ($AzureReplayFrom) { $arguments = @(('"-Dgmit.azure.replayFrom=' + $AzureReplayFrom + '"')) + $arguments }
+        if ($AzureVoices) { $arguments = @(('"-Dgmit.azure.voices=' + $AzureVoices + '"')) + $arguments }
+        if ($AzureVoiceReplayFrom) { $arguments = @(('"-Dgmit.azure.voiceReplayFrom=' + $AzureVoiceReplayFrom + '"')) + $arguments }
         if ($ModiffDirectory) { $arguments = @(('"-Dgmit.modiff.dir=' + $ModiffDirectory + '"')) + $arguments }
         if ($GroupMI -or $Replay) { $arguments += ('"' + $scenario + '"') }
     } else { $arguments = @('-jar', 'Modular.jar', ('"' + $config + '"')) }

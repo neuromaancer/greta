@@ -26,17 +26,26 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
-/** B-only Azure Speech adapter for the GMIT automatic replay entry point. */
+/**
+ * Azure Speech adapter for one GMIT actor. Patient B uses Jenny by default;
+ * the opt-in three-voice pilot assigns explicit neutral en-US voices to the
+ * facilitator and patient A. Requests are stored per actor for exact replay.
+ */
 final class AzurePatientSpeech implements TTS {
-    private static final String VOICE = "en-US-JennyNeural";
+    static final String JENNY = "en-US-JennyNeural";
+    private static final java.util.regex.Pattern VOICE_NAME = java.util.regex.Pattern.compile("en-US-[A-Za-z]+Neural");
     private static final int SAMPLE_RATE = 48000;
     private static final long TICKS_PER_SECOND = 10000000L;
     private static final long MAX_TICKS = 15 * TICKS_PER_SECOND;
+    private static final long CLOSING_TOLERANCE_TICKS = TICKS_PER_SECOND / 10;
     // Same Azure viseme representatives as Greta's existing AzureTTS module.
     private static final String[] IPA = {
         "sil", "æ", "ɑ", "ɔ", "ɛ", "ɝ", "j", "w", "o", "aʊ", "ɔɪ",
         "aɪ", "h", "ɹ", "l", "s", "ʃ", "ð", "f", "d", "k", "p"
     };
+    private final String actor;
+    private final String voice;
+    private final String prefix;
     private final Path python;
     private final Path worker;
     private final Path replayFrom;
@@ -51,17 +60,48 @@ final class AzurePatientSpeech implements TTS {
     private int requests;
 
     AzurePatientSpeech(String python, String replayFrom, Path output) {
+        this("patient-b", JENNY, python, replayFrom, output);
+    }
+
+    AzurePatientSpeech(String actor, String voice, String python, String replayFrom, Path output) {
+        this.actor = actor;
+        this.voice = voice;
+        prefix = requestPrefix(actor);
+        if (voice == null || !VOICE_NAME.matcher(voice).matches())
+            throw new IllegalArgumentException("Azure voice must be an en-US neural voice name");
         this.python = python == null ? null : Paths.get(python);
         this.replayFrom = replayFrom == null ? null : Paths.get(replayFrom);
         this.output = output;
         worker = Paths.get("..", "integrations", "gmit", "azure_speech.py").toAbsolutePath().normalize();
         if ((this.python == null) == (this.replayFrom == null))
-            throw new IllegalArgumentException("Choose one Jenny speech source");
+            throw new IllegalArgumentException("Choose one Azure speech source for " + actor);
         if (this.replayFrom != null && (!this.replayFrom.isAbsolute() || !Files.isDirectory(this.replayFrom)))
-            throw new IllegalArgumentException("Jenny replay requires an absolute directory from a previous recording");
+            throw new IllegalArgumentException("Azure replay requires an absolute directory from a previous recording");
         if (this.python != null && (!this.python.isAbsolute() || !Files.isRegularFile(this.python) || !Files.isRegularFile(worker)))
             throw new IllegalArgumentException("Azure replay requires an absolute Python path and the deployed worker");
     }
+
+    static String requestPrefix(String actor) {
+        if ("patient-b".equals(actor)) return "azure-b-";
+        if ("patient-a".equals(actor)) return "azure-a-";
+        if ("facilitator".equals(actor)) return "azure-f-";
+        throw new IllegalArgumentException("Unknown Azure actor " + actor);
+    }
+
+    /** Parses {@code facilitator=en-US-AvaNeural,patient-a=en-US-AndrewNeural}. */
+    static Map<String, String> parseVoices(String spec) {
+        Map<String, String> voices = new java.util.LinkedHashMap<>();
+        if (spec == null || spec.trim().isEmpty()) return voices;
+        for (String entry : spec.split(",")) {
+            String[] pair = entry.trim().split("=", -1);
+            if (pair.length != 2 || !("facilitator".equals(pair[0]) || "patient-a".equals(pair[0]))
+                    || !VOICE_NAME.matcher(pair[1]).matches() || voices.put(pair[0], pair[1]) != null)
+                throw new IllegalArgumentException("Azure voices must map facilitator/patient-a once each to en-US neural voices");
+        }
+        return voices;
+    }
+
+    String voice() { return voice; }
 
     @Override public synchronized void setSpeech(Speech speech) {
         if (this.speech == speech) return;
@@ -80,7 +120,7 @@ final class AzurePatientSpeech implements TTS {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Azure Speech synthesis interrupted", interrupted);
         } catch (Exception failure) {
-            throw new IllegalStateException("Azure Speech synthesis failed for patient B", failure);
+            throw new IllegalStateException("Azure Speech synthesis failed for " + actor, failure);
         }
     }
 
@@ -89,29 +129,29 @@ final class AzurePatientSpeech implements TTS {
     @Override public boolean isInterruptionReactionSupported() { return false; }
 
     private void synthesize() throws Exception {
-        Path directory = Files.createDirectory(output.resolve(String.format("azure-b-%03d", ++requests)));
+        Path directory = Files.createDirectory(output.resolve(String.format(prefix + "%03d", ++requests)));
         Path ssml = directory.resolve("input.ssml");
         Path wav = directory.resolve("speech.wav");
         Path timing = directory.resolve("timing.xml");
         // Reuse Greta's speech serialization so MeaningMiner token anchors and
         // spoken text keep their existing order. Azure uses named bookmarks.
         String document = speech.toSSML().toString(false)
-                .replaceFirst("<prosody[^>]*>", "<voice name=\"" + VOICE + "\">")
+                .replaceFirst("<prosody[^>]*>", "<voice name=\"" + voice + "\">")
                 .replace("</prosody>", "</voice>")
                 .replace("<mark name=", "<bookmark mark=");
         Files.write(ssml, document.getBytes(StandardCharsets.UTF_8));
         if (replayFrom != null) {
             Path original = replayFrom.resolve(directory.getFileName());
             if (!java.util.Arrays.equals(Files.readAllBytes(original.resolve("input.ssml")), Files.readAllBytes(ssml)))
-                throw new IOException("Recorded Jenny speech does not match this utterance and its bookmarks");
+                throw new IOException("Recorded Azure speech does not match this utterance, voice and bookmarks");
             Files.copy(original.resolve("speech.wav"), wav);
             Files.copy(original.resolve("timing.xml"), timing);
             readResult(wav, timing);
-            System.out.println("GMIT_AZURE_TTS replayed actor=patient-b voice=" + VOICE + " request=" + requests);
+            System.out.println("GMIT_AZURE_TTS replayed actor=" + actor + " voice=" + voice + " request=" + requests);
             return;
         }
         Process process = new ProcessBuilder(python.toString(), worker.toString(), ssml.toAbsolutePath().toString(),
-                wav.toAbsolutePath().toString(), timing.toAbsolutePath().toString())
+                wav.toAbsolutePath().toString(), timing.toAbsolutePath().toString(), "--voice", voice)
                 .redirectErrorStream(true).redirectOutput(directory.resolve("worker.log").toFile()).start();
         try {
             if (!process.waitFor(25, TimeUnit.SECONDS))
@@ -125,7 +165,7 @@ final class AzurePatientSpeech implements TTS {
             }
         }
         readResult(wav, timing);
-        System.out.println("GMIT_AZURE_TTS synthesized actor=patient-b voice=" + VOICE + " request=" + requests
+        System.out.println("GMIT_AZURE_TTS synthesized actor=" + actor + " voice=" + voice + " request=" + requests
                 + " sample_rate=" + SAMPLE_RATE + " duration_ticks=" + durationTicks
                 + " phonemes=" + phonemes.size() + " bookmarks=" + bookmarks.size());
     }
@@ -136,7 +176,7 @@ final class AzurePatientSpeech implements TTS {
         xml.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         xml.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
         Element root = xml.newDocumentBuilder().parse(timing.toFile()).getDocumentElement();
-        if (!"azure-speech".equals(root.getTagName()) || !VOICE.equals(root.getAttribute("voice"))
+        if (!"azure-speech".equals(root.getTagName()) || !voice.equals(root.getAttribute("voice"))
                 || !Integer.toString(SAMPLE_RATE).equals(root.getAttribute("sample-rate")))
             throw new IOException("Unexpected Azure Speech timing metadata");
         long duration = Long.parseLong(root.getAttribute("duration-ticks"));
@@ -152,8 +192,13 @@ final class AzurePatientSpeech implements TTS {
             if (!(child instanceof Element)) continue;
             Element event = (Element) child;
             long ticks = Long.parseLong(event.getAttribute("ticks"));
-            if (ticks < 0 || ticks > duration) throw new IOException("Azure timing is outside the audio");
             String id = event.getAttribute("id");
+            // Some voices (e.g. Ava) report the closing silence viseme and the
+            // final bookmarks up to 50 ms after the returned PCM ends. Clamp
+            // only those closing events, within 100 ms; speech stays strict.
+            if (ticks > duration && ticks - duration <= CLOSING_TOLERANCE_TICKS
+                    && ("bookmark".equals(event.getTagName()) || "0".equals(id))) ticks = duration;
+            if (ticks < 0 || ticks > duration) throw new IOException("Azure timing is outside the audio");
             if ("bookmark".equals(event.getTagName())) {
                 if (id.isEmpty() || markers.put(id, ticks) != null) throw new IOException("Invalid or duplicate Azure bookmark");
             } else if ("viseme".equals(event.getTagName())) {
@@ -207,6 +252,15 @@ final class AzurePatientSpeech implements TTS {
         if (first.getParentNode() != root || origin.getParentNode() != root
                 || !"0".equals(first.getAttribute("id")) || !"0".equals(closing.getAttribute("id"))
                 || !"0".equals(origin.getAttribute("id")) || !"0".equals(origin.getAttribute("ticks"))) return;
+        // Some voices (e.g. Andrew) deliver the time-zero silence twice: once
+        // in order and once after the closing silence. Drop only that exact
+        // duplicate when every event between them is chronological.
+        if ("0".equals(first.getAttribute("ticks"))) {
+            for (int i = 1; i < count - 1; i++)
+                if (Long.parseLong(((Element) events.item(i)).getAttribute("ticks")) <= 0) return;
+            root.removeChild(origin);
+            return;
+        }
         for (int i = 0; i < count - 1; i++)
             if (Long.parseLong(((Element) events.item(i)).getAttribute("ticks")) <= 0) return;
         root.insertBefore(origin, first);
@@ -271,7 +325,7 @@ final class AzurePatientSpeech implements TTS {
             previous = ticks;
         }
         end.setValue(start.getValue() + durationTicks / (double) TICKS_PER_SECOND);
-        System.out.println("GMIT_AZURE_TTS anchors actor=patient-b request=" + requests
+        System.out.println("GMIT_AZURE_TTS anchors actor=" + actor + " request=" + requests
                 + " recovered_suffix=" + recovered + " trailing_silence_ticks=" + trailingSilenceTicks);
     }
 }

@@ -1,4 +1,7 @@
-"""Synthesize one Java-prepared Jenny SSML utterance with Azure Speech.
+"""Synthesize one Java-prepared SSML utterance with one neutral Azure voice.
+
+Patient B uses Jenny by default; the opt-in three-voice pilot passes an
+explicit en-US neural voice for the facilitator or patient A.
 
 The timing XML is the publication marker: the WAV is atomically published
 first, then the XML is atomically published only after successful synthesis and
@@ -19,6 +22,7 @@ from xml.etree import ElementTree as ET
 
 
 VOICE = "en-US-JennyNeural"
+VOICE_NAME = re.compile(r"^en-US-[A-Za-z]+Neural$")
 SAMPLE_RATE = 48_000
 TICKS_PER_SECOND = 10_000_000
 REGION = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
@@ -48,14 +52,14 @@ def _credentials() -> tuple[str, str]:
     return key, region
 
 
-def _read_jenny_ssml(path: Path) -> str:
+def _read_voice_ssml(path: Path, voice: str) -> str:
     try:
         payload = path.read_text(encoding="utf-8-sig")
         root = ET.fromstring(payload)
     except (OSError, ET.ParseError) as exc:
         raise AzureSpeechError("Azure speech input is invalid.") from exc
     voices = [element for element in root.iter() if element.tag.rsplit("}", 1)[-1] == "voice"]
-    if len(voices) != 1 or voices[0].get("name") != VOICE:
+    if len(voices) != 1 or voices[0].get("name") != voice:
         raise AzureSpeechError("Azure speech input is invalid.")
     return payload
 
@@ -67,11 +71,13 @@ def _temporary_target(target: Path, suffix: str) -> Path:
     return Path(handle.name)
 
 
-def _timing_xml(visemes: list[tuple[int, int]], bookmarks: list[tuple[str, int]], frames: int) -> ET.Element:
+def _timing_xml(
+    visemes: list[tuple[int, int]], bookmarks: list[tuple[str, int]], frames: int, voice: str = VOICE
+) -> ET.Element:
     root = ET.Element(
         "azure-speech",
         {
-            "voice": VOICE,
+            "voice": voice,
             "sample-rate": str(SAMPLE_RATE),
             "duration-ticks": str(frames * TICKS_PER_SECOND // SAMPLE_RATE),
         },
@@ -83,10 +89,12 @@ def _timing_xml(visemes: list[tuple[int, int]], bookmarks: list[tuple[str, int]]
     return root
 
 
-def synthesize(ssml_path: Path, wav_path: Path, timing_path: Path) -> None:
+def synthesize(ssml_path: Path, wav_path: Path, timing_path: Path, voice: str = VOICE) -> None:
+    if not VOICE_NAME.fullmatch(voice):
+        raise AzureSpeechError("Azure speech voice is invalid.")
     if wav_path.exists() or timing_path.exists():
         raise AzureSpeechError("Azure speech output already exists.")
-    ssml = _read_jenny_ssml(ssml_path)
+    ssml = _read_voice_ssml(ssml_path, voice)
     key, region = _credentials()
     try:
         import azure.cognitiveservices.speech as speechsdk
@@ -126,7 +134,7 @@ def synthesize(ssml_path: Path, wav_path: Path, timing_path: Path) -> None:
                 raise AzureSpeechError("Azure speech returned an unexpected audio format.")
             frames = wav.getnframes()
         temporary_timing = _temporary_target(timing_path, ".xml")
-        ET.ElementTree(_timing_xml(visemes, bookmarks, frames)).write(
+        ET.ElementTree(_timing_xml(visemes, bookmarks, frames, voice)).write(
             temporary_timing, encoding="utf-8", xml_declaration=True
         )
         os.replace(temporary_wav, wav_path)
@@ -151,9 +159,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("ssml", type=Path)
     parser.add_argument("wav", type=Path)
     parser.add_argument("timing_xml", type=Path)
+    parser.add_argument("--voice", default=VOICE)
     arguments = parser.parse_args(argv)
     try:
-        synthesize(arguments.ssml, arguments.wav, arguments.timing_xml)
+        synthesize(arguments.ssml, arguments.wav, arguments.timing_xml, arguments.voice)
     except AzureSpeechError as exc:
         print(str(exc), file=sys.stderr)
         return 2
