@@ -188,3 +188,26 @@ gaze and nods constant lets observers' ratings reflect the orientation
 manipulation rather than incidental differences in text, timing or voice.
 Blinded human sign-off is still required before clips are released.
 [Matched nonverbal recordings](docs/gmit/REPLAY.md)
+
+## D-015 · Return an Individualist listener's gaze to the facilitator
+
+*Decided 2026-12-10; revises part of D-014.* When the other patient starts
+speaking, an Individualist listener looks at that patient for about 1.5 seconds
+and then turns back to the facilitator. It keeps looking at the facilitator
+until the other patient finishes, arriving there at least about one second
+before the utterance ends, as if waiting for the facilitator to respond. For an
+utterance shorter than about 2.5 seconds, it glances at the speaker only
+briefly before turning back. A Buddy listener is unchanged and looks at the
+other patient until that patient finishes. All other D-014 rules remain: an
+Individualist looks only at the facilitator while speaking, makes no midpoint
+switch, does not nod to the other patient, and a suppressed nod is not
+reassigned.
+
+The rule applies to the v2 clip set, rendered from new transcripts with the
+updated listener nods (about 15 degrees over 0.6 to 0.8 seconds) and Azure
+voices for all three characters.
+
+**Rationale.** The 10 December clip audit found that, under D-014, an
+Individualist listening to the other patient looked at that patient 93% of the
+time, the same as a Buddy. Gaze therefore did not distinguish the two
+orientations while the other patient spoke.
