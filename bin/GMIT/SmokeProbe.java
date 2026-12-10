@@ -37,12 +37,15 @@ public final class SmokeProbe {
     private static Method videoClock;
     private static RecordingFrameWorker frameWorker;
     private static int firstVideoTurn = 1, lastVideoTurn = Integer.MAX_VALUE;
+    private static int partialWarmup = -1, playedFrom = 1, playedTo = 0;
     private static boolean insideVideoWindow = true;
     private static long videoWindowEnd = -1;
     private static String completionSummary;
     private static final String[] ACTORS = {"facilitator", "patient-a", "patient-b"};
     // Actors whose Azure speech is synthesized live receive the longer TTS wait.
     private static final Set<String> AZURE_SYNTHESIS = new java.util.HashSet<>();
+    // RENDER_SPEC v2: all three actors replay from an event-ID Azure cache (no synthesis during playback).
+    private static String azureEventCache;
 
     @FunctionalInterface
     interface RecordingTask {
@@ -128,7 +131,7 @@ public final class SmokeProbe {
         }
     }
 
-    private static final class Scenario {
+    static final class Scenario {
         final String sessionId;
         final String title;
         final String provenance;
@@ -299,7 +302,7 @@ public final class SmokeProbe {
         try { int parsed = Integer.parseInt(value); if (parsed < 1) throw new NumberFormatException(value); return parsed; }
         catch (NumberFormatException bad) { throw new IllegalArgumentException("Invalid " + name, bad); }
     }
-    private static Scenario readScenario(File scenarioFile) throws Exception {
+    static Scenario readScenario(File scenarioFile) throws Exception {
         if (!scenarioFile.isFile()) throw new IllegalArgumentException("Scenario does not exist: " + scenarioFile);
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
@@ -540,6 +543,7 @@ public final class SmokeProbe {
         log("dispatch sequence=" + ordinal + " actor=" + actor + " route="
                 + (meaningTurn ? "meaningminer-planner" : "bml-reader") + " file=" + bml.getName());
         if (scenarioTurn != null) log("scenario_event event_id=" + scenarioTurn.eventId + " source_sequence=" + scenarioTurn.sequence + " source_event_id=" + scenarioTurn.sourceEventId + " source_turn=" + scenarioTurn.sourceTurn + " chunk=" + scenarioTurn.chunkIndex + "/" + scenarioTurn.chunkCount + " stage=" + scenarioTurn.stage + " act=" + scenarioTurn.act);
+        if (azureEventCache != null) AzurePatientSpeech.expectEvent(actor, scenarioTurn.eventId);
         if (meaningTurn) MeaningMinerBridge.dispatch(actor, scenarioTurn.eventId);
         else call(objects.get(readerId), "load", new Class<?>[]{String.class}, bml.getPath());
         long until = System.currentTimeMillis()
@@ -757,7 +761,22 @@ public final class SmokeProbe {
         hideAutomaticReaderFrames();
         String azurePython = System.getProperty("gmit.azure.python");
         String azureReplay = System.getProperty("gmit.azure.replayFrom");
-        Map<String, String> azureVoices = AzurePatientSpeech.parseVoices(System.getProperty("gmit.azure.voices"));
+        azureEventCache = System.getProperty("gmit.azure.cacheDir");
+        if (azureEventCache != null) {
+            if (scenario == null || Boolean.getBoolean("gmit.preview") || azurePython != null || azureReplay != null
+                    || System.getProperty("gmit.azure.voiceReplayFrom") != null)
+                throw new IllegalArgumentException("The Azure event cache is the only speech source of a spoken scenario");
+            Map<String, String> cachedVoices = AzurePatientSpeech.parseVoices(System.getProperty("gmit.azure.voices"), true);
+            if (cachedVoices.size() != 3) throw new IllegalArgumentException("The Azure event cache needs voices for all three actors");
+            for (Map.Entry<String, String> voice : cachedVoices.entrySet()) {
+                call(objects.get("gmit-" + voice.getKey() + "-manager"), "setTTS",
+                        new Class<?>[]{greta.core.util.speech.TTS.class},
+                        AzurePatientSpeech.cached(voice.getKey(), voice.getValue(), azureEventCache, output.toPath()));
+                log("voice actor=" + voice.getKey() + " backend=azure voice=" + voice.getValue() + " source=event-cache");
+            }
+        }
+        Map<String, String> azureVoices = azureEventCache != null ? new HashMap<String, String>()
+                : AzurePatientSpeech.parseVoices(System.getProperty("gmit.azure.voices"));
         String voiceReplay = System.getProperty("gmit.azure.voiceReplayFrom");
         if ((azurePython != null || azureReplay != null || !azureVoices.isEmpty())
                 && (scenario == null || Boolean.getBoolean("gmit.preview")))
@@ -777,7 +796,9 @@ public final class SmokeProbe {
             log("voice actor=" + voice.getKey() + " backend=azure voice=" + voice.getValue()
                     + " source=" + (python != null ? "synthesis" : "replay"));
         }
-        if (azurePython != null || azureReplay != null) {
+        if (azureEventCache != null) {
+            // All three voices are already assigned to the event cache above.
+        } else if (azurePython != null || azureReplay != null) {
             String python = azureReplay == null ? azurePython : null;
             call(objects.get("gmit-patient-b-manager"), "setTTS",
                     new Class<?>[]{greta.core.util.speech.TTS.class},
@@ -848,6 +869,10 @@ public final class SmokeProbe {
             int[] range = resolveVideoWindow(scenario.turns, sourceWindow);
             firstVideoTurn = range[0];
             lastVideoTurn = range[1];
+            partialWarmup = Integer.getInteger("gmit.replay.warmup", -1);
+            if (partialWarmup > 5) throw new IllegalArgumentException("At most five warm-up turns");
+            if (partialWarmup >= 0 && (azureEventCache == null || !ListenerGaze.v2()))
+                throw new IllegalArgumentException("A window-only replay requires the Azure event cache and the v2 nonverbal profile");
             insideVideoWindow = firstVideoTurn == 1;
             log("video_source_window range=" + sourceWindow + " first_sequence=" + firstVideoTurn
                     + " last_sequence=" + lastVideoTurn);
@@ -883,13 +908,30 @@ public final class SmokeProbe {
                 title("Synthetic F-A-B-F finished");
             } else {
                 StringBuilder order = new StringBuilder();
-                for (int i = 0; i < scenario.turns.size(); i++) {
+                int playFrom = 1, playTo = scenario.turns.size();
+                if (partialWarmup >= 0) {
+                    // Window-only replay: warm-up turns before the video window, then the window itself.
+                    playFrom = Math.max(1, firstVideoTurn - partialWarmup);
+                    playTo = lastVideoTurn;
+                    ListenerGaze.seedNodCounts(simulatedNodCounts(scenario, playFrom));
+                    log("partial_replay first_sequence=" + playFrom + " last_sequence=" + playTo
+                            + " warmup=" + (firstVideoTurn - playFrom) + " window_first=" + firstVideoTurn);
+                }
+                for (int i = playFrom - 1; i < playTo; i++) {
                     Turn turn = scenario.turns.get(i);
                     if (order.length() > 0) order.append(',');
                     order.append(turn.actor);
                     String next = i + 1 < scenario.turns.size() ? scenario.turns.get(i + 1).actor : null;
                     playTurn(i + 1, scenario.turns.size(), turn.actor, readerFor(turn.actor), writeBml(turn), expected, turnGap, caption, turn, next);
                 }
+                if (partialWarmup >= 0 && video != null && insideVideoWindow) {
+                    // A full replay closes the window when the next turn starts; close it at the same point.
+                    if (frameWorker != null) frameWorker.awaitFrame();
+                    videoWindowEnd = ((Number)objects.get("gmit-player").getClass().getClassLoader()
+                            .loadClass("greta.core.util.time.Timer").getMethod("getTimeMillis").invoke(null)).longValue();
+                    insideVideoWindow = false;
+                }
+                playedFrom = playFrom; playedTo = playTo;
                 scenarioOrder = order.toString();
                 if (failure != null) throw new IllegalStateException("Runtime thread failed",failure);
                 assertAudioCounts(expected);
@@ -909,10 +951,29 @@ public final class SmokeProbe {
             GazeModiffAdapter.verify();
             log("diagnostic_capture_summary count=" + diagnosticCaptureCount + " max_ms=" + diagnosticCaptureMaxMillis);
             if (scenario == null) completionSummary = "COMPLETE synthetic_sequence=F,A,B,F physical_audio_and_lips_require_observation";
+            else if (partialWarmup >= 0) completionSummary = "COMPLETE mode=recorded_replay_partial provenance=" + scenario.provenance + " session_id=" + scenario.sessionId + " count=" + (playedTo - playedFrom + 1) + " first_sequence=" + playedFrom + " last_sequence=" + playedTo + " total=" + scenario.turns.size() + " order=" + scenarioOrder + " physical_audio_and_lips_require_observation";
             else completionSummary = "COMPLETE mode=" + ("synthetic-authored".equals(scenario.provenance) ? "synthetic_group_mi" : "recorded_replay") + " provenance=" + scenario.provenance + " session_id=" + scenario.sessionId + " count=" + scenario.turns.size() + " order=" + scenarioOrder + " physical_audio_and_lips_require_observation";
         } finally {
             if (caption != null) caption.close();
         }
+    }
+
+    /** Nod-opportunity counts a full replay has accumulated before {@code firstPlayed}, from cached durations. */
+    static Map<String, Integer> simulatedNodCounts(Scenario scenario, int firstPlayed) throws Exception {
+        List<String[]> skipped = new ArrayList<>();
+        long base = Long.getLong("gmit.gaze.seed", 711L).longValue();
+        for (int i = 0; i < firstPlayed - 1; i++) {
+            Turn turn = scenario.turns.get(i);
+            String next = i + 1 < scenario.turns.size() ? scenario.turns.get(i + 1).actor : null;
+            File wav = new File(azureEventCache, turn.eventId + File.separator + "speech.wav");
+            long frames;
+            try (javax.sound.sampled.AudioInputStream input = javax.sound.sampled.AudioSystem.getAudioInputStream(wav)) {
+                frames = input.getFrameLength();
+            }
+            skipped.add(new String[]{turn.actor, gazePeer(turn.actor, i + 1), next, Long.toString(frames * 1000L / 48000L),
+                    Long.toString(base ^ turn.eventId.hashCode())});
+        }
+        return ListenerGaze.simulateNodCounts(skipped, ListenerGaze.individualists());
     }
 
     static int[] resolveVideoWindow(List<Turn> turns, String window) {

@@ -131,7 +131,44 @@ public final class ListenerGazeTest {
                     1000, 9000, seed, 0);
             samePlan(facilitator, ListenerGaze.applyOrientation(facilitator, "facilitator", null, individualists));
         }
-        System.out.println("PASS ListenerGaze timing: bounded handoff, exclusive nods, Individualist orientation");
+        v2Profile(individualists);
+        System.out.println("PASS ListenerGaze timing: bounded handoff, exclusive nods, Individualist orientation, v2 profile");
+    }
+
+    /** RENDER_SPEC v2 / D-015: Individualist listener returns to the facilitator; shorter, deeper nods. */
+    private static void v2Profile(java.util.Set<String> individualists) {
+        ListenerGaze.setV2ForTest(true);
+        try {
+            ListenerGaze.TimingPlan base = ListenerGaze.planTiming("patient-a", "facilitator", "facilitator", 1000, 9000, 711, 0);
+            ListenerGaze.TimingPlan plan = ListenerGaze.applyOrientation(base, "patient-a", "facilitator", individualists);
+            ListenerGaze.TimingEvent back = event(plan, "individualist-listen-return", "patient-b");
+            require(back != null && "facilitator".equals(back.target)
+                    && back.start == base.listenerFrame + ListenerGaze.IND_LISTEN_RETURN_FRAMES
+                    && back.start + back.duration <= base.endFrame - ListenerGaze.IND_LISTEN_ARRIVE_LEAD_FRAMES,
+                    "Individualist listener looks ~1.5 s at the speaker, then is back on the facilitator >= 1 s before the end");
+            require(event(plan, "individualist-listen-return", "facilitator") == null, "a Buddy/facilitator listener is unchanged");
+            ListenerGaze.TimingPlan shortPlan = ListenerGaze.applyOrientation(ListenerGaze.planTiming(
+                    "patient-a", "facilitator", null, 1000, 3000, 711, 0), "patient-a", null, individualists);
+            ListenerGaze.TimingEvent glance = event(shortPlan, "individualist-listen-return", "patient-b");
+            require(glance != null && glance.start == shortPlan.listenerFrame + 18 + ListenerGaze.IND_LISTEN_MIN_GLANCE_FRAMES,
+                    "short speech gets only a brief glance before the return");
+            require(event(ListenerGaze.applyOrientation(ListenerGaze.planTiming("facilitator", "patient-a", null, 1000, 9000, 711, 0),
+                    "facilitator", null, individualists), "individualist-listen-return", "patient-b") == null,
+                    "no return while the facilitator speaks");
+            boolean sawNod = false;
+            for (long seed = 0; seed < 64; seed++) for (ListenerGaze.TimingEvent e : ListenerGaze.planTiming(
+                    "patient-a", "facilitator", "patient-b", 1000, 9000, seed, 0).events()) if (e.nod) {
+                sawNod = true;
+                require(e.duration == 18 && Math.abs(Math.toDegrees(e.pitch) - 15) < 1e-9, "v2 nod is 15 degrees over 18 frames");
+            }
+            require(sawNod, "v2 still schedules nods");
+            java.util.List<String[]> turns = new java.util.ArrayList<>();
+            String[][] order = {{"facilitator", "patient-a", "patient-a"}, {"patient-a", "facilitator", "patient-b"},
+                    {"patient-b", "patient-a", "facilitator"}, {"facilitator", "patient-b", "patient-a"}};
+            for (int i = 0; i < 24; i++) { String[] t = order[i % 4]; turns.add(new String[]{t[0], t[1], t[2], Long.toString(2500 + 311L * i), Long.toString(711 ^ ("e" + i).hashCode())}); }
+            java.util.Map<String, Integer> once = ListenerGaze.simulateNodCounts(turns, individualists);
+            require(once.equals(ListenerGaze.simulateNodCounts(turns, individualists)) && !once.isEmpty(), "simulated nod counts are deterministic");
+        } finally { ListenerGaze.setV2ForTest(false); }
     }
 
     private static ListenerGaze.TimingEvent event(ListenerGaze.TimingPlan plan, String kind, String actor) {

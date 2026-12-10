@@ -143,6 +143,31 @@ closing silence or bookmarks up to 50 ms after the PCM or repeat the time-zero
 silence; the reader clamps closing events within 100 ms and drops that exact
 duplicate, while speech timing remains strict.
 
+## v2 window rendering (opt-in)
+
+The v2 clip set (`RENDER_SPEC v2`, D-015) uses three opt-in switches; without
+them playback is unchanged.
+
+- `AzureScenarioSynthesis` (synthesis only, no rendering) builds each turn's
+  exact playback SSML (PTB token bookmarks, as MeaningMiner sends it), calls
+  Azure once per turn and caches `<cache>/<event_id>/` with its duration in
+  `durations.csv`. Its output matched a recorded run byte for byte (61/61).
+- `-AzureCache <dir> -AzureVoices facilitator=…,patient-a=…,patient-b=…`
+  replays every actor from that cache. Each lookup is by event ID and must
+  match the exact SSML; nothing is synthesized during playback.
+- `-NonverbalV2` selects 15° nods over 18 frames and the D-015 listener
+  gaze: an Individualist listening to the other patient turns back to the
+  facilitator about 1.5 s after starting to look at the speaker and arrives at
+  least 1 s before the utterance ends. Each turn's gaze and nod plan is anchored
+  to its audio start frame (speaker turn after 4 frames, listeners after 5), so
+  an identical turn always receives an identical plan.
+- `-WarmupTurns <n>` with `GRETA_GMIT_VIDEO_SOURCE_WINDOW` plays only `n`
+  warm-up turns before the window and the window itself. Nod-opportunity
+  counts are first recomputed offline from the cached durations for the
+  skipped turns. A full and a warm-up replay of the same window produced
+  identical nods and gaze. MeaningMiner's left/right/both-hands variant is
+  chosen randomly by Greta's planner and differs even between two full replays.
+
 ## Seated hand rests
 
 All three actors start with both palms down on the table. Each actor returns

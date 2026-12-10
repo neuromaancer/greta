@@ -906,7 +906,7 @@ public final class MeaningMinerBridge {
         return bmlFromOffsets(eventId, text, fallbackOffsets(text));
     }
 
-    private static String bml(ClassLoader loader, String eventId, String text) throws Exception {
+    static String bml(ClassLoader loader, String eventId, String text) throws Exception {
         Class<?> ptb = Class.forName("edu.stanford.nlp.process.PTBTokenizer", true, loader);
         // The bundled stanford-parser.jar exposes this legacy CoreLabel factory,
         // rather than the newer newCoreLabelTokenizerFactory API.

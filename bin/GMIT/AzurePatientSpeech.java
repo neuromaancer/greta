@@ -49,6 +49,9 @@ final class AzurePatientSpeech implements TTS {
     private final Path python;
     private final Path worker;
     private final Path replayFrom;
+    // Event-ID cache (RENDER_SPEC v2): <cache>/<event_id>/{input.ssml,speech.wav,timing.xml}, replay only.
+    private final Path eventCache;
+    private static final Map<String, String> EXPECTED_EVENT = new java.util.concurrent.ConcurrentHashMap<>();
     private final Path output;
     private final ClientPhoneme phonemeMap = new ClientPhoneme();
     private Speech speech;
@@ -64,6 +67,15 @@ final class AzurePatientSpeech implements TTS {
     }
 
     AzurePatientSpeech(String actor, String voice, String python, String replayFrom, Path output) {
+        this(actor, voice, python, replayFrom, null, output);
+    }
+
+    /** Replays only from the event-ID cache written by AzureScenarioSynthesis; never synthesizes. */
+    static AzurePatientSpeech cached(String actor, String voice, String cacheDir, Path output) {
+        return new AzurePatientSpeech(actor, voice, null, null, cacheDir, output);
+    }
+
+    private AzurePatientSpeech(String actor, String voice, String python, String replayFrom, String cacheDir, Path output) {
         this.actor = actor;
         this.voice = voice;
         prefix = requestPrefix(actor);
@@ -72,7 +84,13 @@ final class AzurePatientSpeech implements TTS {
         this.python = python == null ? null : Paths.get(python);
         this.replayFrom = replayFrom == null ? null : Paths.get(replayFrom);
         this.output = output;
+        this.eventCache = cacheDir == null ? null : Paths.get(cacheDir);
         worker = Paths.get("..", "integrations", "gmit", "azure_speech.py").toAbsolutePath().normalize();
+        if (eventCache != null) {
+            if (this.python != null || this.replayFrom != null || !eventCache.isAbsolute() || !Files.isDirectory(eventCache))
+                throw new IllegalArgumentException("The Azure event cache must be an absolute directory and the only speech source");
+            return;
+        }
         if ((this.python == null) == (this.replayFrom == null))
             throw new IllegalArgumentException("Choose one Azure speech source for " + actor);
         if (this.replayFrom != null && (!this.replayFrom.isAbsolute() || !Files.isDirectory(this.replayFrom)))
@@ -89,12 +107,15 @@ final class AzurePatientSpeech implements TTS {
     }
 
     /** Parses {@code facilitator=en-US-AvaNeural,patient-a=en-US-AndrewNeural}. */
-    static Map<String, String> parseVoices(String spec) {
+    static Map<String, String> parseVoices(String spec) { return parseVoices(spec, false); }
+
+    /** With {@code allowB}, patient-b may also be assigned (event-cache mode for all three actors). */
+    static Map<String, String> parseVoices(String spec, boolean allowB) {
         Map<String, String> voices = new java.util.LinkedHashMap<>();
         if (spec == null || spec.trim().isEmpty()) return voices;
         for (String entry : spec.split(",")) {
             String[] pair = entry.trim().split("=", -1);
-            if (pair.length != 2 || !("facilitator".equals(pair[0]) || "patient-a".equals(pair[0]))
+            if (pair.length != 2 || !("facilitator".equals(pair[0]) || "patient-a".equals(pair[0]) || (allowB && "patient-b".equals(pair[0])))
                     || !VOICE_NAME.matcher(pair[1]).matches() || voices.put(pair[0], pair[1]) != null)
                 throw new IllegalArgumentException("Azure voices must map facilitator/patient-a once each to en-US neural voices");
         }
@@ -102,6 +123,23 @@ final class AzurePatientSpeech implements TTS {
     }
 
     String voice() { return voice; }
+
+    /** Names the event the next synthesis for this actor belongs to (event-cache mode). */
+    static void expectEvent(String actor, String eventId) {
+        requestPrefix(actor);
+        if (eventId == null || !eventId.matches("[A-Za-z0-9._-]+")) throw new IllegalArgumentException("Invalid event id " + eventId);
+        EXPECTED_EVENT.put(actor, eventId);
+    }
+
+    /** The exact Azure SSML for a Greta speech: shared by playback and the synthesis-only pass. */
+    static String azureDocument(Speech speech, String voice) throws Exception {
+        // Reuse Greta's speech serialization so MeaningMiner token anchors and
+        // spoken text keep their existing order. Azure uses named bookmarks.
+        return speech.toSSML().toString(false)
+                .replaceFirst("<prosody[^>]*>", "<voice name=\"" + voice + "\">")
+                .replace("</prosody>", "</voice>")
+                .replace("<mark name=", "<bookmark mark=");
+    }
 
     @Override public synchronized void setSpeech(Speech speech) {
         if (this.speech == speech) return;
@@ -129,16 +167,12 @@ final class AzurePatientSpeech implements TTS {
     @Override public boolean isInterruptionReactionSupported() { return false; }
 
     private void synthesize() throws Exception {
+        if (eventCache != null) { replayCachedEvent(); return; }
         Path directory = Files.createDirectory(output.resolve(String.format(prefix + "%03d", ++requests)));
         Path ssml = directory.resolve("input.ssml");
         Path wav = directory.resolve("speech.wav");
         Path timing = directory.resolve("timing.xml");
-        // Reuse Greta's speech serialization so MeaningMiner token anchors and
-        // spoken text keep their existing order. Azure uses named bookmarks.
-        String document = speech.toSSML().toString(false)
-                .replaceFirst("<prosody[^>]*>", "<voice name=\"" + voice + "\">")
-                .replace("</prosody>", "</voice>")
-                .replace("<mark name=", "<bookmark mark=");
+        String document = azureDocument(speech, voice);
         Files.write(ssml, document.getBytes(StandardCharsets.UTF_8));
         if (replayFrom != null) {
             Path original = replayFrom.resolve(directory.getFileName());
@@ -168,6 +202,26 @@ final class AzurePatientSpeech implements TTS {
         System.out.println("GMIT_AZURE_TTS synthesized actor=" + actor + " voice=" + voice + " request=" + requests
                 + " sample_rate=" + SAMPLE_RATE + " duration_ticks=" + durationTicks
                 + " phonemes=" + phonemes.size() + " bookmarks=" + bookmarks.size());
+    }
+
+    private void replayCachedEvent() throws Exception {
+        String eventId = EXPECTED_EVENT.remove(actor);
+        if (eventId == null) throw new IOException("No expected event for cached Azure speech of " + actor);
+        ++requests;
+        Path directory = Files.createDirectory(output.resolve(prefix + eventId));
+        Path ssml = directory.resolve("input.ssml");
+        Files.write(ssml, azureDocument(speech, voice).getBytes(StandardCharsets.UTF_8));
+        Path original = eventCache.resolve(eventId);
+        if (!Files.isRegularFile(original.resolve("timing.xml")))
+            throw new IOException("Azure event cache has no speech for " + eventId);
+        if (!java.util.Arrays.equals(Files.readAllBytes(original.resolve("input.ssml")), Files.readAllBytes(ssml)))
+            throw new IOException("Cached Azure speech does not match this utterance, voice and bookmarks: " + eventId);
+        Path wav = directory.resolve("speech.wav"), timing = directory.resolve("timing.xml");
+        Files.copy(original.resolve("speech.wav"), wav);
+        Files.copy(original.resolve("timing.xml"), timing);
+        readResult(wav, timing);
+        System.out.println("GMIT_AZURE_TTS cached actor=" + actor + " voice=" + voice + " event_id=" + eventId
+                + " duration_ticks=" + durationTicks);
     }
 
     private void readResult(Path wav, Path timing) throws Exception {

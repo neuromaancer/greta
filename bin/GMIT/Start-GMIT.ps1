@@ -5,6 +5,7 @@ param(
     [switch]$VaryRestPoses, [int]$RestSeed = 711,
     [switch]$Muted, [switch]$RecordVideo, [switch]$BurnSubtitles, [switch]$HideSubtitles, [switch]$FullHD,
     [string]$AzurePython, [string]$AzureReplayFrom, [string]$AzureVoices, [string]$AzureVoiceReplayFrom,
+    [string]$AzureCache, [switch]$NonverbalV2, [ValidateRange(-1,5)][int]$WarmupTurns = -1,
     [ValidateSet('all','ideational-main','ideational-grounded','ideational-sparse')][string]$GestureAdmission,
     [string]$ModiffDirectory,
     [ValidateRange(0,15)][int]$StartDelaySeconds = 0,
@@ -36,7 +37,22 @@ if ($AzureReplayFrom) {
         throw '-AzureReplayFrom requires a spoken scenario and an absolute recording directory. Choose one Jenny source.'
     }
 }
-if ($AzureVoices) {
+if ($AzureCache) {
+    # RENDER_SPEC v2: every actor replays from an event-ID cache written by AzureScenarioSynthesis.
+    if ((-not ($GroupMI -or $Replay)) -or $Preview -or $AzurePython -or $AzureReplayFrom -or $AzureVoiceReplayFrom -or
+        -not ([IO.Path]::IsPathRooted($AzureCache) -and (Test-Path -LiteralPath $AzureCache -PathType Container))) {
+        throw '-AzureCache requires a spoken replay, an absolute cache directory, and no other Azure source.'
+    }
+    if ($AzureVoices -notmatch '^(?=.*facilitator=)(?=.*patient-a=)(?=.*patient-b=)((facilitator|patient-a|patient-b)=en-US-[A-Za-z]+Neural,?){3}$') {
+        throw '-AzureCache requires -AzureVoices for facilitator, patient-a and patient-b.'
+    }
+}
+if ($WarmupTurns -ge 0) {
+    if (-not ($AzureCache -and $NonverbalV2 -and $RecordVideo -and $env:GRETA_GMIT_VIDEO_SOURCE_WINDOW)) {
+        throw '-WarmupTurns (window-only replay) requires -AzureCache, -NonverbalV2, -RecordVideo and GRETA_GMIT_VIDEO_SOURCE_WINDOW.'
+    }
+}
+if ($AzureVoices -and -not $AzureCache) {
     # Opt-in pilot: neutral en-US Azure voices for the facilitator and patient A.
     # Their speech comes from -AzurePython or an exact -AzureVoiceReplayFrom cache.
     if ((-not ($GroupMI -or $Replay)) -or $Preview) { throw '-AzureVoices requires a GroupMI/Replay run with speech.' }
@@ -184,6 +200,9 @@ try {
         if ($AzurePython) { $arguments = @(('"-Dgmit.azure.python=' + $AzurePython + '"')) + $arguments }
         if ($AzureReplayFrom) { $arguments = @(('"-Dgmit.azure.replayFrom=' + $AzureReplayFrom + '"')) + $arguments }
         if ($AzureVoices) { $arguments = @(('"-Dgmit.azure.voices=' + $AzureVoices + '"')) + $arguments }
+        if ($AzureCache) { $arguments = @(('"-Dgmit.azure.cacheDir=' + $AzureCache + '"')) + $arguments }
+        if ($NonverbalV2) { $arguments = @('-Dgmit.nonverbal=v2') + $arguments }
+        if ($WarmupTurns -ge 0) { $arguments = @(('-Dgmit.replay.warmup=' + $WarmupTurns)) + $arguments }
         if ($AzureVoiceReplayFrom) { $arguments = @(('"-Dgmit.azure.voiceReplayFrom=' + $AzureVoiceReplayFrom + '"')) + $arguments }
         if ($ModiffDirectory) { $arguments = @(('"-Dgmit.modiff.dir=' + $ModiffDirectory + '"')) + $arguments }
         if ($GroupMI -or $Replay) { $arguments += ('"' + $scenario + '"') }

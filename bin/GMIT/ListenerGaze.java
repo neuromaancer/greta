@@ -29,6 +29,20 @@ public final class ListenerGaze {
     private static final double NOD_PITCH_RADIANS = Math.toRadians(10);
     private static final int NOD_TRIGGER_DENOMINATOR = 8;
     private static final int NOD_TRIGGER_NUMERATOR = 7;
+    // Opt-in v2 nonverbal profile (gmit.nonverbal=v2; RENDER_SPEC v2, D-015): a shorter, deeper nod,
+    // Individualist listener gaze that returns to the facilitator, and per-turn plans anchored to the
+    // audio start frame so that an identical turn always receives an identical plan.
+    private static final int V2_NOD_DURATION_FRAMES = 18; // 0.72 seconds.
+    private static final double V2_NOD_PITCH_RADIANS = Math.toRadians(15);
+    static final int IND_LISTEN_RETURN_FRAMES = 37;  // Start returning ~1.5 s after starting to turn toward the speaker.
+    static final int IND_LISTEN_ARRIVE_LEAD_FRAMES = 25; // Arrive at the facilitator at least 1 s before the speech ends.
+    static final int IND_LISTEN_MIN_GLANCE_FRAMES = 3;
+    private static boolean v2 = "v2".equals(System.getProperty("gmit.nonverbal"));
+    // v2: the speaker starts turning 4 frames (160 ms) after speech onset. Gaze is scheduled once the
+    // audio has started (0-2 frames late), so this keeps every planned frame in the future and the
+    // whole plan a function of the audio start alone. Listeners keep their 200 ms (5-frame) delay.
+    static final int V2_SPEAKER_DELAY_FRAMES = 4;
+    private static int planAnchor;
     private static volatile Throwable failure;
     private static String speaker;
     private static Method currentFrame;
@@ -107,6 +121,22 @@ public final class ListenerGaze {
         if (audioEndMillis <= audioStartMillis || audioEndMillis - audioStartMillis > 15000)
             throw new IllegalArgumentException("Gaze requires a bounded audio interval of at most 15 seconds");
         int now = ((Number)currentFrame.invoke(null)).intValue();
+        if (v2) {
+            // Anchor the plan to the audio start frame: the same turn yields the same relative plan
+            // regardless of the absolute Timer time (and so in full and partial replays alike).
+            long duration = audioEndMillis - audioStartMillis;
+            int anchor = frameAtOrAfter(audioStartMillis);
+            audioStartMillis = (long)anchor * FRAME_MILLIS;
+            audioEndMillis = audioStartMillis + duration;
+            boolean floored = now > anchor + V2_SPEAKER_DELAY_FRAMES - 1;
+            now = Math.max(now, anchor + V2_SPEAKER_DELAY_FRAMES - 1);
+            planAnchor = anchor;
+            System.out.println("GMIT_GAZE nod_counts_before speaker=" + activeSpeaker
+                    + " facilitator=" + nodCount(nodOpportunities, "facilitator")
+                    + " patient-a=" + nodCount(nodOpportunities, "patient-a")
+                    + " patient-b=" + nodCount(nodOpportunities, "patient-b")
+                    + " duration_ms=" + duration + " anchor_floored=" + floored);
+        }
         TimingPlan plan = planTiming(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, now, nodOpportunities);
         plan = applyOrientation(plan, activeSpeaker, nextSpeaker, individualists);
         for (TimingEvent event : plan.events()) schedule(plan, event);
@@ -182,6 +212,11 @@ public final class ListenerGaze {
     }
 
     static TimingPlan applyOrientation(TimingPlan original, String activeSpeaker, String nextSpeaker, Set<String> individualists) {
+        return applyOrientation(original, activeSpeaker, nextSpeaker, individualists, v2);
+    }
+
+    static TimingPlan applyOrientation(TimingPlan original, String activeSpeaker, String nextSpeaker, Set<String> individualists,
+                                       boolean returnListener) {
         if (individualists.isEmpty()) return original;
         boolean individualistSpeaking = individualists.contains(activeSpeaker);
         List<TimingEvent> events = new ArrayList<>();
@@ -193,12 +228,61 @@ public final class ListenerGaze {
                 events.add(new TimingEvent("suppressed-peer-nod", event.actor, null, event.start, event.duration, true, event.pitch));
             } else events.add(event);
         }
+        // D-015: an Individualist listening to the other patient looks at that patient briefly, then
+        // returns to the facilitator and arrives there at least ~1 s before the utterance ends.
+        if (returnListener && original.listenerFrame >= 0 && !"facilitator".equals(activeSpeaker))
+            for (String listener : ACTORS) if (individualists.contains(listener) && !listener.equals(activeSpeaker)) {
+                int start = individualistReturnFrame(original.listenerFrame, original.endFrame);
+                events.add(TimingEvent.gaze("individualist-listen-return", listener, "facilitator", start, TRANSITION_FRAMES));
+            }
         if (individualists.contains(nextSpeaker))
             events.add(TimingEvent.gaze("individualist-pre-turn", nextSpeaker, "facilitator",
                     original.endFrame, TRANSITION_FRAMES));
         return new TimingPlan(original.speakerFrame, original.listenerFrame, original.endFrame,
                 individualistSpeaking ? -1 : original.handoffFrame, events);
     }
+
+    /** Start frame of an Individualist listener's return to the facilitator (D-015). */
+    static int individualistReturnFrame(int listenerFrame, int endFrame) {
+        int glance = listenerFrame + TRANSITION_FRAMES + IND_LISTEN_MIN_GLANCE_FRAMES;
+        int latest = endFrame - IND_LISTEN_ARRIVE_LEAD_FRAMES - TRANSITION_FRAMES;
+        // Short speech: only a brief glance at the speaker, then back to the facilitator.
+        return Math.max(glance, Math.min(listenerFrame + IND_LISTEN_RETURN_FRAMES, latest));
+    }
+
+    /**
+     * Offline replay of the nod-opportunity counts that a full replay accumulates before a partial
+     * replay starts. Each turn is planned on the same anchored grid used by the v2 profile, so the
+     * result equals the counts the full replay reaches at that point.
+     */
+    static Map<String, Integer> simulateNodCounts(List<String[]> turns, Set<String> individualists) {
+        if (!v2) throw new IllegalStateException("Nod-count seeding requires the anchored v2 profile");
+        Map<String, Integer> counts = new java.util.HashMap<>();
+        for (String[] turn : turns) { // actor, peer, next (or null), duration ms, seed
+            String active = turn[0], next = turn[2] != null && turn[2].equals(active) ? null : turn[2];
+            long start = 40000L, duration = Long.parseLong(turn[3]); // anchor frame 1000
+            TimingPlan plan = applyOrientation(planTiming(active, turn[1], next, start, start + duration,
+                    Long.parseLong(turn[4]), 1000 + V2_SPEAKER_DELAY_FRAMES - 1, counts), active, next, individualists, true);
+            for (TimingEvent event : plan.events()) if (event.nod) counts.put(event.actor, nodCount(counts, event.actor) + 1);
+        }
+        return counts;
+    }
+
+    /** Sets the nod-opportunity counts before the first scheduled turn of a partial replay. */
+    public static synchronized void seedNodCounts(Map<String, Integer> counts) {
+        if (!nodOpportunities.isEmpty()) throw new IllegalStateException("Nod counts can only be seeded before the first turn");
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            validateActorId(entry.getKey(), "nod count");
+            if (entry.getValue() < 0) throw new IllegalArgumentException("Negative nod count");
+            nodOpportunities.put(entry.getKey(), entry.getValue());
+        }
+        System.out.println("GMIT_GAZE nod_counts_seeded facilitator=" + nodCount(counts, "facilitator")
+                + " patient-a=" + nodCount(counts, "patient-a") + " patient-b=" + nodCount(counts, "patient-b"));
+    }
+
+    static Set<String> individualists() { return individualists; }
+    static boolean v2() { return v2; }
+    static void setV2ForTest(boolean value) { v2 = value; }
 
     private static void addOneNod(List<TimingEvent> events, String speakerId, int listenerFrame,
                                   int latestFrame, long seed, Map<String, Integer> nodCounts) {
@@ -218,11 +302,12 @@ public final class ListenerGaze {
             if (count == fewestNods) listeners.add(id);
         }
         String listener = listeners.get(random.nextInt(listeners.size()));
+        int nodFrames = v2 ? V2_NOD_DURATION_FRAMES : NOD_DURATION_FRAMES;
         int earliest = listenerFrame + TRANSITION_FRAMES + NOD_SETTLE_FRAMES;
-        int lastStart = latestFrame - NOD_SETTLE_FRAMES - NOD_DURATION_FRAMES;
+        int lastStart = latestFrame - NOD_SETTLE_FRAMES - nodFrames;
         if (lastStart < earliest) return;
         int start = earliest + random.nextInt(lastStart - earliest + 1);
-        events.add(TimingEvent.nod(listener, start, NOD_DURATION_FRAMES, NOD_PITCH_RADIANS));
+        events.add(TimingEvent.nod(listener, start, nodFrames, v2 ? V2_NOD_PITCH_RADIANS : NOD_PITCH_RADIANS));
     }
 
     /** SplitMix64 finalizer: deterministic avalanche for adjacent external seeds. */
@@ -272,14 +357,16 @@ public final class ListenerGaze {
             // Count the original opportunity even when no nod is played, so it is never reassigned.
             nodOpportunities.put(event.actor, nodCount(nodOpportunities, event.actor) + 1);
             if (event.kind.equals("suppressed-peer-nod")) {
-                System.out.println("GMIT_GAZE suppressed_peer_nod actor=" + event.actor + " start_frame=" + event.start);
+                System.out.println("GMIT_GAZE suppressed_peer_nod actor=" + event.actor + " start_frame=" + event.start
+                        + (v2 ? " rel_frame=" + (event.start - planAnchor) : ""));
                 return;
             }
             actor.nod(event.start, event.duration, event.pitch);
             actor.publishTransition(event.start - 1, plan.endFrame);
             System.out.println("GMIT_GAZE backchannel actor=" + event.actor + " kind=nod"
                     + " start_frame=" + event.start + " end_frame=" + (event.start + event.duration)
-                    + " pitch_deg=" + Math.toDegrees(event.pitch));
+                    + " pitch_deg=" + Math.toDegrees(event.pitch)
+                    + (v2 ? " duration_frames=" + event.duration + " rel_frame=" + (event.start - planAnchor) : ""));
             return;
         }
         Actor target = requireActor(event.target, event.kind + " target");
@@ -289,7 +376,8 @@ public final class ListenerGaze {
         System.out.println("GMIT_GAZE target actor=" + event.actor + " kind=" + event.kind
                 + " target=" + event.target + " transition_frame=" + event.start
                 + " duration_frames=" + event.duration
-                + " handoff=" + event.kind.equals("speaker-handoff"));
+                + " handoff=" + event.kind.equals("speaker-handoff")
+                + (v2 ? " rel_frame=" + (event.start - planAnchor) : ""));
     }
 
     /** Immutable deterministic scheduling result for headless timing regression checks. */
