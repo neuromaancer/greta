@@ -212,6 +212,19 @@ Individualist listening to the other patient looked at that patient 93% of the
 time, the same as a Buddy. Gaze therefore did not distinguish the two
 orientations while the other patient spoke.
 
+*Addendum, 2026-12-11.* For an utterance by the other patient of about 4 s or
+longer, an Individualist listener looks at the speaker for about 1.5 s, turns to
+the facilitator, and then looks back at the speaker for about 1 s every
+about 3 s, always looking at the facilitator during the last 1.5 s of the
+utterance. The glance times follow from the utterance duration alone, with no
+random choice, so repeated renderings are identical. A glance that would
+overlap another gaze movement, such as the speaker's name turn or end-of-turn
+handoff, is omitted. Shorter utterances keep the D-015 pattern. Buddy listeners,
+D-014 and D-016 are unchanged. *Rationale:* in the II preview, an Individualist
+that glanced at the speaker only at the start and then stared at the
+facilitator looked unnatural; the share of time spent looking at the other
+patient stays below 40%.
+
 ## D-016 · Let the speaker look at the person addressed
 
 *Decided 2026-12-11; extends D-014 and D-015.* When a Buddy patient speaks to
