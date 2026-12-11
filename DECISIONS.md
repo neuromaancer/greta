@@ -278,3 +278,20 @@ last name turn by less than about 0.5 s; the facilitator then keeps looking at
 the last person named. When a name opens the utterance, the facilitator turns
 to that person at the end of the preceding turn. Buddy and Individualist gaze
 are unchanged.
+
+## D-017 · Let the task-and-social facilitator nod more
+
+*Decided 2026-12-11.* In the task-and-social conditions (C1-C3), the
+facilitator nods to the patient who is speaking: once in an utterance of about
+2 s or longer and twice in one of about 5 s or longer, at least 1.5 s apart,
+never in the last second of the utterance. The nod times follow from the
+utterance duration alone, and each nod has the v2 size and speed (15 degrees
+over 18 frames). In the task-only conditions (C4-C6) the facilitator's nods
+follow the existing rule. Patients' nods and all gaze rules (D-014, D-015,
+D-016) are unchanged, and nodding does not change the gaze target. No smiling
+is added.
+
+**Rationale.** The two facilitator conditions differed only in wording, and
+collaborators found the difference weak. More frequent listener nods are a
+nonverbal cue of social attention that leaves the task content and gaze
+manipulations untouched.
