@@ -211,3 +211,28 @@ voices for all three characters.
 Individualist listening to the other patient looked at that patient 93% of the
 time, the same as a Buddy. Gaze therefore did not distinguish the two
 orientations while the other patient spoke.
+
+## D-016 · Let the speaker look at the person addressed
+
+*Decided 2026-12-11; extends D-014 and D-015.* When a Buddy patient speaks to
+the other patient, it looks at that patient from the start of the utterance
+and does not look away midway. At the end it turns to the next speaker as
+before; if the next speaker is the patient addressed, it keeps looking at them.
+A Buddy utterance is addressed to the other patient when its dialogue act is
+PEER_UPTAKE, PEER_QUESTION or PEER_BUILD, or when the turn review marks it as
+referring to the other patient. When the facilitator addresses one patient by
+name (address A or B), the facilitator likewise looks at that patient from the
+start and turns to the next speaker at the end. Utterances addressed to the
+whole group, and a Buddy's other utterances, keep the existing gaze pattern
+(start with one person, switch to the other midway in long utterances). An
+Individualist is unchanged: while speaking it looks only at the facilitator,
+including brief answers to the other patient's question. Listener gaze,
+including D-015, is unchanged.
+
+The addressee is taken from the existing act, address and review fields of
+the dialogue record and carried into the replay; the dialogue text is not
+changed.
+
+**Rationale.** In the 11 December preview, a Buddy saying "Laura, ..." did not
+look at Laura, because the speaker's gaze targets were chosen by turn order
+rather than by whom the utterance addressed.
