@@ -42,6 +42,26 @@ public final class ListenerGaze {
     // audio has started (0-2 frames late), so this keeps every planned frame in the future and the
     // whole plan a function of the audio start alone. Listeners keep their 200 ms (5-frame) delay.
     static final int V2_SPEAKER_DELAY_FRAMES = 4;
+    // D-016 addendum: the facilitator turns to each named patient 0.2 s before the name with a
+    // 0.48 s movement (on target ~0.28 s after the name starts) and drops an end handoff that would
+    // follow the last name turn by less than 0.5 s.
+    static final int NAME_LEAD_FRAMES = 5;
+    static final int NAME_TRANSITION_FRAMES = 12;
+    static final int NAME_HANDOFF_GAP_FRAMES = 13;
+
+    /** A patient's name spoken in a facilitator utterance: onset (ms after speech start) and target. */
+    static final class Mention {
+        final long offsetMillis; final String target; final String name;
+        Mention(long offsetMillis, String target, String name) { this.offsetMillis = offsetMillis; this.target = target; this.name = name; }
+    }
+
+    /**
+     * True when a name comes before the speaker's opening gaze movement could finish (about the first
+     * second): the facilitator then turns to that person at the end of the previous utterance instead.
+     */
+    static boolean nameNeedsPreTurn(long offsetMillis) {
+        return (int)((offsetMillis + FRAME_MILLIS - 1) / FRAME_MILLIS) - NAME_LEAD_FRAMES < V2_SPEAKER_DELAY_FRAMES + TRANSITION_FRAMES;
+    }
     private static int planAnchor;
     private static volatile Throwable failure;
     private static String speaker;
@@ -116,7 +136,19 @@ public final class ListenerGaze {
     public static synchronized void scheduleSpeech(String activeSpeaker, String speakerPeer, String nextSpeaker,
                                                     long audioStartMillis, long audioEndMillis, long seed,
                                                     String addressee) throws Exception {
-        if (!v2) addressee = null; // v1 behavior is unchanged
+        scheduleSpeech(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, addressee,
+                Collections.<Mention>emptyList(), null);
+    }
+
+    /**
+     * v2 (D-016 addendum): {@code mentions} are the facilitator's spoken patient names in this utterance;
+     * {@code preTurnTarget} is the patient named at the very start of the facilitator's next utterance,
+     * looked at from the end of this one.
+     */
+    public static synchronized void scheduleSpeech(String activeSpeaker, String speakerPeer, String nextSpeaker,
+                                                    long audioStartMillis, long audioEndMillis, long seed,
+                                                    String addressee, List<Mention> mentions, String preTurnTarget) throws Exception {
+        if (!v2) { addressee = null; mentions = Collections.emptyList(); preTurnTarget = null; } // v1 behavior is unchanged
         checkHealthy();
         if (actors.isEmpty()) return;
         requireActor(activeSpeaker, "speaker");
@@ -145,8 +177,19 @@ public final class ListenerGaze {
                     + " patient-b=" + nodCount(nodOpportunities, "patient-b")
                     + " duration_ms=" + duration + " anchor_floored=" + floored);
         }
-        TimingPlan plan = planTiming(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, now, nodOpportunities, addressee);
+        TimingPlan plan = planTiming(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, now,
+                nodOpportunities, addressee, mentions);
         plan = applyOrientation(plan, activeSpeaker, nextSpeaker, individualists);
+        if (preTurnTarget != null && "facilitator".equals(nextSpeaker) && !"facilitator".equals(activeSpeaker)) {
+            validateActorId(preTurnTarget, "pre-turn target");
+            List<TimingEvent> withPreTurn = new ArrayList<>(plan.events());
+            withPreTurn.add(TimingEvent.gaze("facilitator-name-pre-turn", "facilitator", preTurnTarget, plan.endFrame, TRANSITION_FRAMES));
+            plan = new TimingPlan(plan.speakerFrame, plan.listenerFrame, plan.endFrame, plan.handoffFrame, withPreTurn);
+        }
+        if (v2) for (Mention mention : mentions)
+            System.out.println("GMIT_GAZE name_mention speaker=" + activeSpeaker + " name=" + mention.name + " target=" + mention.target
+                    + " name_ms=" + mention.offsetMillis + " name_rel_frame=" + ((mention.offsetMillis + FRAME_MILLIS - 1) / FRAME_MILLIS)
+                    + " pre_turn=" + nameNeedsPreTurn(mention.offsetMillis));
         for (TimingEvent event : plan.events()) schedule(plan, event);
         speaker = activeSpeaker;
         System.out.println("GMIT_GAZE scheduled speaker=" + activeSpeaker + " peer=" + speakerPeer
@@ -178,6 +221,13 @@ public final class ListenerGaze {
     static TimingPlan planTiming(String activeSpeaker, String speakerPeer, String nextSpeaker,
                                  long audioStartMillis, long audioEndMillis, long seed, int now,
                                  Map<String, Integer> nodCounts, String addressee) {
+        return planTiming(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, now, nodCounts,
+                addressee, Collections.<Mention>emptyList());
+    }
+
+    static TimingPlan planTiming(String activeSpeaker, String speakerPeer, String nextSpeaker,
+                                 long audioStartMillis, long audioEndMillis, long seed, int now,
+                                 Map<String, Integer> nodCounts, String addressee, List<Mention> mentions) {
         if (nodCounts == null) throw new IllegalArgumentException("Nod counts are required");
         for (String id : ACTORS) if (nodCount(nodCounts, id) < 0)
             throw new IllegalArgumentException("Negative nod count for " + id);
@@ -199,17 +249,45 @@ public final class ListenerGaze {
             if (addressee.equals(activeSpeaker)) throw new IllegalArgumentException("Speaker cannot address self: " + activeSpeaker);
             initialTarget = addressee;
         }
-        if (nextSpeaker != null && !nextSpeaker.equals(activeSpeaker) && !(addressed && nextSpeaker.equals(addressee))) {
+        // D-016 addendum: facilitator name turns. Names too early for an in-speech turn were reached by
+        // the pre-turn at the end of the previous utterance, so the utterance starts on that person.
+        List<TimingEvent> nameEvents = new ArrayList<>();
+        boolean named = mentions != null && !mentions.isEmpty();
+        int lastNameEnd = -1;
+        String finalTarget = initialTarget;
+        if (named) {
+            if (!"facilitator".equals(activeSpeaker)) throw new IllegalArgumentException("Only facilitator names are planned");
+            List<Mention> ordered = new ArrayList<>(mentions);
+            ordered.sort((x, y) -> Long.compare(x.offsetMillis, y.offsetMillis));
+            int index = 0;
+            while (index < ordered.size() && nameNeedsPreTurn(ordered.get(index).offsetMillis)) initialTarget = ordered.get(index++).target;
+            String current = initialTarget;
+            for (; index < ordered.size(); index++) {
+                Mention mention = ordered.get(index);
+                validateActorId(mention.target, "named patient");
+                if (mention.target.equals(current) || mention.target.equals(activeSpeaker)) continue;
+                int start = Math.max(Math.max(speakerFrame + TRANSITION_FRAMES, lastNameEnd),
+                        frameAtOrAfter(audioStartMillis + mention.offsetMillis) - NAME_LEAD_FRAMES);
+                if (start + NAME_TRANSITION_FRAMES > endFrame) break;
+                nameEvents.add(TimingEvent.gaze("speaker-name", activeSpeaker, mention.target, start, NAME_TRANSITION_FRAMES));
+                current = mention.target;
+                lastNameEnd = start + NAME_TRANSITION_FRAMES;
+            }
+            finalTarget = current;
+        } else finalTarget = initialTarget;
+        if (nextSpeaker != null && !nextSpeaker.equals(activeSpeaker) && !(addressed && !named && nextSpeaker.equals(addressee))
+                && !(named && nextSpeaker.equals(finalTarget))) {
             int candidate = endFrame - HANDOFF_TRANSITION_FRAMES;
-            if (candidate >= speakerFrame + TRANSITION_FRAMES) handoff = candidate;
-            else if (!addressed) initialTarget = nextSpeaker; // Too short to arrive twice: face the actual next speaker immediately.
+            if (candidate >= speakerFrame + TRANSITION_FRAMES && (lastNameEnd < 0 || candidate - lastNameEnd >= NAME_HANDOFF_GAP_FRAMES)) handoff = candidate;
+            else if (!addressed && !named) initialTarget = nextSpeaker; // Too short to arrive twice: face the actual next speaker immediately.
         }
         events.add(TimingEvent.gaze("speaker-start", activeSpeaker, initialTarget, speakerFrame, TRANSITION_FRAMES));
+        events.addAll(nameEvents);
         if (listenerFrame >= 0) for (String id : ACTORS) if (!id.equals(activeSpeaker))
             events.add(TimingEvent.gaze("listener-start", id, activeSpeaker, listenerFrame, TRANSITION_FRAMES));
         String midpointPeer = null;
         long duration = audioEndMillis - audioStartMillis;
-        if (duration >= MIDPOINT_MIN_MILLIS && !addressed) {
+        if (duration >= MIDPOINT_MIN_MILLIS && !addressed && !named) {
             int midpoint = frameAtOrAfter(audioStartMillis + duration / 2);
             String secondPeer = remainingPeer(activeSpeaker, speakerPeer);
             boolean endsAtKnownNext = nextSpeaker != null && nextSpeaker.equals(secondPeer);
@@ -287,11 +365,25 @@ public final class ListenerGaze {
             String active = turn[0], next = turn[2] != null && turn[2].equals(active) ? null : turn[2];
             long start = 40000L, duration = Long.parseLong(turn[3]); // anchor frame 1000
             TimingPlan plan = applyOrientation(planTiming(active, turn[1], next, start, start + duration,
-                    Long.parseLong(turn[4]), 1000 + V2_SPEAKER_DELAY_FRAMES - 1, counts, turn.length > 5 ? turn[5] : null),
+                    Long.parseLong(turn[4]), 1000 + V2_SPEAKER_DELAY_FRAMES - 1, counts, turn.length > 5 ? turn[5] : null,
+                    turn.length > 6 ? parseMentions(turn[6]) : Collections.<Mention>emptyList()),
                     active, next, individualists, true);
             for (TimingEvent event : plan.events()) if (event.nod) counts.put(event.actor, nodCount(counts, event.actor) + 1);
         }
         return counts;
+    }
+
+    static List<Mention> parseMentions(String encoded) {
+        List<Mention> list = new ArrayList<>();
+        if (encoded == null || encoded.isEmpty()) return list;
+        for (String item : encoded.split(";")) { String[] f = item.split(":"); list.add(new Mention(Long.parseLong(f[0]), f[1], f[2])); }
+        return list;
+    }
+
+    static String encodeMentions(List<Mention> mentions) {
+        StringBuilder out = new StringBuilder();
+        for (Mention m : mentions) { if (out.length() > 0) out.append(';'); out.append(m.offsetMillis).append(':').append(m.target).append(':').append(m.name); }
+        return out.toString();
     }
 
     /** Sets the nod-opportunity counts before the first scheduled turn of a partial replay. */

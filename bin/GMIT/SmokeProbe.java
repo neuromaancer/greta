@@ -38,6 +38,7 @@ public final class SmokeProbe {
     private static RecordingFrameWorker frameWorker;
     private static int firstVideoTurn = 1, lastVideoTurn = Integer.MAX_VALUE;
     private static int partialWarmup = -1, playedFrom = 1, playedTo = 0;
+    private static Turn upcomingTurn; // the scenario turn after the one being played (D-016 name pre-turn)
     private static boolean insideVideoWindow = true;
     private static long videoWindowEnd = -1;
     private static String completionSummary;
@@ -595,8 +596,16 @@ public final class SmokeProbe {
         String gazePeer = gazePeer(actor, ordinal);
         long gazeSeed = Long.getLong("gmit.gaze.seed", 711L).longValue()
                 ^ (scenarioTurn == null ? ordinal : scenarioTurn.eventId.hashCode());
+        List<ListenerGaze.Mention> mentions = nameMentions(scenarioTurn);
+        String preTurn = null;
+        List<ListenerGaze.Mention> upcoming = nameMentions(upcomingTurn);
+        if (!upcoming.isEmpty()) {
+            ListenerGaze.Mention first = upcoming.get(0);
+            for (ListenerGaze.Mention m : upcoming) if (m.offsetMillis < first.offsetMillis) first = m;
+            if (ListenerGaze.nameNeedsPreTurn(first.offsetMillis)) preTurn = first.target;
+        }
         ListenerGaze.scheduleSpeech(actor, gazePeer, nextSpeaker, start, end, gazeSeed,
-                scenarioTurn == null ? null : scenarioTurn.addressee);
+                scenarioTurn == null ? null : scenarioTurn.addressee, mentions, preTurn);
         if (caption != null) caption.startSubtitleTicker(clock);
         long engineNow = ((Number)clock.invoke(null)).longValue();
         long remaining = end-engineNow;
@@ -936,6 +945,7 @@ public final class SmokeProbe {
                     if (order.length() > 0) order.append(',');
                     order.append(turn.actor);
                     String next = i + 1 < scenario.turns.size() ? scenario.turns.get(i + 1).actor : null;
+                    upcomingTurn = i + 1 < scenario.turns.size() ? scenario.turns.get(i + 1) : null;
                     playTurn(i + 1, scenario.turns.size(), turn.actor, readerFor(turn.actor), writeBml(turn), expected, turnGap, caption, turn, next);
                 }
                 if (partialWarmup >= 0 && video != null && insideVideoWindow) {
@@ -972,6 +982,32 @@ public final class SmokeProbe {
         }
     }
 
+    /**
+     * D-016 addendum: patient names spoken by the facilitator, timed by the Azure word bookmark that
+     * precedes each name in the cached SSML. Empty outside v2 event-cache playback or for other speakers.
+     */
+    static List<ListenerGaze.Mention> nameMentions(Turn turn) throws Exception {
+        List<ListenerGaze.Mention> mentions = new ArrayList<>();
+        if (turn == null || azureEventCache == null || !ListenerGaze.v2() || !"facilitator".equals(turn.actor)) return mentions;
+        Map<String, String> names = new HashMap<>();
+        for (String entry : System.getProperty("gmit.gaze.names", "patient-a=Eddy,patient-b=Laura").split(",")) {
+            String[] pair = entry.split("=");
+            names.put(pair[1].trim(), pair[0].trim());
+        }
+        File dir = new File(azureEventCache, turn.eventId);
+        String ssml = new String(java.nio.file.Files.readAllBytes(new File(dir, "input.ssml").toPath()), java.nio.charset.StandardCharsets.UTF_8);
+        String timing = new String(java.nio.file.Files.readAllBytes(new File(dir, "timing.xml").toPath()), java.nio.charset.StandardCharsets.UTF_8);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<bookmark mark=\"(tm\\d+)\"/>\\s*([A-Z][a-z]+)(?![A-Za-z])").matcher(ssml);
+        while (m.find()) {
+            String target = names.get(m.group(2));
+            if (target == null) continue;
+            java.util.regex.Matcher t = java.util.regex.Pattern.compile("<bookmark id=\"" + m.group(1) + "\" ticks=\"(\\d+)\"").matcher(timing);
+            if (!t.find()) throw new IllegalStateException("No Azure bookmark time for the name " + m.group(2) + " in " + turn.eventId);
+            mentions.add(new ListenerGaze.Mention(Long.parseLong(t.group(1)) / 10000L, target, m.group(2)));
+        }
+        return mentions;
+    }
+
     /** Nod-opportunity counts a full replay has accumulated before {@code firstPlayed}, from cached durations. */
     static Map<String, Integer> simulatedNodCounts(Scenario scenario, int firstPlayed) throws Exception {
         List<String[]> skipped = new ArrayList<>();
@@ -985,7 +1021,7 @@ public final class SmokeProbe {
                 frames = input.getFrameLength();
             }
             skipped.add(new String[]{turn.actor, gazePeer(turn.actor, i + 1), next, Long.toString(frames * 1000L / 48000L),
-                    Long.toString(base ^ turn.eventId.hashCode()), turn.addressee});
+                    Long.toString(base ^ turn.eventId.hashCode()), turn.addressee, ListenerGaze.encodeMentions(nameMentions(turn))});
         }
         return ListenerGaze.simulateNodCounts(skipped, ListenerGaze.individualists());
     }

@@ -177,6 +177,29 @@ public final class ListenerGazeTest {
             ListenerGaze.TimingPlan ind = ListenerGaze.applyOrientation(ListenerGaze.planTiming("patient-b", "patient-a", "facilitator",
                     1000, 9000, 711, 0, java.util.Collections.<String, Integer>emptyMap(), "patient-a"), "patient-b", "facilitator", individualists);
             require("facilitator".equals(ind.speakerFinalTarget("patient-b")), "an Individualist speaker still looks only at the facilitator");
+            // D-016 addendum: facilitator name turns.
+            java.util.List<ListenerGaze.Mention> two = java.util.Arrays.asList(
+                    new ListenerGaze.Mention(3000, "patient-a", "Eddy"), new ListenerGaze.Mention(6000, "patient-b", "Laura"));
+            ListenerGaze.TimingPlan names = ListenerGaze.planTiming("facilitator", "patient-b", "patient-a", 1000, 10000, 711, 0,
+                    java.util.Collections.<String, Integer>emptyMap(), null, two);
+            java.util.List<ListenerGaze.TimingEvent> named = new java.util.ArrayList<>();
+            for (ListenerGaze.TimingEvent e : names.events()) if ("speaker-name".equals(e.kind)) named.add(e);
+            require(named.size() == 2 && "patient-a".equals(named.get(0).target) && "patient-b".equals(named.get(1).target)
+                    && event(names, "speaker-midpoint", "facilitator") == null, "two names: two turns in order and no midpoint switch");
+            require(named.get(0).start + named.get(0).duration <= (1000 + 3000) / 40 + 12
+                    && named.get(1).start + named.get(1).duration <= (1000 + 6000) / 40 + 12, "on the named person within 0.5 s of the name");
+            require(named.get(0).start == (1000 + 3000) / 40 - ListenerGaze.NAME_LEAD_FRAMES, "turn starts 0.2 s before the name");
+            require("patient-a".equals(event(names, "speaker-handoff", "facilitator").target), "normal end handoff to the next speaker");
+            ListenerGaze.TimingPlan late = ListenerGaze.planTiming("facilitator", "patient-a", "patient-a", 1000, 5000, 711, 0,
+                    java.util.Collections.<String, Integer>emptyMap(), null,
+                    java.util.Collections.singletonList(new ListenerGaze.Mention(3500, "patient-b", "Laura")));
+            require(late.handoffFrame == -1 && "patient-b".equals(late.speakerFinalTarget("facilitator")),
+                    "a name too close to the end keeps the gaze on the last person named");
+            require(ListenerGaze.nameNeedsPreTurn(300) && !ListenerGaze.nameNeedsPreTurn(1500), "names in the first second use the pre-turn");
+            ListenerGaze.TimingPlan early = ListenerGaze.planTiming("facilitator", "patient-b", "patient-b", 1000, 8000, 711, 0,
+                    java.util.Collections.<String, Integer>emptyMap(), "patient-b",
+                    java.util.Collections.singletonList(new ListenerGaze.Mention(300, "patient-a", "Eddy")));
+            require("patient-a".equals(event(early, "speaker-start", "facilitator").target), "an opening name sets the starting target");
             java.util.List<String[]> turns = new java.util.ArrayList<>();
             String[][] order = {{"facilitator", "patient-a", "patient-a"}, {"patient-a", "facilitator", "patient-b"},
                     {"patient-b", "patient-a", "facilitator"}, {"facilitator", "patient-b", "patient-a"}};

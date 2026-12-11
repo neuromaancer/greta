@@ -175,6 +175,12 @@ them playback is unchanged.
   no midpoint switch, and turns to the next speaker at the end unless that is
   the addressee. An Individualist speaker still looks only at the facilitator.
   Replays without the attribute, or runs without `-NonverbalV2`, are unchanged.
+- D-016 names: under `-NonverbalV2` with the event cache, every patient name the
+  facilitator says (`gmit.gaze.names`, default `patient-a=Eddy,patient-b=Laura`)
+  is timed by the Azure bookmark before it. The facilitator starts turning to that
+  person 0.2 s before the name (12-frame movement), makes no midpoint switch, and
+  omits an end handoff closer than 0.5 s to the last name turn. A name within
+  about the first second is reached by turning at the end of the previous turn.
 
 ## Seated hand rests
 
