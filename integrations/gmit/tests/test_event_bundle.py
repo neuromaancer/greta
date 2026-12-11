@@ -37,6 +37,31 @@ class EventBundleTests(unittest.TestCase):
             self.assertEqual(replay.find("turn").attrib["act"], "GREET_CLOSE")
             self.assertEqual(replay.find("turn").attrib["source_event_id"], events[0]["event_id"])
 
+    def test_addressee_is_opt_in_and_derived_from_existing_fields(self) -> None:
+        rows = [
+            {"speaker": "Therapist", "text": "Welcome.", "act": "GREET_CLOSE", "address": "GROUP"},
+            {"speaker": "Therapist", "text": "Eddy, which evening?", "act": "ASK_INFO", "address": "A"},
+            {"speaker": "Patient A", "text": "Laura, same here.", "act": "PEER_UPTAKE"},
+            {"speaker": "Patient B", "text": "Like Eddy said.", "act": "PERSONAL_INFO", "review": {"refers_to_other": True}},
+            {"speaker": "Patient B", "text": "I cook fast.", "act": "PERSONAL_INFO", "review": {"refers_to_other": False}},
+            {"speaker": "Therapist", "text": "Laura?", "act": "ASK_INFO", "address": "B"},
+        ]
+        plain = canonicalize_rows(rows, session_id="Case", condition="pure")
+        self.assertFalse(any("addressee" in event for event in plain))
+        events = canonicalize_rows(rows, session_id="Case", condition="pure", addressee=True)
+        self.assertEqual([event.get("addressee") for event in events],
+                         [None, "patient-a", "patient-b", "patient-a", None, "patient-b"])
+        self.assertEqual([event["text"] for event in events], [row["text"] for row in rows])
+        with tempfile.TemporaryDirectory() as temp:
+            bundle = write_bundle(events, output_dir=Path(temp) / "b", provenance="gmit-generated",
+                                  floor_mode="recorded", input_sha256="abc", title="Test")
+            turns = ET.parse(bundle.replay_path).getroot().findall("turn")
+            self.assertEqual([turn.get("addressee") for turn in turns],
+                             [None, "patient-a", "patient-b", "patient-a", None, "patient-b"])
+            plain_bundle = write_bundle(plain, output_dir=Path(temp) / "p", provenance="gmit-generated",
+                                        floor_mode="recorded", input_sha256="abc", title="Test")
+            self.assertNotIn(b"addressee", plain_bundle.replay_path.read_bytes())
+
     def test_csv_preserves_quoted_newline(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "input.csv"

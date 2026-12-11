@@ -109,6 +109,14 @@ public final class ListenerGaze {
      */
     public static synchronized void scheduleSpeech(String activeSpeaker, String speakerPeer, String nextSpeaker,
                                                     long audioStartMillis, long audioEndMillis, long seed) throws Exception {
+        scheduleSpeech(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, null);
+    }
+
+    /** As above; under the v2 profile a non-null addressee directs the speaker's gaze (D-016). */
+    public static synchronized void scheduleSpeech(String activeSpeaker, String speakerPeer, String nextSpeaker,
+                                                    long audioStartMillis, long audioEndMillis, long seed,
+                                                    String addressee) throws Exception {
+        if (!v2) addressee = null; // v1 behavior is unchanged
         checkHealthy();
         if (actors.isEmpty()) return;
         requireActor(activeSpeaker, "speaker");
@@ -137,7 +145,7 @@ public final class ListenerGaze {
                     + " patient-b=" + nodCount(nodOpportunities, "patient-b")
                     + " duration_ms=" + duration + " anchor_floored=" + floored);
         }
-        TimingPlan plan = planTiming(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, now, nodOpportunities);
+        TimingPlan plan = planTiming(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, now, nodOpportunities, addressee);
         plan = applyOrientation(plan, activeSpeaker, nextSpeaker, individualists);
         for (TimingEvent event : plan.events()) schedule(plan, event);
         speaker = activeSpeaker;
@@ -146,7 +154,8 @@ public final class ListenerGaze {
                 + " seed=" + seed + " listener_frame=" + plan.listenerFrame
                 + " listener_transition_delta_ms=" + (plan.listenerFrame < 0 ? -1 : (long)plan.listenerFrame * FRAME_MILLIS - audioStartMillis)
                 + " next_speaker=" + (nextSpeaker == null ? "unknown" : nextSpeaker)
-                + " handoff_frame=" + plan.handoffFrame + " nod_count=" + plan.nodCount());
+                + " handoff_frame=" + plan.handoffFrame + " nod_count=" + plan.nodCount()
+                + (v2 ? " addressee=" + (addressee == null ? "none" : addressee) : ""));
     }
 
     static TimingPlan planTiming(String activeSpeaker, String speakerPeer, String nextSpeaker,
@@ -159,6 +168,16 @@ public final class ListenerGaze {
     static TimingPlan planTiming(String activeSpeaker, String speakerPeer, String nextSpeaker,
                                  long audioStartMillis, long audioEndMillis, long seed, int now,
                                  Map<String, Integer> nodCounts) {
+        return planTiming(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, now, nodCounts, null);
+    }
+
+    /**
+     * With an addressee (v2, D-016) the speaker looks at that person from speech onset, makes no
+     * midpoint switch, and turns to the next speaker at the end unless the next speaker is the addressee.
+     */
+    static TimingPlan planTiming(String activeSpeaker, String speakerPeer, String nextSpeaker,
+                                 long audioStartMillis, long audioEndMillis, long seed, int now,
+                                 Map<String, Integer> nodCounts, String addressee) {
         if (nodCounts == null) throw new IllegalArgumentException("Nod counts are required");
         for (String id : ACTORS) if (nodCount(nodCounts, id) < 0)
             throw new IllegalArgumentException("Negative nod count for " + id);
@@ -174,17 +193,23 @@ public final class ListenerGaze {
         List<TimingEvent> events = new ArrayList<>();
         int handoff = -1;
         String initialTarget = speakerPeer;
-        if (nextSpeaker != null && !nextSpeaker.equals(activeSpeaker)) {
+        boolean addressed = addressee != null;
+        if (addressed) {
+            validateActorId(addressee, "addressee");
+            if (addressee.equals(activeSpeaker)) throw new IllegalArgumentException("Speaker cannot address self: " + activeSpeaker);
+            initialTarget = addressee;
+        }
+        if (nextSpeaker != null && !nextSpeaker.equals(activeSpeaker) && !(addressed && nextSpeaker.equals(addressee))) {
             int candidate = endFrame - HANDOFF_TRANSITION_FRAMES;
             if (candidate >= speakerFrame + TRANSITION_FRAMES) handoff = candidate;
-            else initialTarget = nextSpeaker; // Too short to arrive twice: face the actual next speaker immediately.
+            else if (!addressed) initialTarget = nextSpeaker; // Too short to arrive twice: face the actual next speaker immediately.
         }
         events.add(TimingEvent.gaze("speaker-start", activeSpeaker, initialTarget, speakerFrame, TRANSITION_FRAMES));
         if (listenerFrame >= 0) for (String id : ACTORS) if (!id.equals(activeSpeaker))
             events.add(TimingEvent.gaze("listener-start", id, activeSpeaker, listenerFrame, TRANSITION_FRAMES));
         String midpointPeer = null;
         long duration = audioEndMillis - audioStartMillis;
-        if (duration >= MIDPOINT_MIN_MILLIS) {
+        if (duration >= MIDPOINT_MIN_MILLIS && !addressed) {
             int midpoint = frameAtOrAfter(audioStartMillis + duration / 2);
             String secondPeer = remainingPeer(activeSpeaker, speakerPeer);
             boolean endsAtKnownNext = nextSpeaker != null && nextSpeaker.equals(secondPeer);
@@ -258,11 +283,12 @@ public final class ListenerGaze {
     static Map<String, Integer> simulateNodCounts(List<String[]> turns, Set<String> individualists) {
         if (!v2) throw new IllegalStateException("Nod-count seeding requires the anchored v2 profile");
         Map<String, Integer> counts = new java.util.HashMap<>();
-        for (String[] turn : turns) { // actor, peer, next (or null), duration ms, seed
+        for (String[] turn : turns) { // actor, peer, next (or null), duration ms, seed, addressee (or null)
             String active = turn[0], next = turn[2] != null && turn[2].equals(active) ? null : turn[2];
             long start = 40000L, duration = Long.parseLong(turn[3]); // anchor frame 1000
             TimingPlan plan = applyOrientation(planTiming(active, turn[1], next, start, start + duration,
-                    Long.parseLong(turn[4]), 1000 + V2_SPEAKER_DELAY_FRAMES - 1, counts), active, next, individualists, true);
+                    Long.parseLong(turn[4]), 1000 + V2_SPEAKER_DELAY_FRAMES - 1, counts, turn.length > 5 ? turn[5] : null),
+                    active, next, individualists, true);
             for (TimingEvent event : plan.events()) if (event.nod) counts.put(event.actor, nodCount(counts, event.actor) + 1);
         }
         return counts;

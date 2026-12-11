@@ -167,6 +167,14 @@ them playback is unchanged.
   skipped turns. A full and a warm-up replay of the same window produced
   identical nods and gaze. MeaningMiner's left/right/both-hands variant is
   chosen randomly by Greta's planner and differs even between two full replays.
+- D-016 addressee: `canonicalize_rows(..., addressee=True)` adds an optional
+  `addressee` attribute to each replay turn, taken from the existing
+  act/address/review fields: a peer act or `refers_to_other` addresses the
+  other patient, and a facilitator `address` of A or B addresses that patient.
+  Under `-NonverbalV2` the speaker then looks at the addressee from onset, makes
+  no midpoint switch, and turns to the next speaker at the end unless that is
+  the addressee. An Individualist speaker still looks only at the facilitator.
+  Replays without the attribute, or runs without `-NonverbalV2`, are unchanged.
 
 ## Seated hand rests
 

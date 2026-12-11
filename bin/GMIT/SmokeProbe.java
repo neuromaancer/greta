@@ -116,6 +116,7 @@ public final class SmokeProbe {
         final String sourceTurn;
         final int chunkIndex;
         final int chunkCount;
+        String addressee; // optional D-016 addressee from the replay (v2 rendering)
         Turn(int sequence, String eventId, String actor, String stage, String act, String text) {
             this(sequence, eventId, actor, stage, act, text, null, null, 1, 1);
         }
@@ -357,7 +358,15 @@ public final class SmokeProbe {
             String sourceTurn = optionalAttribute(turn, "source_turn");
             int chunkIndex = optionalPositive(turn, "chunk_index", 1), chunkCount = optionalPositive(turn, "chunk_count", 1);
             if (chunkIndex > chunkCount) throw new IllegalArgumentException("chunk_index exceeds chunk_count");
-            turns.add(new Turn(sequence, eventId, actor, stage, act, text, sourceEventId, sourceTurn, chunkIndex, chunkCount));
+            Turn parsed = new Turn(sequence, eventId, actor, stage, act, text, sourceEventId, sourceTurn, chunkIndex, chunkCount);
+            String addressee = optionalAttribute(turn, "addressee");
+            if (addressee != null) {
+                boolean valid = "facilitator".equals(actor) ? ("patient-a".equals(addressee) || "patient-b".equals(addressee))
+                        : ("patient-a".equals(actor) && "patient-b".equals(addressee)) || ("patient-b".equals(actor) && "patient-a".equals(addressee));
+                if (!valid) throw new IllegalArgumentException("Invalid addressee " + addressee + " for " + actor + " in " + eventId);
+                parsed.addressee = addressee;
+            }
+            turns.add(parsed);
         }
         if (synthetic) {
             if (turns.size() < 4 || turns.size() > 16) throw new IllegalArgumentException("Scenario must contain 4..16 turns");
@@ -582,7 +591,8 @@ public final class SmokeProbe {
         String gazePeer = gazePeer(actor, ordinal);
         long gazeSeed = Long.getLong("gmit.gaze.seed", 711L).longValue()
                 ^ (scenarioTurn == null ? ordinal : scenarioTurn.eventId.hashCode());
-        ListenerGaze.scheduleSpeech(actor, gazePeer, nextSpeaker, start, end, gazeSeed);
+        ListenerGaze.scheduleSpeech(actor, gazePeer, nextSpeaker, start, end, gazeSeed,
+                scenarioTurn == null ? null : scenarioTurn.addressee);
         if (caption != null) caption.startSubtitleTicker(clock);
         long engineNow = ((Number)clock.invoke(null)).longValue();
         long remaining = end-engineNow;
@@ -971,7 +981,7 @@ public final class SmokeProbe {
                 frames = input.getFrameLength();
             }
             skipped.add(new String[]{turn.actor, gazePeer(turn.actor, i + 1), next, Long.toString(frames * 1000L / 48000L),
-                    Long.toString(base ^ turn.eventId.hashCode())});
+                    Long.toString(base ^ turn.eventId.hashCode()), turn.addressee});
         }
         return ListenerGaze.simulateNodCounts(skipped, ListenerGaze.individualists());
     }

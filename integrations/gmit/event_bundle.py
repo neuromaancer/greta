@@ -82,13 +82,40 @@ def _require_xml10_text(value: str, *, field: str) -> None:
             raise BundleError(f"{field} contains an XML 1.0-invalid character")
 
 
+PEER_ACTS = frozenset({"PEER_UPTAKE", "PEER_QUESTION", "PEER_BUILD"})
+
+
+def derive_addressee(row: Mapping[str, Any], actor: str) -> str | None:
+    """D-016: the person an utterance addresses, from existing act/address/review fields only.
+
+    A facilitator utterance with address A or B addresses that patient. A patient utterance with a
+    peer act, or whose review marks it as referring to the other patient, addresses the other patient.
+    Group address and all other utterances return None (no addressee).
+    """
+    if actor == "facilitator":
+        address = _optional_text(row, "address")
+        return {"A": "patient-a", "B": "patient-b"}.get((address or "").strip().upper())
+    if actor in {"patient-a", "patient-b"}:
+        act = (_optional_text(row, "act") or "").strip().upper()
+        review = row.get("review")
+        refers = isinstance(review, Mapping) and review.get("refers_to_other") is True
+        if act in PEER_ACTS or refers:
+            return "patient-b" if actor == "patient-a" else "patient-a"
+    return None
+
+
 def canonicalize_rows(
     rows: Iterable[Mapping[str, Any]],
     *,
     session_id: str,
     condition: str,
+    addressee: bool = False,
 ) -> list[dict[str, Any]]:
-    """Make canonical events without rewriting the source text or metadata."""
+    """Make canonical events without rewriting the source text or metadata.
+
+    With ``addressee`` (opt-in, v2 rendering), each event also carries its D-016 addressee when one
+    can be derived; without it the output is unchanged.
+    """
     if condition not in {"pure", "rl", "unknown"}:
         raise BundleError("condition must be pure, rl, or unknown")
     normalized_session = normalize_session_id(session_id)
@@ -124,6 +151,10 @@ def canonicalize_rows(
             value = _optional_text(row, source_key)
             if value is not None and target_key not in event:
                 event[target_key] = value
+        if addressee:
+            target = derive_addressee(row, event["actor_id"])
+            if target is not None:
+                event["addressee"] = target
         events.append(event)
     if not events:
         raise BundleError("input contains no utterance rows")
@@ -225,6 +256,8 @@ def _write_replay_xml(
                 )
             if "source_turn" in event:
                 turn_attrs["source_turn"] = str(event["source_turn"])
+            if "addressee" in event:
+                turn_attrs["addressee"] = str(event["addressee"])
             for name, value in turn_attrs.items():
                 _require_xml10_text(value, field=f"event {event_id} {name}")
             turn = ET.SubElement(root, "turn", turn_attrs)

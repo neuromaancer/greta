@@ -162,6 +162,21 @@ public final class ListenerGazeTest {
                 require(e.duration == 18 && Math.abs(Math.toDegrees(e.pitch) - 15) < 1e-9, "v2 nod is 15 degrees over 18 frames");
             }
             require(sawNod, "v2 still schedules nods");
+            // D-016: the addressee is looked at from onset, no midpoint switch, normal end handoff.
+            ListenerGaze.TimingPlan toB = ListenerGaze.planTiming("patient-a", "facilitator", "facilitator", 1000, 9000, 711, 0,
+                    java.util.Collections.<String, Integer>emptyMap(), "patient-b");
+            require("patient-b".equals(event(toB, "speaker-start", "patient-a").target) && event(toB, "speaker-midpoint", "patient-a") == null
+                    && "facilitator".equals(event(toB, "speaker-handoff", "patient-a").target), "addressed speech: addressee, then the next speaker");
+            ListenerGaze.TimingPlan keep = ListenerGaze.planTiming("facilitator", "patient-a", "patient-b", 1000, 9000, 711, 0,
+                    java.util.Collections.<String, Integer>emptyMap(), "patient-b");
+            require("patient-b".equals(keep.speakerFinalTarget("facilitator")) && event(keep, "speaker-handoff", "facilitator") == null
+                    && keep.handoffFrame == -1, "the next speaker being the addressee keeps the gaze on them");
+            ListenerGaze.TimingPlan shortAddressed = ListenerGaze.planTiming("facilitator", "patient-a", "patient-a", 1000, 1800, 711, 0,
+                    java.util.Collections.<String, Integer>emptyMap(), "patient-b");
+            require("patient-b".equals(event(shortAddressed, "speaker-start", "facilitator").target), "short addressed speech starts on the addressee");
+            ListenerGaze.TimingPlan ind = ListenerGaze.applyOrientation(ListenerGaze.planTiming("patient-b", "patient-a", "facilitator",
+                    1000, 9000, 711, 0, java.util.Collections.<String, Integer>emptyMap(), "patient-a"), "patient-b", "facilitator", individualists);
+            require("facilitator".equals(ind.speakerFinalTarget("patient-b")), "an Individualist speaker still looks only at the facilitator");
             java.util.List<String[]> turns = new java.util.ArrayList<>();
             String[][] order = {{"facilitator", "patient-a", "patient-a"}, {"patient-a", "facilitator", "patient-b"},
                     {"patient-b", "patient-a", "facilitator"}, {"facilitator", "patient-b", "patient-a"}};
