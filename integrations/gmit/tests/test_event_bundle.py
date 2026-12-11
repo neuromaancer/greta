@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -46,8 +47,13 @@ class EventBundleTests(unittest.TestCase):
             {"speaker": "Patient B", "text": "I cook fast.", "act": "PERSONAL_INFO", "review": {"refers_to_other": False}},
             {"speaker": "Therapist", "text": "Laura?", "act": "ASK_INFO", "address": "B"},
         ]
-        plain = canonicalize_rows(rows, session_id="Case", condition="pure")
+        with unittest.mock.patch.dict("os.environ", {"GMIT_NONVERBAL": ""}):
+            plain = canonicalize_rows(rows, session_id="Case", condition="pure")
         self.assertFalse(any("addressee" in event for event in plain))
+        with unittest.mock.patch.dict("os.environ", {"GMIT_NONVERBAL": "v2"}):
+            by_profile = canonicalize_rows(rows, session_id="Case", condition="pure")
+            self.assertFalse(any("addressee" in event for event in canonicalize_rows(rows, session_id="Case", condition="pure", addressee=False)))
+        self.assertEqual([event.get("addressee") for event in by_profile], [None, "patient-a", "patient-b", "patient-a", None, "patient-b"])
         events = canonicalize_rows(rows, session_id="Case", condition="pure", addressee=True)
         self.assertEqual([event.get("addressee") for event in events],
                          [None, "patient-a", "patient-b", "patient-a", None, "patient-b"])

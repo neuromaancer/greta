@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -85,6 +86,11 @@ def _require_xml10_text(value: str, *, field: str) -> None:
 PEER_ACTS = frozenset({"PEER_UPTAKE", "PEER_QUESTION", "PEER_BUILD"})
 
 
+def v2_profile() -> bool:
+    """True when the v2 nonverbal profile is selected (``GMIT_NONVERBAL=v2``)."""
+    return os.environ.get("GMIT_NONVERBAL", "").strip().lower() == "v2"
+
+
 def derive_addressee(row: Mapping[str, Any], actor: str) -> str | None:
     """D-016: the person an utterance addresses, from existing act/address/review fields only.
 
@@ -109,13 +115,16 @@ def canonicalize_rows(
     *,
     session_id: str,
     condition: str,
-    addressee: bool = False,
+    addressee: bool | None = None,
 ) -> list[dict[str, Any]]:
     """Make canonical events without rewriting the source text or metadata.
 
-    With ``addressee`` (opt-in, v2 rendering), each event also carries its D-016 addressee when one
-    can be derived; without it the output is unchanged.
+    ``addressee`` adds each event's D-016 addressee when one can be derived. ``None`` (default) follows
+    the v2 profile switch: on when the environment has ``GMIT_NONVERBAL=v2`` (the Python side of Java's
+    ``gmit.nonverbal=v2``), off otherwise, so v1 output is unchanged.
     """
+    if addressee is None:
+        addressee = v2_profile()
     if condition not in {"pure", "rl", "unknown"}:
         raise BundleError("condition must be pure, rl, or unknown")
     normalized_session = normalize_session_id(session_id)
