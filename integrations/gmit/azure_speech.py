@@ -127,7 +127,16 @@ def synthesize(ssml_path: Path, wav_path: Path, timing_path: Path, voice: str = 
         synthesizer.bookmark_reached.connect(on_bookmark)
         result = synthesizer.speak_ssml_async(ssml).get()
         if result.reason != speechsdk.ResultReason.SynthesizingAudioCompleted:
-            raise AzureSpeechError("Azure speech synthesis did not complete.")
+            # Only the enum name of the cancellation code (e.g. TooManyRequests) is reported:
+            # no SSML, credential, region or provider message text.
+            code = ""
+            try:
+                details = result.cancellation_details
+                code = str(details.error_code).rsplit(".", 1)[-1] if details is not None else ""
+            except Exception:
+                code = ""
+            raise AzureSpeechError("Azure speech synthesis did not complete"
+                                   + (f" (error_code={code})." if code.isidentifier() else "."))
         temporary_wav.write_bytes(result.audio_data)
         with wave.open(str(temporary_wav), "rb") as wav:
             if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getcomptype()) != (1, 2, SAMPLE_RATE, "NONE"):

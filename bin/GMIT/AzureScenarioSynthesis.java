@@ -30,6 +30,7 @@ import javax.sound.sampled.AudioSystem;
  */
 public final class AzureScenarioSynthesis {
     private AzureScenarioSynthesis() { }
+    private static long lastRequest;
 
     public static void main(String[] args) throws Exception {
         if (args.length != 4) throw new IllegalArgumentException("Usage: replay.xml voices (cacheDir python | --compare runDir)");
@@ -99,6 +100,10 @@ public final class AzureScenarioSynthesis {
                 // At most three requests per event; each attempt keeps its own log. The worker publishes
                 // nothing on failure, so a retry never mixes partial results.
                 for (int attempt = 1; ; attempt++) {
+                    // Pace consecutive requests (gmit.azure.minIntervalMillis, default 0) for rate-limited tiers.
+                    long wait = lastRequest + Long.getLong("gmit.azure.minIntervalMillis", 0L) - System.currentTimeMillis();
+                    if (wait > 0) Thread.sleep(wait);
+                    lastRequest = System.currentTimeMillis();
                     Path log = directory.resolve("worker-attempt-" + attempt + ".log");
                     Process process = new ProcessBuilder(python.toString(), worker.toString(), ssml.toString(), wav.toString(),
                             timing.toString(), "--voice", voice).redirectErrorStream(true).redirectOutput(log.toFile()).start();
@@ -107,9 +112,9 @@ public final class AzureScenarioSynthesis {
                     if (finished && process.exitValue() == 0 && Files.isRegularFile(timing)) break;
                     System.out.println("AZURE_SYNTHESIS_RETRY event_id=" + turn.eventId + " attempt=" + attempt
                             + (finished ? " exit=" + process.exitValue() : " timeout"));
-                    if (attempt == 3) throw new IOException("Azure synthesis failed three times for " + turn.eventId + "; see worker-attempt-*.log");
+                    if (attempt == 4) throw new IOException("Azure synthesis failed four times for " + turn.eventId + "; see worker-attempt-*.log");
                     if (Files.exists(timing) || Files.exists(wav)) throw new IOException("Partial Azure output after a failed attempt: " + directory);
-                    Thread.sleep(5000L * attempt);
+                    Thread.sleep(20000L * attempt); // 20, 40, 60 s: outlasts a 60-second rate window
                 }
                 synthesized++;
             }
