@@ -236,3 +236,16 @@ changed.
 **Rationale.** In the 11 December preview, a Buddy saying "Laura, ..." did not
 look at Laura, because the speaker's gaze targets were chosen by turn order
 rather than by whom the utterance addressed.
+
+*Addendum, 2026-12-11.* The facilitator also turns toward each patient whose
+name it says, in every utterance, whether addressed to one patient or to the
+group. The turn starts about 0.2 s before the name, as timed by the speech
+synthesizer's word bookmarks, and the facilitator keeps looking at that person
+until the next name or the end-of-turn handoff. Before the first name, an
+utterance addressed to one patient starts on that patient and a group
+utterance follows the existing pattern. An utterance with names makes no
+midpoint switch. The end-of-turn handoff is omitted when it would follow the
+last name turn by less than about 0.5 s; the facilitator then keeps looking at
+the last person named. When a name opens the utterance, the facilitator turns
+to that person at the end of the preceding turn. Buddy and Individualist gaze
+are unchanged.
