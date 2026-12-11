@@ -37,6 +37,13 @@ public final class ListenerGaze {
     static final int IND_LISTEN_RETURN_FRAMES = 37;  // Start returning ~1.5 s after starting to turn toward the speaker.
     static final int IND_LISTEN_ARRIVE_LEAD_FRAMES = 25; // Arrive at the facilitator at least 1 s before the speech ends.
     static final int IND_LISTEN_MIN_GLANCE_FRAMES = 3;
+    // D-015 addendum: in the other patient's utterances of about 4 s or more, an Individualist listener
+    // looks back at the speaker for ~1 s every ~3 s and is on the facilitator for the last ~1.5 s.
+    static final int IND_LONG_UTTERANCE_FRAMES = 100;      // 4 s
+    static final int IND_FINAL_FACILITATOR_FRAMES = 38;    // last 1.5 s on the facilitator
+    static final int IND_GLANCE_INTERVAL_FRAMES = 75;      // 3 s on the facilitator between glances
+    static final int IND_GLANCE_TURN_FRAMES = 12;          // 0.48 s turn each way
+    static final int IND_GLANCE_HOLD_FRAMES = 25;          // 1 s on the speaker
     private static boolean v2 = "v2".equals(System.getProperty("gmit.nonverbal"));
     // v2: the speaker starts turning 4 frames (160 ms) after speech onset. Gaze is scheduled once the
     // audio has started (0-2 frames late), so this keeps every planned frame in the future and the
@@ -335,14 +342,42 @@ public final class ListenerGaze {
         // returns to the facilitator and arrives there at least ~1 s before the utterance ends.
         if (returnListener && original.listenerFrame >= 0 && !"facilitator".equals(activeSpeaker))
             for (String listener : ACTORS) if (individualists.contains(listener) && !listener.equals(activeSpeaker)) {
-                int start = individualistReturnFrame(original.listenerFrame, original.endFrame);
+                int onset = original.speakerFrame - V2_SPEAKER_DELAY_FRAMES;
+                if (original.endFrame - onset < IND_LONG_UTTERANCE_FRAMES) {
+                    int start = individualistReturnFrame(original.listenerFrame, original.endFrame);
+                    events.add(TimingEvent.gaze("individualist-listen-return", listener, "facilitator", start, TRANSITION_FRAMES));
+                    continue;
+                }
+                int latestArrival = original.endFrame - IND_FINAL_FACILITATOR_FRAMES;
+                int start = Math.max(original.listenerFrame + TRANSITION_FRAMES + IND_LISTEN_MIN_GLANCE_FRAMES,
+                        Math.min(original.listenerFrame + IND_LISTEN_RETURN_FRAMES, latestArrival - TRANSITION_FRAMES));
                 events.add(TimingEvent.gaze("individualist-listen-return", listener, "facilitator", start, TRANSITION_FRAMES));
+                int glanceFrames = 2 * IND_GLANCE_TURN_FRAMES + IND_GLANCE_HOLD_FRAMES;
+                for (int glance = start + TRANSITION_FRAMES + IND_GLANCE_INTERVAL_FRAMES;
+                     glance + glanceFrames <= latestArrival; glance += glanceFrames + IND_GLANCE_INTERVAL_FRAMES) {
+                    if (overlapsMovement(events, activeSpeaker, listener, glance, glance + glanceFrames)) continue; // one glance fewer
+                    events.add(TimingEvent.gaze("individualist-listen-glance", listener, activeSpeaker, glance, IND_GLANCE_TURN_FRAMES));
+                    events.add(TimingEvent.gaze("individualist-listen-glance-return", listener, "facilitator",
+                            glance + IND_GLANCE_TURN_FRAMES + IND_GLANCE_HOLD_FRAMES, IND_GLANCE_TURN_FRAMES));
+                }
             }
         if (individualists.contains(nextSpeaker))
             events.add(TimingEvent.gaze("individualist-pre-turn", nextSpeaker, "facilitator",
                     original.endFrame, TRANSITION_FRAMES));
         return new TimingPlan(original.speakerFrame, original.listenerFrame, original.endFrame,
                 individualistSpeaking ? -1 : original.handoffFrame, events);
+    }
+
+    /** True if [from, to] overlaps a speaker movement after its opening turn, or another movement of the listener. */
+    private static boolean overlapsMovement(List<TimingEvent> events, String speaker, String listener, int from, int to) {
+        for (TimingEvent event : events) {
+            if (event.nod) continue;
+            boolean speakerMove = speaker.equals(event.actor) && !"speaker-start".equals(event.kind);
+            boolean listenerMove = listener.equals(event.actor) && !"listener-start".equals(event.kind)
+                    && !"individualist-listen-return".equals(event.kind);
+            if ((speakerMove || listenerMove) && event.start <= to && event.start + event.duration >= from) return true;
+        }
+        return false;
     }
 
     /** Start frame of an Individualist listener's return to the facilitator (D-015). */
