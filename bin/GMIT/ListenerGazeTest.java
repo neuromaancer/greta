@@ -230,6 +230,12 @@ public final class ListenerGazeTest {
                 for (ListenerGaze.TimingEvent e : ts.events()) require(!("listener-nod".equals(e.kind) && "facilitator".equals(e.actor)),
                         "a random facilitator nod is replaced in task-and-social patient turns");
             }
+            ListenerGaze.setD017SingleNodForTest(true);
+            int single = 0;
+            for (ListenerGaze.TimingEvent e : ListenerGaze.applyFacilitatorNods(ListenerGaze.planTiming("patient-a", "facilitator", "facilitator",
+                    40000, 48000, 711, 1003, none, null), "patient-a", true).events()) if ("facilitator-ts-nod".equals(e.kind)) single++;
+            ListenerGaze.setD017SingleNodForTest(false);
+            require(single == 1, "CONTINGENCY 6 switch: one D-017 nod even for 8 s");
             ListenerGaze.TimingPlan facilitatorTurn = ListenerGaze.planTiming("facilitator", "patient-a", "patient-a", 40000, 48000, 711, 1003, none, null);
             require(ListenerGaze.applyFacilitatorNods(facilitatorTurn, "facilitator", true) == facilitatorTurn, "no D-017 nods while the facilitator speaks");
             java.util.List<String[]> sim = new java.util.ArrayList<>();

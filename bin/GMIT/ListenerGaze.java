@@ -54,6 +54,8 @@ public final class ListenerGaze {
     static final int TS_NOD_GAP_FRAMES = 38;               // >= 1.5 s between the two nods
     static final int TS_END_FREE_FRAMES = 25;              // no nod in the last second
     private static boolean taskSocialFacilitator;
+    // CONTINGENCY 6 (prepared switch): GRETA_GMIT_D017_SINGLE_NOD=1 limits D-017 to one nod per utterance.
+    private static boolean d017SingleNod = "1".equals(System.getenv("GRETA_GMIT_D017_SINGLE_NOD"));
     private static boolean v2 = "v2".equals(System.getProperty("gmit.nonverbal"));
     // v2: the speaker starts turning 4 frames (160 ms) after speech onset. Gaze is scheduled once the
     // audio has started (0-2 frames late), so this keeps every planned frame in the future and the
@@ -456,7 +458,8 @@ public final class ListenerGaze {
     /** D-017: enable the task-and-social facilitator nod schedule (v2 only). */
     static synchronized void setTaskSocialFacilitator(boolean enabled) {
         taskSocialFacilitator = enabled && v2;
-        System.out.println("GMIT_GAZE facilitator_condition=" + (taskSocialFacilitator ? "task_social" : "task_only") + " v2=" + v2);
+        System.out.println("GMIT_GAZE facilitator_condition=" + (taskSocialFacilitator ? "task_social" : "task_only") + " v2=" + v2
+                + " d017_single_nod=" + d017SingleNod);
     }
 
     /** D-017 schedule applied to one turn's plan (identity outside task-and-social v2 patient turns). */
@@ -475,7 +478,7 @@ public final class ListenerGaze {
         }
         List<Integer> starts = new ArrayList<>();
         if (length >= TS_ONE_NOD_FRAMES && latest >= earliest) {
-            if (length >= TS_TWO_NODS_FRAMES) {
+            if (length >= TS_TWO_NODS_FRAMES && !d017SingleNod) {
                 int first = earliest + (latest - earliest) / 3, second = earliest + 2 * (latest - earliest) / 3;
                 if (second - (first + V2_NOD_DURATION_FRAMES) < TS_NOD_GAP_FRAMES) { first = earliest; second = latest; }
                 if (second - (first + V2_NOD_DURATION_FRAMES) >= TS_NOD_GAP_FRAMES) { starts.add(first); starts.add(second); }
@@ -491,6 +494,8 @@ public final class ListenerGaze {
     private static boolean countsAsOpportunity(TimingEvent event) {
         return event.nod && !"facilitator-ts-nod".equals(event.kind);
     }
+
+    static void setD017SingleNodForTest(boolean value) { d017SingleNod = value; }
 
     static Set<String> individualists() { return individualists; }
     static boolean v2() { return v2; }
