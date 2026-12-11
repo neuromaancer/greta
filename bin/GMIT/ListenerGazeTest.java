@@ -215,6 +215,33 @@ public final class ListenerGazeTest {
                     java.util.Collections.<String, Integer>emptyMap(), "patient-b",
                     java.util.Collections.singletonList(new ListenerGaze.Mention(300, "patient-a", "Eddy")));
             require("patient-a".equals(event(early, "speaker-start", "facilitator").target), "an opening name sets the starting target");
+            // D-017: task-and-social facilitator nods on a fixed schedule; patients' nods unchanged.
+            java.util.Map<String, Integer> none = java.util.Collections.<String, Integer>emptyMap();
+            for (long[] c : new long[][]{{1600, 0}, {2000, 1}, {3000, 1}, {4900, 1}, {5000, 2}, {8000, 2}}) {
+                ListenerGaze.TimingPlan tsBase = ListenerGaze.planTiming("patient-a", "facilitator", "facilitator", 40000, 40000 + c[0], 711, 1003, none, null);
+                ListenerGaze.TimingPlan ts = ListenerGaze.applyFacilitatorNods(tsBase, "patient-a", true);
+                java.util.List<ListenerGaze.TimingEvent> nods = new java.util.ArrayList<>();
+                for (ListenerGaze.TimingEvent e : ts.events()) if ("facilitator-ts-nod".equals(e.kind)) nods.add(e);
+                require(nods.size() == c[1], "D-017 nod count for " + c[0] + " ms");
+                for (ListenerGaze.TimingEvent e : nods) require("facilitator".equals(e.actor) && e.duration == 18
+                        && Math.abs(Math.toDegrees(e.pitch) - 15) < 1e-9 && e.start + e.duration <= ts.endFrame - ListenerGaze.TS_END_FREE_FRAMES,
+                        "D-017 nod is 15 deg / 18 frames and outside the last second");
+                if (nods.size() == 2) require(nods.get(1).start - nods.get(0).start - 18 >= ListenerGaze.TS_NOD_GAP_FRAMES, "D-017 nods >= 1.5 s apart");
+                for (ListenerGaze.TimingEvent e : ts.events()) require(!("listener-nod".equals(e.kind) && "facilitator".equals(e.actor)),
+                        "a random facilitator nod is replaced in task-and-social patient turns");
+            }
+            ListenerGaze.TimingPlan facilitatorTurn = ListenerGaze.planTiming("facilitator", "patient-a", "patient-a", 40000, 48000, 711, 1003, none, null);
+            require(ListenerGaze.applyFacilitatorNods(facilitatorTurn, "facilitator", true) == facilitatorTurn, "no D-017 nods while the facilitator speaks");
+            java.util.List<String[]> sim = new java.util.ArrayList<>();
+            String[][] tsOrder = {{"facilitator", "patient-a", "patient-a"}, {"patient-a", "facilitator", "patient-b"},
+                    {"patient-b", "patient-a", "facilitator"}, {"facilitator", "patient-b", "patient-a"}};
+            for (int i = 0; i < 40; i++) { String[] t = tsOrder[i % 4]; sim.add(new String[]{t[0], t[1], t[2], Long.toString(1500 + 257L * i), Long.toString(711 ^ ("s" + i).hashCode())}); }
+            ListenerGaze.setTaskSocialFacilitator(false);
+            java.util.Map<String, Integer> taskOnly = ListenerGaze.simulateNodCounts(sim, individualists);
+            ListenerGaze.setTaskSocialFacilitator(true);
+            java.util.Map<String, Integer> taskSocial = ListenerGaze.simulateNodCounts(sim, individualists);
+            ListenerGaze.setTaskSocialFacilitator(false);
+            require(taskOnly.equals(taskSocial), "D-017 leaves every nod-opportunity count (and so patients' nods) unchanged");
             java.util.List<String[]> turns = new java.util.ArrayList<>();
             String[][] order = {{"facilitator", "patient-a", "patient-a"}, {"patient-a", "facilitator", "patient-b"},
                     {"patient-b", "patient-a", "facilitator"}, {"facilitator", "patient-b", "patient-a"}};

@@ -181,6 +181,12 @@ them playback is unchanged.
   person 0.2 s before the name (12-frame movement), makes no midpoint switch, and
   omits an end handoff closer than 0.5 s to the last name turn. A name within
   about the first second is reached by turning at the end of the previous turn.
+- D-017: under `-NonverbalV2`, sessions whose ID contains C1-C3 (task + social)
+  give the facilitator a fixed nod schedule while a patient speaks: one nod from
+  about 2 s, two from about 5 s (at least 1.5 s apart), none in the last second.
+  A random facilitator nod in such a turn is replaced but still counted, and the
+  scheduled nods are not counted, so patients' nods are unchanged. C4-C6 keep
+  the random rule. Nod log lines carry `rule=d017` or `rule=random`.
 
 ## Seated hand rests
 

@@ -45,6 +45,15 @@ public final class ListenerGaze {
     static final int IND_GLANCE_TURN_FRAMES = 12;          // 0.48 s turn each way
     static final int IND_GLANCE_HOLD_FRAMES = 25;          // ~1 s on the facilitator
     static final int IND_GLANCE_SHIFT_FRAMES = 40;         // alternative glance positions when the centre overlaps
+    // D-017: in task-and-social sessions the facilitator nods to the speaking patient on a fixed schedule:
+    // once from ~2 s, twice from ~5 s (>= 1.5 s apart), never in the last second. These nods are not
+    // counted as nod opportunities, and a random facilitator nod in such a turn is replaced (still counted),
+    // so patients' nods stay exactly as they are without D-017.
+    static final int TS_ONE_NOD_FRAMES = 50;               // 2 s
+    static final int TS_TWO_NODS_FRAMES = 125;             // 5 s
+    static final int TS_NOD_GAP_FRAMES = 38;               // >= 1.5 s between the two nods
+    static final int TS_END_FREE_FRAMES = 25;              // no nod in the last second
+    private static boolean taskSocialFacilitator;
     private static boolean v2 = "v2".equals(System.getProperty("gmit.nonverbal"));
     // v2: the speaker starts turning 4 frames (160 ms) after speech onset. Gaze is scheduled once the
     // audio has started (0-2 frames late), so this keeps every planned frame in the future and the
@@ -188,6 +197,7 @@ public final class ListenerGaze {
         TimingPlan plan = planTiming(activeSpeaker, speakerPeer, nextSpeaker, audioStartMillis, audioEndMillis, seed, now,
                 nodOpportunities, addressee, mentions);
         plan = applyOrientation(plan, activeSpeaker, nextSpeaker, individualists);
+        plan = applyFacilitatorNods(plan, activeSpeaker, taskSocialFacilitator);
         if (preTurnTarget != null && "facilitator".equals(nextSpeaker) && !"facilitator".equals(activeSpeaker)) {
             validateActorId(preTurnTarget, "pre-turn target");
             List<TimingEvent> withPreTurn = new ArrayList<>(plan.events());
@@ -412,7 +422,8 @@ public final class ListenerGaze {
                     Long.parseLong(turn[4]), 1000 + V2_SPEAKER_DELAY_FRAMES - 1, counts, turn.length > 5 ? turn[5] : null,
                     turn.length > 6 ? parseMentions(turn[6]) : Collections.<Mention>emptyList()),
                     active, next, individualists, true);
-            for (TimingEvent event : plan.events()) if (event.nod) counts.put(event.actor, nodCount(counts, event.actor) + 1);
+            plan = applyFacilitatorNods(plan, active, taskSocialFacilitator);
+            for (TimingEvent event : plan.events()) if (countsAsOpportunity(event)) counts.put(event.actor, nodCount(counts, event.actor) + 1);
         }
         return counts;
     }
@@ -440,6 +451,45 @@ public final class ListenerGaze {
         }
         System.out.println("GMIT_GAZE nod_counts_seeded facilitator=" + nodCount(counts, "facilitator")
                 + " patient-a=" + nodCount(counts, "patient-a") + " patient-b=" + nodCount(counts, "patient-b"));
+    }
+
+    /** D-017: enable the task-and-social facilitator nod schedule (v2 only). */
+    static synchronized void setTaskSocialFacilitator(boolean enabled) {
+        taskSocialFacilitator = enabled && v2;
+        System.out.println("GMIT_GAZE facilitator_condition=" + (taskSocialFacilitator ? "task_social" : "task_only") + " v2=" + v2);
+    }
+
+    /** D-017 schedule applied to one turn's plan (identity outside task-and-social v2 patient turns). */
+    static TimingPlan applyFacilitatorNods(TimingPlan plan, String activeSpeaker, boolean enabled) {
+        if (!enabled || "facilitator".equals(activeSpeaker) || plan.listenerFrame < 0) return plan;
+        int onset = plan.speakerFrame - V2_SPEAKER_DELAY_FRAMES;
+        int length = plan.endFrame - onset;
+        // May overlap the facilitator's turn toward the speaker: a nod only adds pitch, not a gaze target.
+        int earliest = plan.listenerFrame + NOD_SETTLE_FRAMES;
+        int latest = plan.endFrame - TS_END_FREE_FRAMES - V2_NOD_DURATION_FRAMES;
+        List<TimingEvent> events = new ArrayList<>();
+        for (TimingEvent e : plan.events()) {
+            if (e.nod && "facilitator".equals(e.actor) && "listener-nod".equals(e.kind))
+                events.add(new TimingEvent("replaced-facilitator-nod", e.actor, null, e.start, e.duration, true, e.pitch));
+            else events.add(e);
+        }
+        List<Integer> starts = new ArrayList<>();
+        if (length >= TS_ONE_NOD_FRAMES && latest >= earliest) {
+            if (length >= TS_TWO_NODS_FRAMES) {
+                int first = earliest + (latest - earliest) / 3, second = earliest + 2 * (latest - earliest) / 3;
+                if (second - (first + V2_NOD_DURATION_FRAMES) < TS_NOD_GAP_FRAMES) { first = earliest; second = latest; }
+                if (second - (first + V2_NOD_DURATION_FRAMES) >= TS_NOD_GAP_FRAMES) { starts.add(first); starts.add(second); }
+            }
+            if (starts.isEmpty()) starts.add((earliest + latest) / 2);
+        }
+        for (int start : starts)
+            events.add(new TimingEvent("facilitator-ts-nod", "facilitator", null, start, V2_NOD_DURATION_FRAMES, true, V2_NOD_PITCH_RADIANS));
+        return new TimingPlan(plan.speakerFrame, plan.listenerFrame, plan.endFrame, plan.handoffFrame, events);
+    }
+
+    /** Nod events that count as nod opportunities (D-017 schedule nods do not). */
+    private static boolean countsAsOpportunity(TimingEvent event) {
+        return event.nod && !"facilitator-ts-nod".equals(event.kind);
     }
 
     static Set<String> individualists() { return individualists; }
@@ -517,7 +567,12 @@ public final class ListenerGaze {
         Actor actor = requireActor(event.actor, event.kind);
         if (event.nod) {
             // Count the original opportunity even when no nod is played, so it is never reassigned.
-            nodOpportunities.put(event.actor, nodCount(nodOpportunities, event.actor) + 1);
+            if (countsAsOpportunity(event)) nodOpportunities.put(event.actor, nodCount(nodOpportunities, event.actor) + 1);
+            if (event.kind.equals("replaced-facilitator-nod")) {
+                System.out.println("GMIT_GAZE replaced_facilitator_nod actor=" + event.actor + " start_frame=" + event.start
+                        + " rel_frame=" + (event.start - planAnchor));
+                return;
+            }
             if (event.kind.equals("suppressed-peer-nod")) {
                 System.out.println("GMIT_GAZE suppressed_peer_nod actor=" + event.actor + " start_frame=" + event.start
                         + (v2 ? " rel_frame=" + (event.start - planAnchor) : ""));
@@ -528,7 +583,8 @@ public final class ListenerGaze {
             System.out.println("GMIT_GAZE backchannel actor=" + event.actor + " kind=nod"
                     + " start_frame=" + event.start + " end_frame=" + (event.start + event.duration)
                     + " pitch_deg=" + Math.toDegrees(event.pitch)
-                    + (v2 ? " duration_frames=" + event.duration + " rel_frame=" + (event.start - planAnchor) : ""));
+                    + (v2 ? " duration_frames=" + event.duration + " rel_frame=" + (event.start - planAnchor)
+                            + " rule=" + ("facilitator-ts-nod".equals(event.kind) ? "d017" : "random") : ""));
             return;
         }
         Actor target = requireActor(event.target, event.kind + " target");

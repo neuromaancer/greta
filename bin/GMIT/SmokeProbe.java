@@ -836,6 +836,12 @@ public final class SmokeProbe {
         boolean subtitlesHidden = Boolean.getBoolean("gmit.subtitles.hidden");
         Caption caption = scenario == null || videoEnabled || subtitlesHidden ? null : new Caption(scenario.title);
         if (scenario != null) { SeatedScene.install(objects); ListenerGaze.install(objects); }
+        if (scenario != null && ListenerGaze.v2()) {
+            // D-017: the facilitator condition comes from the session ID (C1-C3 task + social, C4-C6 task only).
+            java.util.regex.Matcher condition = java.util.regex.Pattern.compile("(?i)-C([1-6])-").matcher(scenario.sessionId);
+            if (!condition.find()) throw new IllegalArgumentException("v2 needs a C1-C6 session ID for the facilitator condition: " + scenario.sessionId);
+            ListenerGaze.setTaskSocialFacilitator(Integer.parseInt(condition.group(1)) <= 3);
+        }
         if (System.getProperty("gmit.modiff.dir") != null) {
             if (scenario == null) throw new IllegalArgumentException("MODIFF requires the seated scenario");
             GazeModiffAdapter.install(objects, output);
