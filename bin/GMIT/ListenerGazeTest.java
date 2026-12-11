@@ -139,19 +139,21 @@ public final class ListenerGazeTest {
     private static void v2Profile(java.util.Set<String> individualists) {
         ListenerGaze.setV2ForTest(true);
         try {
-            ListenerGaze.TimingPlan base = ListenerGaze.planTiming("patient-a", "facilitator", "facilitator", 1000, 9000, 711, 0);
+            // D-015 (second addendum): look at the speaker by default, facilitator for the last 1.2 s.
+            ListenerGaze.TimingPlan base = ListenerGaze.planTiming("patient-a", "facilitator", "facilitator", 40000, 45000, 711, 1003);
             ListenerGaze.TimingPlan plan = ListenerGaze.applyOrientation(base, "patient-a", "facilitator", individualists);
+            ListenerGaze.TimingEvent look = event(plan, "listener-start", "patient-b");
             ListenerGaze.TimingEvent back = event(plan, "individualist-listen-return", "patient-b");
-            require(back != null && "facilitator".equals(back.target)
-                    && back.start == base.listenerFrame + ListenerGaze.IND_LISTEN_RETURN_FRAMES
-                    && back.start + back.duration <= base.endFrame - ListenerGaze.IND_LISTEN_ARRIVE_LEAD_FRAMES,
-                    "Individualist listener looks ~1.5 s at the speaker, then is back on the facilitator >= 1 s before the end");
+            require(look != null && "patient-a".equals(look.target) && back != null && "facilitator".equals(back.target)
+                    && back.start + back.duration == base.endFrame - ListenerGaze.IND_FINAL_FACILITATOR_FRAMES
+                    && event(plan, "individualist-listen-glance", "patient-b") == null,
+                    "a 5 s utterance: on the speaker, then on the facilitator for the last 1.2 s, no glance");
             require(event(plan, "individualist-listen-return", "facilitator") == null, "a Buddy/facilitator listener is unchanged");
             ListenerGaze.TimingPlan shortPlan = ListenerGaze.applyOrientation(ListenerGaze.planTiming(
-                    "patient-a", "facilitator", null, 1000, 3000, 711, 0), "patient-a", null, individualists);
-            ListenerGaze.TimingEvent glance = event(shortPlan, "individualist-listen-return", "patient-b");
-            require(glance != null && glance.start == shortPlan.listenerFrame + 18 + ListenerGaze.IND_LISTEN_MIN_GLANCE_FRAMES,
-                    "short speech gets only a brief glance before the return");
+                    "patient-a", "facilitator", null, 40000, 41800, 711, 1003), "patient-a", null, individualists);
+            require(event(shortPlan, "listener-start", "patient-b") == null
+                    && "facilitator".equals(event(shortPlan, "individualist-listen-facilitator", "patient-b").target),
+                    "too short to turn twice: look at the facilitator directly");
             require(event(ListenerGaze.applyOrientation(ListenerGaze.planTiming("facilitator", "patient-a", null, 1000, 9000, 711, 0),
                     "facilitator", null, individualists), "individualist-listen-return", "patient-b") == null,
                     "no return while the facilitator speaks");
@@ -162,24 +164,19 @@ public final class ListenerGazeTest {
                 require(e.duration == 18 && Math.abs(Math.toDegrees(e.pitch) - 15) < 1e-9, "v2 nod is 15 degrees over 18 frames");
             }
             require(sawNod, "v2 still schedules nods");
-            // D-015 addendum: long utterances get deterministic ~1 s glances every ~3 s, facilitator at the end.
+            // D-015 (second addendum): one deterministic ~1 s facilitator glance in utterances of 6 s or more.
             ListenerGaze.TimingPlan longPlan = ListenerGaze.applyOrientation(ListenerGaze.planTiming("patient-a", "facilitator", "facilitator",
-                    40000, 54000, 711, 1003), "patient-a", "facilitator", individualists);
-            java.util.List<ListenerGaze.TimingEvent> glances = new java.util.ArrayList<>();
-            for (ListenerGaze.TimingEvent e : longPlan.events()) if ("patient-b".equals(e.actor) && e.kind.startsWith("individualist-listen-glance")) glances.add(e);
-            require(glances.size() >= 2 && glances.size() % 2 == 0 && "patient-a".equals(glances.get(0).target)
-                    && "facilitator".equals(glances.get(1).target), "long utterance: glances back at the speaker, then the facilitator");
-            ListenerGaze.TimingEvent lastBack = glances.get(glances.size() - 1);
-            require(lastBack.start + lastBack.duration <= longPlan.endFrame - ListenerGaze.IND_FINAL_FACILITATOR_FRAMES,
-                    "on the facilitator during the last 1.5 s");
+                    40000, 50000, 711, 1003, java.util.Collections.<String, Integer>emptyMap(), "patient-b"), "patient-a", "facilitator", individualists);
+            ListenerGaze.TimingEvent away = event(longPlan, "individualist-listen-glance", "patient-b");
+            ListenerGaze.TimingEvent backToSpeaker = event(longPlan, "individualist-listen-glance-return", "patient-b");
+            ListenerGaze.TimingEvent finalReturn = event(longPlan, "individualist-listen-return", "patient-b");
+            require(away != null && "facilitator".equals(away.target) && "patient-a".equals(backToSpeaker.target)
+                    && backToSpeaker.start + backToSpeaker.duration < finalReturn.start
+                    && finalReturn.start + finalReturn.duration == longPlan.endFrame - ListenerGaze.IND_FINAL_FACILITATOR_FRAMES,
+                    "a 10 s utterance: one facilitator glance, back to the speaker, facilitator for the last 1.2 s");
             ListenerGaze.TimingPlan again = ListenerGaze.applyOrientation(ListenerGaze.planTiming("patient-a", "facilitator", "facilitator",
-                    40000, 54000, 99, 1003), "patient-a", "facilitator", individualists);
-            int sameGlances = 0;
-            for (ListenerGaze.TimingEvent e : again.events()) if ("patient-b".equals(e.actor) && e.kind.startsWith("individualist-listen-glance")) sameGlances++;
-            require(sameGlances == glances.size(), "glances depend on the duration only, not on the seed");
-            ListenerGaze.TimingPlan shortListen = ListenerGaze.applyOrientation(ListenerGaze.planTiming("patient-a", "facilitator", "facilitator",
-                    40000, 43000, 711, 1003), "patient-a", "facilitator", individualists);
-            for (ListenerGaze.TimingEvent e : shortListen.events()) require(!e.kind.startsWith("individualist-listen-glance"), "under 4 s unchanged");
+                    40000, 50000, 99, 1003, java.util.Collections.<String, Integer>emptyMap(), "patient-b"), "patient-a", "facilitator", individualists);
+            require(event(again, "individualist-listen-glance", "patient-b").start == away.start, "the glance depends on the duration only");
             // D-016: the addressee is looked at from onset, no midpoint switch, normal end handoff.
             ListenerGaze.TimingPlan toB = ListenerGaze.planTiming("patient-a", "facilitator", "facilitator", 1000, 9000, 711, 0,
                     java.util.Collections.<String, Integer>emptyMap(), "patient-b");
