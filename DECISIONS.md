@@ -225,6 +225,22 @@ that glanced at the speaker only at the start and then stared at the
 facilitator looked unnatural; the share of time spent looking at the other
 patient stays below 40%.
 
+*Second addendum, 2026-12-11; supersedes the first addendum (commit 5532e450)
+and the 1.5 s look-then-return pattern above.* While the other patient speaks,
+an Individualist listener looks at that patient by default, turning after the
+usual listener delay. During the last 1.2 s of the utterance it is already
+looking at the facilitator, as if waiting for the facilitator to respond. For
+an utterance of about 6 s or longer it adds one glance of about 1 s at the
+facilitator midway and then looks back at the speaker; the glance time follows
+from the utterance duration alone, and a glance that would overlap another gaze
+movement, such as a name turn or end-of-turn handoff, is omitted. When the
+utterance is too short to turn to the speaker and then to the facilitator, the
+listener looks at the facilitator directly. Buddy listeners, D-014 and D-016
+are unchanged. *Rationale:* in the II preview the Individualist still spent too
+much time looking at the facilitator; looking at the speaker by default with a
+facilitator glance before the end keeps the orientation signal while looking
+natural (expected share of time on the other patient about 60%).
+
 ## D-016 · Let the speaker look at the person addressed
 
 *Decided 2026-12-11; extends D-014 and D-015.* When a Buddy patient speaks to
