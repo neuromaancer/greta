@@ -290,6 +290,7 @@ patient, is a peer act: like PEER_UPTAKE, PEER_QUESTION and PEER_BUILD it
 addresses the other patient. *Rationale:* a patient named by the facilitator
 now answers first, and about half of these answers started by looking at the
 other patient because the first gaze target alternated with turn number.
+*Reference:* local render specification, SHA-256 prefix `16faed33`.
 
 ## D-017 · Let the task-and-social facilitator nod more
 
@@ -315,4 +316,5 @@ the last second. Nod size, speed and deterministic timing, and the task-only
 rule, are unchanged. *Rationale:* two nods per utterance gave about 15 nods per
 minute of patient speech, which looked too frequent. With one nod, the six
 previews had 7.6 nods per minute in task-and-social clips and 3.4 in task-only
-clips, still above the required factor of two.
+clips, still above the required factor of two. *Reference:* local render
+specification, SHA-256 prefix `16faed33`.
