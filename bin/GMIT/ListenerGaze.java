@@ -56,6 +56,9 @@ public final class ListenerGaze {
     private static boolean taskSocialFacilitator;
     // CONTINGENCY 6 (prepared switch): GRETA_GMIT_D017_SINGLE_NOD=1 limits D-017 to one nod per utterance.
     private static boolean d017SingleNod = "1".equals(System.getenv("GRETA_GMIT_D017_SINGLE_NOD"));
+    // Prepared switch, off by default: GRETA_GMIT_ANSWER_FACILITATOR_FIRST=1 makes the first patient after a
+    // facilitator utterance start on the facilitator when the utterance has no addressee (v2 only).
+    private static boolean answerFacilitatorFirst = "1".equals(System.getenv("GRETA_GMIT_ANSWER_FACILITATOR_FIRST"));
     private static boolean v2 = "v2".equals(System.getProperty("gmit.nonverbal"));
     // v2: the speaker starts turning 4 frames (160 ms) after speech onset. Gaze is scheduled once the
     // audio has started (0-2 frames late), so this keeps every planned frame in the future and the
@@ -496,6 +499,18 @@ public final class ListenerGaze {
     }
 
     static void setD017SingleNodForTest(boolean value) { d017SingleNod = value; }
+
+    /**
+     * Initial gaze peer of an utterance: {@code defaultPeer}, unless the prepared answer-facilitator-first switch
+     * applies. Individualists already look at the facilitator throughout (D-014), so their plans stay unchanged.
+     */
+    static String answerPeer(String defaultPeer, String activeSpeaker, String previousSpeaker, String addressee,
+                             Set<String> individualists) {
+        return v2 && answerFacilitatorFirst && addressee == null && "facilitator".equals(previousSpeaker)
+                && !"facilitator".equals(activeSpeaker) && !individualists.contains(activeSpeaker) ? "facilitator" : defaultPeer;
+    }
+    static boolean answerFacilitatorFirst() { return v2 && answerFacilitatorFirst; }
+    static void setAnswerFacilitatorFirstForTest(boolean value) { answerFacilitatorFirst = value; }
 
     static Set<String> individualists() { return individualists; }
     static boolean v2() { return v2; }

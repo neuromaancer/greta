@@ -39,6 +39,7 @@ public final class SmokeProbe {
     private static int firstVideoTurn = 1, lastVideoTurn = Integer.MAX_VALUE;
     private static int partialWarmup = -1, playedFrom = 1, playedTo = 0;
     private static Turn upcomingTurn; // the scenario turn after the one being played (D-016 name pre-turn)
+    private static String precedingActor; // speaker of the previous replay turn, played or skipped
     private static boolean insideVideoWindow = true;
     private static long videoWindowEnd = -1;
     private static String completionSummary;
@@ -593,7 +594,8 @@ public final class SmokeProbe {
                 else frameWorker.audio(event);
             }
         }
-        String gazePeer = gazePeer(actor, ordinal);
+        String gazePeer = ListenerGaze.answerPeer(gazePeer(actor, ordinal), actor, precedingActor,
+                scenarioTurn == null ? null : scenarioTurn.addressee, ListenerGaze.individualists());
         long gazeSeed = Long.getLong("gmit.gaze.seed", 711L).longValue()
                 ^ (scenarioTurn == null ? ordinal : scenarioTurn.eventId.hashCode());
         List<ListenerGaze.Mention> mentions = nameMentions(scenarioTurn);
@@ -952,6 +954,7 @@ public final class SmokeProbe {
                     order.append(turn.actor);
                     String next = i + 1 < scenario.turns.size() ? scenario.turns.get(i + 1).actor : null;
                     upcomingTurn = i + 1 < scenario.turns.size() ? scenario.turns.get(i + 1) : null;
+                    precedingActor = i > 0 ? scenario.turns.get(i - 1).actor : null;
                     playTurn(i + 1, scenario.turns.size(), turn.actor, readerFor(turn.actor), writeBml(turn), expected, turnGap, caption, turn, next);
                 }
                 if (partialWarmup >= 0 && video != null && insideVideoWindow) {
@@ -1026,7 +1029,9 @@ public final class SmokeProbe {
             try (javax.sound.sampled.AudioInputStream input = javax.sound.sampled.AudioSystem.getAudioInputStream(wav)) {
                 frames = input.getFrameLength();
             }
-            skipped.add(new String[]{turn.actor, gazePeer(turn.actor, i + 1), next, Long.toString(frames * 1000L / 48000L),
+            String peer = ListenerGaze.answerPeer(gazePeer(turn.actor, i + 1), turn.actor,
+                    i > 0 ? scenario.turns.get(i - 1).actor : null, turn.addressee, ListenerGaze.individualists());
+            skipped.add(new String[]{turn.actor, peer, next, Long.toString(frames * 1000L / 48000L),
                     Long.toString(base ^ turn.eventId.hashCode()), turn.addressee, ListenerGaze.encodeMentions(nameMentions(turn))});
         }
         return ListenerGaze.simulateNodCounts(skipped, ListenerGaze.individualists());

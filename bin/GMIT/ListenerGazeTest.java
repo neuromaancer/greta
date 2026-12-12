@@ -236,6 +236,7 @@ public final class ListenerGazeTest {
                     40000, 48000, 711, 1003, none, null), "patient-a", true).events()) if ("facilitator-ts-nod".equals(e.kind)) single++;
             ListenerGaze.setD017SingleNodForTest(false);
             require(single == 1, "CONTINGENCY 6 switch: one D-017 nod even for 8 s");
+            answerFacilitatorFirst(none);
             ListenerGaze.TimingPlan facilitatorTurn = ListenerGaze.planTiming("facilitator", "patient-a", "patient-a", 40000, 48000, 711, 1003, none, null);
             require(ListenerGaze.applyFacilitatorNods(facilitatorTurn, "facilitator", true) == facilitatorTurn, "no D-017 nods while the facilitator speaks");
             java.util.List<String[]> sim = new java.util.ArrayList<>();
@@ -255,6 +256,34 @@ public final class ListenerGazeTest {
             java.util.Map<String, Integer> once = ListenerGaze.simulateNodCounts(turns, individualists);
             require(once.equals(ListenerGaze.simulateNodCounts(turns, individualists)) && !once.isEmpty(), "simulated nod counts are deterministic");
         } finally { ListenerGaze.setV2ForTest(false); }
+    }
+
+    /** Prepared switch: the first patient after the facilitator starts on the facilitator (Buddy, no addressee). */
+    private static void answerFacilitatorFirst(java.util.Map<String, Integer> none) {
+        java.util.Set<String> nobody = java.util.Collections.<String>emptySet();
+        java.util.Set<String> laura = java.util.Collections.singleton("patient-b");
+        require("patient-a".equals(ListenerGaze.answerPeer("patient-a", "patient-b", "facilitator", null, nobody)), "switch is off by default");
+        ListenerGaze.setAnswerFacilitatorFirstForTest(true);
+        try {
+            for (String[] pair : new String[][]{{"patient-a", "patient-b"}, {"patient-b", "patient-a"}}) {
+                String first = pair[0], other = pair[1];
+                require("facilitator".equals(ListenerGaze.answerPeer(other, first, "facilitator", null, nobody)), "an answer starts on the facilitator");
+                require(other.equals(ListenerGaze.answerPeer(other, first, "facilitator", other, nobody)), "an addressee wins");
+                require(other.equals(ListenerGaze.answerPeer(other, first, other, null, nobody)), "the second patient is unchanged");
+                require(other.equals(ListenerGaze.answerPeer(other, first, null, null, nobody)), "no previous speaker: unchanged");
+                ListenerGaze.TimingPlan plan = ListenerGaze.planTiming(first, ListenerGaze.answerPeer(other, first, "facilitator", null, nobody),
+                        other, 40000, 48000, 711, 1003, none, null);
+                require("facilitator".equals(event(plan, "speaker-start", first).target), "speech starts on the facilitator");
+                ListenerGaze.TimingEvent last = null;
+                for (ListenerGaze.TimingEvent e : plan.events()) if (!e.nod && first.equals(e.actor) && (last == null || e.start > last.start)) last = e;
+                require(other.equals(last.target), "speech still ends on the next speaker");
+            }
+            require("patient-a".equals(ListenerGaze.answerPeer("patient-a", "facilitator", "patient-b", null, nobody)), "facilitator turns are unchanged");
+            require("patient-a".equals(ListenerGaze.answerPeer("patient-a", "patient-b", "facilitator", null, laura)), "Individualist plans are unchanged");
+            ListenerGaze.setV2ForTest(false);
+            require("patient-a".equals(ListenerGaze.answerPeer("patient-a", "patient-b", "facilitator", null, nobody)), "v1 is unchanged");
+            ListenerGaze.setV2ForTest(true);
+        } finally { ListenerGaze.setAnswerFacilitatorFirstForTest(false); }
     }
 
     private static ListenerGaze.TimingEvent event(ListenerGaze.TimingPlan plan, String kind, String actor) {
