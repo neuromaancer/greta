@@ -370,7 +370,7 @@ public final class SmokeProbe {
             }
             // v2 (D-016) fails closed when a peer-addressed act reaches playback without its addressee.
             if ("v2".equals(System.getProperty("gmit.nonverbal")) && !"facilitator".equals(actor) && addressee == null
-                    && ("PEER_UPTAKE".equals(act) || "PEER_QUESTION".equals(act) || "PEER_BUILD".equals(act)))
+                    && ("PEER_UPTAKE".equals(act) || "PEER_QUESTION".equals(act) || "PEER_BUILD".equals(act) || "PEER_SHARE".equals(act)))
                 throw new IllegalArgumentException("v2 replay lacks the D-016 addressee of " + act + " turn " + eventId);
             turns.add(parsed);
         }

@@ -68,6 +68,12 @@ class EventBundleTests(unittest.TestCase):
                                         floor_mode="recorded", input_sha256="abc", title="Test")
             self.assertNotIn(b"addressee", plain_bundle.replay_path.read_bytes())
 
+    def test_every_peer_act_addresses_the_other_patient(self) -> None:
+        for act in ("PEER_UPTAKE", "PEER_QUESTION", "PEER_BUILD", "PEER_SHARE"):
+            rows = [{"speaker": "Patient A", "text": "Hi.", "act": act}, {"speaker": "Patient B", "text": "Hi.", "act": act}]
+            events = canonicalize_rows(rows, session_id="Case", condition="pure", addressee=True)
+            self.assertEqual([event["addressee"] for event in events], ["patient-b", "patient-a"], act)
+
     def test_csv_preserves_quoted_newline(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "input.csv"

@@ -83,7 +83,7 @@ def _require_xml10_text(value: str, *, field: str) -> None:
             raise BundleError(f"{field} contains an XML 1.0-invalid character")
 
 
-PEER_ACTS = frozenset({"PEER_UPTAKE", "PEER_QUESTION", "PEER_BUILD"})
+PEER_ACTS = frozenset({"PEER_UPTAKE", "PEER_QUESTION", "PEER_BUILD", "PEER_SHARE"})
 
 
 def v2_profile() -> bool:
