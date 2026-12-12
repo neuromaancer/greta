@@ -279,6 +279,18 @@ the last person named. When a name opens the utterance, the facilitator turns
 to that person at the end of the preceding turn. Buddy and Individualist gaze
 are unchanged.
 
+*Second addendum, 2026-12-12 (approved by the user after viewing six preview
+clips).* The first patient to speak after a facilitator utterance starts by
+looking at the facilitator when the utterance has no addressee. In a long
+utterance the speaker still switches to the other patient midway, and the
+end-of-turn handoff is unchanged. This affects Buddies only, because an
+Individualist already looks at the facilitator while speaking (D-014). The
+dialogue act PEER_SHARE, a Buddy telling something of its own to the other
+patient, is a peer act: like PEER_UPTAKE, PEER_QUESTION and PEER_BUILD it
+addresses the other patient. *Rationale:* a patient named by the facilitator
+now answers first, and about half of these answers started by looking at the
+other patient because the first gaze target alternated with turn number.
+
 ## D-017 · Let the task-and-social facilitator nod more
 
 *Decided 2026-12-11.* In the task-and-social conditions (C1-C3), the
@@ -295,3 +307,12 @@ is added.
 collaborators found the difference weak. More frequent listener nods are a
 nonverbal cue of social attention that leaves the task content and gaze
 manipulations untouched.
+
+*Revision, 2026-12-12 (approved by the user after viewing six preview clips);
+supersedes the two-nod rule above.* In C1-C3 the facilitator nods once in each
+patient utterance of about 2 s or longer, whatever its length, and never in
+the last second. Nod size, speed and deterministic timing, and the task-only
+rule, are unchanged. *Rationale:* two nods per utterance gave about 15 nods per
+minute of patient speech, which looked too frequent. With one nod, the six
+previews had 7.6 nods per minute in task-and-social clips and 3.4 in task-only
+clips, still above the required factor of two.
