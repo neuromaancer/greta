@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
  * GRETA_GMIT_FACILITATOR_WARMTH names an absolute tab-separated file:
  *   option TAB pause TAB 400                  (explicit pause in ms after the social part; 0 = Azure's own)
  *   option TAB prosody TAB rate="-10%"        (prosody attributes of the social part)
+ *   option TAB scope TAB turn                 (prosody on the whole turn; the face still ends with the social part)
  *   option TAB listen TAB 0.6                 (strength of the listening expression)
  *   face TAB name TAB 12=0.5,6=0.4,f59=0.5    (action unit = intensity 0..1; fN = factor 0..1 on FAP channel N)
  *   turn TAB event_id TAB face name TAB social text
@@ -29,6 +30,9 @@ final class FacilitatorWarmth {
     private static String prosody = DEFAULT_PROSODY;
     private static int pause = DEFAULT_PAUSE;
     private static double listenStrength = .6;
+    private static boolean wholeTurn;
+    /** An XML comment: marks the end of the social part without changing the speech. */
+    private static final String SOCIAL_END = "<!--social-end-->";
     static final int FRAME_MILLIS = 40;
     /** The listening face starts 1 s into the patient's turn and is skipped if less than 1 s would remain. */
     static final int LISTEN_DELAY_MILLIS = 1000, LISTEN_MIN_MILLIS = 1000, LISTEN_FADE_IN_FRAMES = 20;
@@ -82,13 +86,14 @@ final class FacilitatorWarmth {
 
     static void parse(String text) {
         TURNS.clear(); LISTEN.clear(); FACES.clear(); FACTORS.clear();
-        prosody = DEFAULT_PROSODY; pause = DEFAULT_PAUSE; listenStrength = .6;
+        prosody = DEFAULT_PROSODY; pause = DEFAULT_PAUSE; listenStrength = .6; wholeTurn = false;
         for (String line : text.split("\r?\n")) {
             if (line.trim().isEmpty() || line.startsWith("#")) continue;
             String[] cells = line.split("\t", -1);
             if ("option".equals(cells[0]) && cells.length == 3) {
                 if ("pause".equals(cells[1]) && cells[2].matches("\\d{1,4}")) pause = Integer.parseInt(cells[2]);
                 else if ("prosody".equals(cells[1]) && cells[2].matches("([a-z]+=\"[^\"<>&]+\" ?)+")) prosody = cells[2].trim();
+                else if ("scope".equals(cells[1]) && cells[2].matches("social|turn")) wholeTurn = "turn".equals(cells[2]);
                 else if ("listen".equals(cells[1]) && Double.parseDouble(cells[2]) > 0 && Double.parseDouble(cells[2]) <= 1) listenStrength = Double.parseDouble(cells[2]);
                 else throw new IllegalArgumentException("Invalid warmth option: " + line);
             } else if ("listen".equals(cells[0]) && cells.length == 3 && FACES.containsKey(cells[2])) {
@@ -134,6 +139,12 @@ final class FacilitatorWarmth {
             if (Character.isWhitespace(c)) continue;
             if (c != wanted.charAt(matched++)) throw new IllegalArgumentException("Social part does not match the speech of " + eventId);
         }
+        if (wholeTurn) {
+            int close = document.indexOf("</voice>", i);
+            if (close < 0) throw new IllegalArgumentException("No voice end in " + eventId);
+            return document.substring(0, from) + "<prosody " + prosody + ">" + document.substring(from, i)
+                    + (pause > 0 ? "<break time=\"" + pause + "ms\"/>" : "") + SOCIAL_END + document.substring(i, close) + "</prosody>" + document.substring(close);
+        }
         return document.substring(0, from) + "<prosody " + prosody + ">" + document.substring(from, i) + "</prosody>"
                 + (pause > 0 ? "<break time=\"" + pause + "ms\"/>" : "") + document.substring(i);
     }
@@ -151,7 +162,7 @@ final class FacilitatorWarmth {
 
     /** End of the social part in ms after speech start: the closing silence before the first task bookmark. */
     static long socialEndMillis(String ssml, String timing) {
-        Matcher next = Pattern.compile("</prosody>(?:<break [^>]*/>)?\\s*<bookmark mark=\"([^\"]+)\"/>").matcher(ssml);
+        Matcher next = Pattern.compile("(?:</prosody>|" + SOCIAL_END + ")(?:<break [^>]*/>)?\\s*<bookmark mark=\"([^\"]+)\"/>").matcher(ssml);
         if (!next.find()) throw new IllegalStateException("No bookmark after the social part");
         Matcher time = Pattern.compile("<bookmark id=\"" + next.group(1) + "\" ticks=\"(\\d+)\"").matcher(timing);
         if (!time.find()) throw new IllegalStateException("No Azure time for " + next.group(1));

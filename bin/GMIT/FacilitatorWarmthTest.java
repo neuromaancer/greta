@@ -29,6 +29,11 @@ public final class FacilitatorWarmthTest {
         FacilitatorWarmth.parse("face\tsoft\t12=0.7,6=0.3,f6=0,f59=0.5\n");
         try { FacilitatorWarmth.parse("face\tbad\t12=0.7,f3=0\n"); throw new AssertionError("jaw channel accepted"); }
         catch (IllegalArgumentException expected) { }
+        FacilitatorWarmth.parse("option\tpause\t0\noption\tscope\tturn\noption\tprosody\trate=\"-5%\"\nface\tx\t12=1\nturn\te1\tx\tLaura, you'd miss it.\n");
+        String turn = FacilitatorWarmth.style("e1", DOC);
+        require(turn.contains("Neural\"><prosody rate=\"-5%\">") && turn.contains("<bookmark mark=\"end\"/></prosody></voice>"), "one prosody for the whole turn");
+        require(turn.replaceAll("</?prosody[^>]*>|<!--.*?-->", "").equals(DOC), "whole turn keeps words and bookmarks");
+        require(FacilitatorWarmth.socialEndMillis(turn, "<viseme id=\"0\" ticks=\"22000000\" /><viseme id=\"0\" ticks=\"30000000\" /><bookmark id=\"tm5\" ticks=\"30000000\" />") == 2200, "the face still ends with the social part");
         System.out.println("FacilitatorWarmthTest passed");
     }
     private static void require(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
