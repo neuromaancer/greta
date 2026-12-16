@@ -18,6 +18,14 @@ public final class FacilitatorWarmthTest {
         require(s.weight(100) == 0 && s.weight(110) == 1 && s.weight(5000) == 1, "holds until the social end is known");
         s.holdEnd = 200;
         require(s.weight(200) == 1 && s.weight(215) == 0 && s.covers(225) && !s.covers(226), "fades out and releases");
+        FacilitatorWarmth.parse("option\tpause\t0\noption\tprosody\trate=\"-10%\" pitch=\"+6%\"\nface\twarm smile\t12=1\nturn\te1\twarm smile\tLaura, you'd miss it. What now?\nlisten\te2\twarm smile\n");
+        String whole = FacilitatorWarmth.style("e1", DOC);
+        require(whole.contains("<prosody rate=\"-10%\" pitch=\"+6%\">") && whole.contains("now?</prosody><bookmark mark=\"end\"/>") && !whole.contains("<break"), "no pause, whole turn social");
+        FacilitatorWarmth.Segment listen = new FacilitatorWarmth.Segment("e2", "warm smile", 100, 20, FacilitatorWarmth.GAP_FADE_IN_FRAMES, .6);
+        FacilitatorWarmth.Segment own = new FacilitatorWarmth.Segment("e1", "warm smile", 202, FacilitatorWarmth.GAP_FADE_IN_FRAMES);
+        listen.holdEnd = 202;
+        double before = .6;
+        for (int f = 202; f <= 230; f++) { double now = listen.weight(f) + own.weight(f); require(now >= before - 1e-9 && now <= 1 + 1e-9, "listening flows into her own turn"); before = now; }
         System.out.println("FacilitatorWarmthTest passed");
     }
     private static void require(boolean ok, String message) { if (!ok) throw new AssertionError(message); }

@@ -55,6 +55,8 @@ public final class ListenerGaze {
     static final int TS_END_FREE_FRAMES = 25;              // no nod in the last second
     private static boolean taskSocialFacilitator;
     // CONTINGENCY 6 (prepared switch): GRETA_GMIT_D017_SINGLE_NOD=1 limits D-017 to one nod per utterance.
+    // Study revision 2026-12-16: the task-only facilitator does not nod while a patient speaks (v2 only).
+    private static boolean taskOnlyNoNod = "1".equals(System.getenv("GRETA_GMIT_TASK_ONLY_NO_NOD"));
     private static boolean d017SingleNod = "1".equals(System.getenv("GRETA_GMIT_D017_SINGLE_NOD"));
     // Prepared switch, off by default: GRETA_GMIT_ANSWER_FACILITATOR_FIRST=1 makes the first patient after a
     // facilitator utterance start on the facilitator when the utterance has no addressee (v2 only).
@@ -203,6 +205,7 @@ public final class ListenerGaze {
                 nodOpportunities, addressee, mentions);
         plan = applyOrientation(plan, activeSpeaker, nextSpeaker, individualists);
         plan = applyFacilitatorNods(plan, activeSpeaker, taskSocialFacilitator);
+        plan = withoutFacilitatorNods(plan, activeSpeaker, v2 && taskOnlyNoNod && !taskSocialFacilitator);
         if (preTurnTarget != null && "facilitator".equals(nextSpeaker) && !"facilitator".equals(activeSpeaker)) {
             validateActorId(preTurnTarget, "pre-turn target");
             List<TimingEvent> withPreTurn = new ArrayList<>(plan.events());
@@ -462,7 +465,7 @@ public final class ListenerGaze {
     static synchronized void setTaskSocialFacilitator(boolean enabled) {
         taskSocialFacilitator = enabled && v2;
         System.out.println("GMIT_GAZE facilitator_condition=" + (taskSocialFacilitator ? "task_social" : "task_only") + " v2=" + v2
-                + " d017_single_nod=" + d017SingleNod);
+                + " d017_single_nod=" + d017SingleNod + " task_only_no_nod=" + taskOnlyNoNod);
     }
 
     /** D-017 schedule applied to one turn's plan (identity outside task-and-social v2 patient turns). */
@@ -490,6 +493,19 @@ public final class ListenerGaze {
         }
         for (int start : starts)
             events.add(new TimingEvent("facilitator-ts-nod", "facilitator", null, start, V2_NOD_DURATION_FRAMES, true, V2_NOD_PITCH_RADIANS));
+        return new TimingPlan(plan.speakerFrame, plan.listenerFrame, plan.endFrame, plan.handoffFrame, events);
+    }
+
+    /**
+     * Drops the facilitator's listening nods. They stay in the plan as replaced opportunities, so the
+     * patients' nod selection is the same as without the switch.
+     */
+    static TimingPlan withoutFacilitatorNods(TimingPlan plan, String activeSpeaker, boolean enabled) {
+        if (!enabled || "facilitator".equals(activeSpeaker)) return plan;
+        List<TimingEvent> events = new ArrayList<>();
+        for (TimingEvent e : plan.events())
+            events.add(e.nod && "facilitator".equals(e.actor)
+                    ? new TimingEvent("replaced-facilitator-nod", e.actor, null, e.start, e.duration, true, e.pitch) : e);
         return new TimingPlan(plan.speakerFrame, plan.listenerFrame, plan.endFrame, plan.handoffFrame, events);
     }
 

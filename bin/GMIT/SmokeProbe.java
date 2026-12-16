@@ -609,6 +609,7 @@ public final class SmokeProbe {
         ListenerGaze.scheduleSpeech(actor, gazePeer, nextSpeaker, start, end, gazeSeed,
                 scenarioTurn == null ? null : scenarioTurn.addressee, mentions, preTurn);
         if (scenarioTurn != null) FacilitatorWarmth.started(scenarioTurn.eventId, start, azureEventCache == null ? null : new File(azureEventCache));
+        if (scenarioTurn != null) FacilitatorWarmth.listening(scenarioTurn.eventId, start, end);
         if (upcomingTurn != null) FacilitatorWarmth.upcoming(upcomingTurn.eventId, end);
         if (caption != null) caption.startSubtitleTicker(clock);
         long engineNow = ((Number)clock.invoke(null)).longValue();

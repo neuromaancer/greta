@@ -237,6 +237,16 @@ public final class ListenerGazeTest {
             ListenerGaze.setD017SingleNodForTest(false);
             require(single == 1, "CONTINGENCY 6 switch: one D-017 nod even for 8 s");
             answerFacilitatorFirst(none);
+            for (long seed = 1; seed <= 200; seed++) {
+                ListenerGaze.TimingPlan nodBase = ListenerGaze.planTiming("patient-a", "facilitator", "facilitator", 40000, 46000, seed, 1003, none, null);
+                java.util.List<ListenerGaze.TimingEvent> before = nodBase.events(), after = ListenerGaze.withoutFacilitatorNods(nodBase, "patient-a", true).events();
+                require(before.size() == after.size(), "the no-nod switch keeps every event slot");
+                for (int i = 0; i < before.size(); i++) {
+                    boolean facilitatorNod = "listener-nod".equals(before.get(i).kind) && "facilitator".equals(before.get(i).actor);
+                    require(facilitatorNod ? "replaced-facilitator-nod".equals(after.get(i).kind) : before.get(i) == after.get(i),
+                            "only the facilitator's listening nods are dropped");
+                }
+            }
             ListenerGaze.TimingPlan facilitatorTurn = ListenerGaze.planTiming("facilitator", "patient-a", "patient-a", 40000, 48000, 711, 1003, none, null);
             require(ListenerGaze.applyFacilitatorNods(facilitatorTurn, "facilitator", true) == facilitatorTurn, "no D-017 nods while the facilitator speaks");
             java.util.List<String[]> sim = new java.util.ArrayList<>();
