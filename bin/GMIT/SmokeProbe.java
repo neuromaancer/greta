@@ -608,6 +608,8 @@ public final class SmokeProbe {
         }
         ListenerGaze.scheduleSpeech(actor, gazePeer, nextSpeaker, start, end, gazeSeed,
                 scenarioTurn == null ? null : scenarioTurn.addressee, mentions, preTurn);
+        if (scenarioTurn != null) FacilitatorWarmth.started(scenarioTurn.eventId, start, azureEventCache == null ? null : new File(azureEventCache));
+        if (upcomingTurn != null) FacilitatorWarmth.upcoming(upcomingTurn.eventId, end);
         if (caption != null) caption.startSubtitleTicker(clock);
         long engineNow = ((Number)clock.invoke(null)).longValue();
         long remaining = end-engineNow;
@@ -837,7 +839,7 @@ public final class SmokeProbe {
         boolean videoEnabled = Boolean.getBoolean("gmit.video.enabled");
         boolean subtitlesHidden = Boolean.getBoolean("gmit.subtitles.hidden");
         Caption caption = scenario == null || videoEnabled || subtitlesHidden ? null : new Caption(scenario.title);
-        if (scenario != null) { SeatedScene.install(objects); ListenerGaze.install(objects); }
+        if (scenario != null) { SeatedScene.install(objects); ListenerGaze.install(objects); FacilitatorWarmth.install(objects); }
         if (scenario != null && ListenerGaze.v2()) {
             // D-017: the facilitator condition comes from the session ID (C1-C3 task + social, C4-C6 task only).
             java.util.regex.Matcher condition = java.util.regex.Pattern.compile("(?i)-C([1-6])-").matcher(scenario.sessionId);
@@ -982,6 +984,7 @@ public final class SmokeProbe {
                 if (remaining > 0) Thread.sleep(Math.min(100L, remaining));
             } while (System.currentTimeMillis() < holdUntil);
             GazeModiffAdapter.verify();
+            FacilitatorWarmth.verify();
             log("diagnostic_capture_summary count=" + diagnosticCaptureCount + " max_ms=" + diagnosticCaptureMaxMillis);
             if (scenario == null) completionSummary = "COMPLETE synthetic_sequence=F,A,B,F physical_audio_and_lips_require_observation";
             else if (partialWarmup >= 0) completionSummary = "COMPLETE mode=recorded_replay_partial provenance=" + scenario.provenance + " session_id=" + scenario.sessionId + " count=" + (playedTo - playedFrom + 1) + " first_sequence=" + playedFrom + " last_sequence=" + playedTo + " total=" + scenario.turns.size() + " order=" + scenarioOrder + " physical_audio_and_lips_require_observation";

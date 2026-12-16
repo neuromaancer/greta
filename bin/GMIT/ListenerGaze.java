@@ -828,6 +828,12 @@ public final class ListenerGaze {
             GazeModiffAdapter.applyFace(id, copy);
             return copy;
         }
+        /** A frame from the lip blender, as opposed to the gaze-only frames of publishTransition. */
+        private Object liveFace(Object source) throws Exception {
+            Object copy = face(source);
+            FacilitatorWarmth.applyFace(id, copy);
+            return copy;
+        }
         void publishTransition(int now, int end) throws Exception {
             // Cover the bounded speech interval: previously queued speech frames
             // can contain the old gaze. APFrameList merges these gaze-only masks,
@@ -854,10 +860,10 @@ public final class ListenerGaze {
                 try {
                     if (method.getName().equals("performFAPFrames")) {
                         List<Object> copies = new ArrayList<>();
-                        for (Object frame : (List<?>)args[0]) copies.add(face(frame));
+                        for (Object frame : (List<?>)args[0]) copies.add(liveFace(frame));
                         return invoke(avatar, "performFAPFrames", copies, args[1]);
                     }
-                    if (method.getName().equals("performFAPFrame")) return invoke(avatar, "performFAPFrame", face(args[0]), args[1]);
+                    if (method.getName().equals("performFAPFrame")) return invoke(avatar, "performFAPFrame", liveFace(args[0]), args[1]);
                 } catch (Throwable error) { failure = error; throw error; }
                 return null;
             });

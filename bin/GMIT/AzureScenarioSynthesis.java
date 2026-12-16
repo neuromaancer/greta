@@ -52,7 +52,7 @@ public final class AzureScenarioSynthesis {
         if (speechTree == null) throw new IOException("No speech element for " + turn.eventId);
         Speech speech = new Speech((CharacterManager) null);
         speech.readFromXML(speechTree, false);
-        return AzurePatientSpeech.azureDocument(speech, voice);
+        return FacilitatorWarmth.style(turn.eventId, AzurePatientSpeech.azureDocument(speech, voice));
     }
 
     private static void compare(SmokeProbe.Scenario scenario, Map<String, String> voices, Path run) throws Exception {

@@ -210,7 +210,7 @@ final class AzurePatientSpeech implements TTS {
         ++requests;
         Path directory = Files.createDirectory(output.resolve(prefix + eventId));
         Path ssml = directory.resolve("input.ssml");
-        Files.write(ssml, azureDocument(speech, voice).getBytes(StandardCharsets.UTF_8));
+        Files.write(ssml, FacilitatorWarmth.style(eventId, azureDocument(speech, voice)).getBytes(StandardCharsets.UTF_8));
         Path original = eventCache.resolve(eventId);
         if (!Files.isRegularFile(original.resolve("timing.xml")))
             throw new IOException("Azure event cache has no speech for " + eventId);

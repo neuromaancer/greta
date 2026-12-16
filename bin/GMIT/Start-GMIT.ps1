@@ -162,6 +162,7 @@ try {
         $compileArgs += ('"' + (Join-Path $PSScriptRoot 'ReplaySubtitles.java') + '"')
         $compileArgs += ('"' + (Join-Path $PSScriptRoot 'ReplayVideo.java') + '"')
         $compileArgs += ('"' + (Join-Path $PSScriptRoot 'AzurePatientSpeech.java') + '"')
+        $compileArgs += ('"' + (Join-Path $PSScriptRoot 'FacilitatorWarmth.java') + '"')
         $compileArgs += ('"' + (Join-Path $PSScriptRoot 'MeaningMinerSparseActivationSelector.java') + '"')
         # Own the handle before starting: very short-lived javac processes can
         # otherwise lose their exit status in Windows PowerShell Start-Process.
