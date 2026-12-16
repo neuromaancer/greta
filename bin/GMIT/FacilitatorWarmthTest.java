@@ -26,6 +26,9 @@ public final class FacilitatorWarmthTest {
         listen.holdEnd = 202;
         double before = .6;
         for (int f = 202; f <= 230; f++) { double now = listen.weight(f) + own.weight(f); require(now >= before - 1e-9 && now <= 1 + 1e-9, "listening flows into her own turn"); before = now; }
+        FacilitatorWarmth.parse("face\tsoft\t12=0.7,6=0.3,f6=0,f59=0.5\n");
+        try { FacilitatorWarmth.parse("face\tbad\t12=0.7,f3=0\n"); throw new AssertionError("jaw channel accepted"); }
+        catch (IllegalArgumentException expected) { }
         System.out.println("FacilitatorWarmthTest passed");
     }
     private static void require(boolean ok, String message) { if (!ok) throw new AssertionError(message); }

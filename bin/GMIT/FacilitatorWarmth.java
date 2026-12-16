@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  *   option TAB pause TAB 400                  (explicit pause in ms after the social part; 0 = Azure's own)
  *   option TAB prosody TAB rate="-10%"        (prosody attributes of the social part)
  *   option TAB listen TAB 0.6                 (strength of the listening expression)
- *   face TAB name TAB 12=0.5,6=0.4            (action unit = intensity 0..1)
+ *   face TAB name TAB 12=0.5,6=0.4,f59=0.5    (action unit = intensity 0..1; fN = factor 0..1 on FAP channel N)
  *   turn TAB event_id TAB face name TAB social text
  *   listen TAB event_id TAB face name         (patient turn: the facilitator shows the face while listening)
  * The expression is added after Greta's lip blender, so jaw, lip opening and protrusion keep their values.
@@ -61,6 +61,7 @@ final class FacilitatorWarmth {
     private static final Map<String, Entry> TURNS = new LinkedHashMap<>();
     private static final Map<String, String> LISTEN = new LinkedHashMap<>();
     private static final Map<String, Map<Integer, Double>> FACES = new LinkedHashMap<>();
+    private static final Map<String, Map<Integer, Double>> FACTORS = new LinkedHashMap<>();
     private static final Map<String, int[]> deltas = new LinkedHashMap<>();
     private static final List<Segment> segments = new ArrayList<>();
     static {
@@ -80,7 +81,7 @@ final class FacilitatorWarmth {
     static boolean enabled() { return !TURNS.isEmpty() || !LISTEN.isEmpty(); }
 
     static void parse(String text) {
-        TURNS.clear(); LISTEN.clear(); FACES.clear();
+        TURNS.clear(); LISTEN.clear(); FACES.clear(); FACTORS.clear();
         prosody = DEFAULT_PROSODY; pause = DEFAULT_PAUSE; listenStrength = .6;
         for (String line : text.split("\r?\n")) {
             if (line.trim().isEmpty() || line.startsWith("#")) continue;
@@ -93,14 +94,20 @@ final class FacilitatorWarmth {
             } else if ("listen".equals(cells[0]) && cells.length == 3 && FACES.containsKey(cells[2])) {
                 if (LISTEN.put(cells[1], cells[2]) != null) throw new IllegalArgumentException("Duplicate listening turn " + cells[1]);
             } else if ("face".equals(cells[0]) && cells.length == 3) {
-                Map<Integer, Double> units = new LinkedHashMap<>();
+                Map<Integer, Double> units = new LinkedHashMap<>(), factors = new LinkedHashMap<>();
                 for (String item : cells[2].split(",")) {
                     String[] pair = item.split("=");
                     double value = Double.parseDouble(pair[1]);
                     if (!(value >= 0 && value <= 1)) throw new IllegalArgumentException("Action unit outside [0,1]: " + item);
-                    units.put(Integer.valueOf(pair[0].trim()), value);
+                    String name = pair[0].trim();
+                    if (name.startsWith("f")) {
+                        int channel = Integer.parseInt(name.substring(1));
+                        if (!CHANNELS.contains(channel)) throw new IllegalArgumentException("Not an expression channel: " + item);
+                        factors.put(channel, value);
+                    } else units.put(Integer.valueOf(name), value);
                 }
                 FACES.put(cells[1], units);
+                FACTORS.put(cells[1], factors);
             } else if ("turn".equals(cells[0]) && cells.length == 4 && FACES.containsKey(cells[2]) && !cells[3].trim().isEmpty()) {
                 if (TURNS.put(cells[1], new Entry(cells[2], cells[3])) != null) throw new IllegalArgumentException("Duplicate warmth turn " + cells[1]);
             } else throw new IllegalArgumentException("Invalid warmth line: " + line);
@@ -170,10 +177,14 @@ final class FacilitatorWarmth {
             Method value = output.getClass().getMethod("getValue", int.class);
             int[] delta = new int[CHANNELS.size()];
             boolean any = false;
-            for (int i = 0; i < delta.length; i++) { delta[i] = ((Number)value.invoke(output, CHANNELS.get(i))).intValue(); any |= delta[i] != 0; }
+            for (int i = 0; i < delta.length; i++) {
+                Double factor = FACTORS.get(face.getKey()).get(CHANNELS.get(i));
+                delta[i] = (int)Math.round(((Number)value.invoke(output, CHANNELS.get(i))).intValue() * (factor == null ? 1 : factor));
+                any |= delta[i] != 0;
+            }
             if (!any) throw new IllegalStateException("Expression has no visible channel: " + face.getKey());
             deltas.put(face.getKey(), delta);
-            System.out.println("GMIT_WARMTH face=\"" + face.getKey() + "\" units=" + face.getValue() + " channels=" + CHANNELS + " delta=" + Arrays.toString(delta));
+            System.out.println("GMIT_WARMTH face=\"" + face.getKey() + "\" units=" + face.getValue() + " factors=" + FACTORS.get(face.getKey()) + " channels=" + CHANNELS + " delta=" + Arrays.toString(delta));
         }
     }
 
