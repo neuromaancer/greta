@@ -3,3 +3,16 @@
 One file per Greta module, written before the module is changed or ported: `<module>.md` (kebab-case of the
 Modular module name, e.g. `activemq-fap-sender.md`). How to write one, and the template: the `module-contract`
 skill (`.claude/skills/module-contract/SKILL.md`). Order of the modules: `../plan.md`.
+
+## Contracts
+
+Step 1 (bus), drafts of 2026-12-20, waiting for review. Capture C1 is described in the broker contract.
+
+| Module | Contract |
+|---|---|
+| ActiveMQ Embedded Broker | [activemq-embedded-broker.md](activemq-embedded-broker.md) (also the STOMP wire conventions) |
+| ActiveMQ Cancelable FML Receiver | [activemq-cancelable-fml-receiver.md](activemq-cancelable-fml-receiver.md) |
+| ActiveMQ FAP Sender | [activemq-fap-sender.md](activemq-fap-sender.md) |
+| ActiveMQ BAP Sender | [activemq-bap-sender.md](activemq-bap-sender.md) |
+| ActiveMQ Audio Sender | [activemq-audio-sender.md](activemq-audio-sender.md) |
+| ActiveMQ BML Callbacks Sender | [activemq-bml-callbacks-sender.md](activemq-bml-callbacks-sender.md) |
