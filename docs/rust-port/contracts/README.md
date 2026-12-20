@@ -22,3 +22,10 @@ Step 2 (launcher), reviewed by the maintainer on 2026-12-20:
 | What | Contract |
 |---|---|
 | `run.sh`, `run.bat`, `tests/wait_greta.py` | [run-scripts.md](run-scripts.md) (also what `greta-launcher` keeps, adds, drops) |
+
+Step 3 (TTS), drafts of 2026-12-20, waiting for review:
+
+| Module | Contract |
+|---|---|
+| AzureTTS Python worker (`azuretts_server.py`) | [azuretts-worker.md](azuretts-worker.md) (also what the Rust worker keeps, adds, drops) |
+| AzureTTS (Java module, worker side) | [azuretts.md](azuretts.md) (also the proposed `GRETA_TTS_WORKER` change) |
