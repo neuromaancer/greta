@@ -1,6 +1,7 @@
 # Rust port of Greta: plan
 
-Status: **draft, waiting for approval**. No port code is written before this plan is approved.
+Status: **approved** by the maintainer on 2026-12-20. The open questions of §9 are still open: each is settled
+before the step that depends on it, and the answer is recorded here.
 Date: 2026-12-20. Branch: `rust-port`.
 
 ## 1. Goal and fixed decisions
