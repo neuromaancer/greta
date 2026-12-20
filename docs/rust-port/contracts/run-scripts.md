@@ -1,6 +1,6 @@
 # Contract: run.sh / run.bat and the readiness check
 
-Status: draft (2026-12-20), waiting for review
+Status: reviewed (2026-12-20, by the maintainer)
 Source: `run.sh`, `run.bat` (repository root), `tests/wait_greta.py`; the CI's start and stop steps in
 `.github/workflows/tests.yml`. Not a Modular module: what `greta-launcher` (plan step 2) replaces.
 Observed on 2026-12-20 on macOS 27.3 arm64, Corretto 8u514, commit `ddd991ec` (observation O2 below).
@@ -97,9 +97,10 @@ the launcher's stdout/stderr (or a `--log` file), Java's exit code as its own.
 
 ## Open questions / unverified
 
-1. Refuse when the Java version is not 1.8, instead of warning? (Changes behaviour; proposed: keep the warning.)
-2. Refuse on 61616 too, or only on 61613? (61616 is also the port of the `ActiveMQ Broker` of the MODIFF_VQ config.)
+1. Refuse when the Java version is not 1.8, instead of warning? **Decided 2026-12-20: keep the warning.**
+2. Refuse on 61616 too, or only on 61613? **Decided 2026-12-20: both.**
 3. Windows: does killing Java also end its `uv`/Python children there? Observed only on macOS.
 4. If the launcher itself is killed with `SIGKILL` (or its console closed on Windows), Java is left running: no
-   portable way to prevent it without OS-specific code. Acceptable?
-5. CI (Windows, Linux) needs `tests.yml` to start Greta with the launcher; not decided (see the report).
+   portable way to prevent it without OS-specific code. **Accepted 2026-12-20** with the contract.
+5. CI (Windows, Linux) needs `tests.yml` to start Greta with the launcher. **Decided 2026-12-20: verify on macOS only
+   for now; Windows and Linux stay unverified; `tests.yml` unchanged.**

@@ -17,7 +17,7 @@ Step 1 (bus), reviewed by the maintainer on 2026-12-20. Capture C1 is described 
 | ActiveMQ Audio Sender | [activemq-audio-sender.md](activemq-audio-sender.md) |
 | ActiveMQ BML Callbacks Sender | [activemq-bml-callbacks-sender.md](activemq-bml-callbacks-sender.md) |
 
-Step 2 (launcher), draft of 2026-12-20, waiting for review:
+Step 2 (launcher), reviewed by the maintainer on 2026-12-20:
 
 | What | Contract |
 |---|---|
