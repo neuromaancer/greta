@@ -1,0 +1,278 @@
+# Rust port of Greta: plan
+
+Status: **draft, waiting for approval**. No port code is written before this plan is approved.
+Date: 2026-12-20. Branch: `rust-port`.
+
+## 1. Goal and fixed decisions
+
+A headless Rust core: **FML in, FAP/BAP frames and audio out**, replacing the Java modules one at a time. These
+decisions are taken; this plan does not revisit them.
+
+- **Scope.** No Swing window is ported. Python model inference stays Python (Sam VAP in TurnManagement,
+  MODIFF / MODIFF_VQ). MaryTTS is out of scope.
+- **Method.** Module by module. A Rust module runs next to the Java one and talks to it over the existing
+  ActiveMQ/TCP boundary; it replaces the Java module only once its output matches the golden references.
+- **Messages.** A STOMP client to the ActiveMQ broker (choice in §5).
+- **TTS.** One trait (text or SSML in, audio and phoneme timings out). Default: local CereProc through `bindgen`
+  bindings in a separate `-sys` crate behind a cargo feature. Azure optional. Both record and replay; CI replays
+  only. The CereProc SDK, voices and licences are proprietary: never committed, paths from the environment.
+- **Rendering.** Godot 4.x replaces Unity, on Windows, Linux and macOS. A thin GDScript client receives frames
+  over TCP or WebSocket (no godot-rust). Character assets in glTF.
+- **License.** GPL v3, `-only` or `-or-later` to be decided (§9, Q1).
+
+Working rules (also in `CLAUDE.md`): `rust-port` branch only, user's git identity only, no AI attribution; every
+dependency checked with `cargo search` and docs.rs before it is added; one module per commit series; anything not
+checked is marked **unverified**.
+
+## 2. What exists today
+
+Facts from the repository at `ec228eb3` (sources in brackets).
+
+**Pipeline** (`bin/Configurations/Minimal/minimal-headless-activemq.xml`): ActiveMQ Cancelable FML Receiver →
+Behavior Planner → Behavior Realizer → Animation / Face / Lip Model / Audio keyframe performers → Simple AU
+Performer → Lip Blender → MPEG4 Animatable, Frame Recorder and the ActiveMQ FAP, BAP, Audio and BML Callbacks
+Senders. TTS: AzureTTS, whose Python worker runs under `uv run`. Inside Greta, modules are connected in-process
+by Java interfaces (Modular connectors), not by the broker.
+
+**Bus** (`EmbeddedBroker.java`, `ActiveMQBase.java`, the config, `clients/python/greta_client/`):
+
+| What | Transport | Destination | Format |
+|---|---|---|---|
+| Greta modules ↔ broker | OpenWire, port **61616** | | JMS |
+| External clients ↔ broker | STOMP, port **61613** (embedded ActiveMQ, `activemq-all-5.15.10.jar`) | | STOMP; the Python client uses `stomp.py` |
+| FML in | | `/topic/greta.input.FML` | text, header `content-id` = request id; sent **without** `content-length` so ActiveMQ makes a JMS TextMessage (`client.py`: `auto_content_length=False`) |
+| Cancel | | `/topic/greta.input.cancel` | text: request id |
+| FAP frames | | `/topic/semaine.data.synthesis.lowlevel.video.FAP` | text: per frame a mask line then `frame value...` (`messages.py`, `parse_frames`) |
+| BAP frames | | `/topic/BAP` | same text format |
+| Audio | | `/topic/audio` | binary PCM (JMS BytesMessage); headers with spaces in their names: `start at`, `sample rate`, `sample size in bits`, `is big endian`, `channels`, `content-id` (`AudioSender.java`) |
+| Feedback | | `/topic/greta.output.feedback.BML` | headers `feedback-id`, `feedback-type` (`start`/`end`/`stopped`), `feedback-time` (ms) |
+
+Frames are 40 ms (25 fps, `FRAME_S = 0.04`). Request ids must not contain `_`, whitespace, `stop` or `renew`.
+Greta handles FMLs one at a time (`docs/choix-pont.md`). Unity uses Thrift instead: FAP 9700, BAP 9070, audio
+9007, commands 9912 (`BUILD.md`).
+
+**Existing Java ↔ bus cut points** (`auxiliary/ActiveMQ/.../semaine/`): FML (`FMLSender`, `FMLReceiver`,
+`CancelableFMLReceiver`), **BML** (`BMLSender`, `BMLReceiver`, through `BMLTranslator`), FAP and BAP (senders and
+receivers), audio (sender only), callbacks (senders and receivers). `KeyFrameSender` is an unfinished TODO with
+no receiver: **there is no usable cut point between the Realizer and the keyframe performers.**
+
+**TTS worker protocol** (`bin/Common/Data/AzureTTS/azuretts_server.py`): stdin
+`synth <voice> <audio_file_name> <nbytes>\n<SSML>`, stdout `viseme <ms> <id>` / `bookmark <name> <ms>` lines then
+`done` or `error <message>`. Replay files `tests/tts/<key>.{wav,events,ssml}`, key = first 16 hex digits of the
+SHA-256 of the adapted SSML (voice included).
+
+**CereProc** (`auxiliary/TTS/CereProc/`): the Java module loads `cerevoice_eng` (`.dll`, `.dylib`, `.so`) from
+`CEREPROC_DEPENDENCIES_PATH`, voices from `CEREPROC_VOICES_PATH` (`bin/Greta.ini`), and uses `CPRCEN_engine_new`,
+`CPRCEN_engine_load_voice`, `CPRCEN_engine_open_default_channel`, `CPRCEN_engine_channel_speak`,
+`CPRC_abuf_*` (audio and its phone / word / mark transcription), `CPRCEN_engine_channel_interrupt_legacy`.
+
+**Tests**: client unit tests (`uv run pytest`), config loading (`tests/test_configs.py`), and 16 reference FML
+compared with `tests/golden/` under `tests/tolerances.toml` (BAP values ±3000, FAP ±150 during speech, ±1 frame,
+eyes ignored, audio duration ±0.05 s). Goldens were recorded on Windows with AzureTTS; CI replays the TTS on
+Windows and Linux. **macOS is not covered** by `BUILD.md` or the CI.
+
+## 3. Module inventory and recommendation
+
+From `uv run python tools/module_inventory.py` (run 2026-12-20). "Supported" = number of the 5 supported configs
+(`tests/supported_configs.txt`) that need the project; the 4 minimal configs plus
+`20260731- Greta - Expé Joel_MODIFF_VQ.xml` (below "MODIFF_VQ config"). Java line counts exclude tests.
+
+Recommendations: **Port** (to Rust, in the step given in §6), **Keep Java** (stays as it is for now),
+**Keep Python** (model inference), **Drop** (not ported; archived by the `docs/attic.md` procedure when the user
+decides, independent of the port).
+
+### 3.1 The headless core (the four minimal configs)
+
+| Project | Supported | Java lines | Modular modules (supported configs) | Recommendation | Why |
+|---|---|---|---|---|---|
+| `core/MPEG4` | 5 | 4,793 | Lip Blender, MPEG4 Animatable, Frame Recorder | **Port** (types in step 1, the rest in step 7) | FAP/BAP frame types are the output format of the whole core |
+| `auxiliary/ActiveMQ` | 5 | 5,386 | FML receiver, FAP/BAP/Audio/Callbacks senders, Embedded Broker | **Port** the message formats (step 1); **Keep Java** modules as the bridge | Their wire formats are the contract between Rust and Java during the whole transition; the broker question is Q4 |
+| `core/Intentions` | 5 | 2,111 | (FML File Reader is Swing) | **Port** (step 6) | FML parsing, needed by the Planner. The file-reader window is not ported |
+| `core/BehaviorPlanner` | 5 | 6,758 | Behavior Planner | **Port** (step 6) | FML → BML, data driven (lexicon XML); BML cut point exists |
+| `core/Signals` | 5 | 18,557 | Face / Audio keyframe performers, Simple AU Performer | **Port** (step 7, BML part in step 6) | Signal model and BML translation, needed by Planner and Realizer |
+| `core/BehaviorRealizer` | 5 | 6,367 | Behavior Realizer | **Port** (step 7) | BML → keyframes, TTS, callbacks. Highest risk (timing, history of the gaze bug) |
+| `core/BodyAnimationPerformer` | 5 | 6,137 | Animation Keyframe Performer | **Port** (step 7) | Body keyframes → BAP |
+| `core/AnimationCore` | 5 | 11,307 | (library) | **Port** what step 7 needs | Skeleton and IK used by body animation |
+| `auxiliary/AnimationDynamics` | 5 | 74,988 | (library) | **Port** what step 7 needs | Needed by BodyAnimationPerformer. Size suggests a bundled third-party library: **unverified**, to check before step 7 (Q13) |
+| `core/LipModel` | 5 | 2,797 | Lip Model | **Port** (step 7) | Phonemes → lip FAP |
+| `core/Feedbacks` | 5 | 1,747 | (Feedbacks window, MODIFF_VQ config only) | **Port** the callback logic with the Realizer (step 7); window not ported | Start/end/stopped feedback is part of the output |
+| `core/Util` | 5 | 20,502 | Character Manager, Environment | **Port in parts**, inside the crates that need them | IDs, clock, ini and XML helpers; no big-bang port |
+| `core/Utilx` | 5 | 9,621 | Ini Manager, Logs, Log Frame, TTS controller | **Keep Java** (Swing); the few non-GUI behaviours move into the launcher/config of the Rust core | GUI is out of scope |
+| `auxiliary/TTS/AzureTTS` | 4 | 1,483 | AzureTTS | **Port** the interface: `greta-tts` trait + `greta-tts-azure`; **Keep Python** worker for Azure itself | No official Azure Speech SDK for Rust (**unverified**); the worker protocol is already a process boundary |
+| `auxiliary/SocialParameters` | 5 | 787 | (compile dependency of ActiveMQ, EmotionML, Thrift) | **Keep Java**; port only if the Planner needs it (check in step 6's contract) | Not on the data path as far as checked (**unverified**) |
+| `auxiliary/EmotionML` | 5 | 269 | (compile dependency of ActiveMQ) | **Keep Java**, not ported | No supported config uses its modules |
+| `auxiliary/GretaFurhatInterface` | 4 | 1,811 | (compile dependency of AzureTTS, CereProc) | **Keep Java**, not ported | Furhat output is outside the headless core (Q15) |
+| `auxiliary/Thrift` | 2 | 9,385 | Thrift FAP/BAP/Audio senders, Command Receiver | **Keep Java** until the Godot renderer replaces Unity, then **Drop** with the Unity configs | Unity bridge only |
+
+### 3.2 Only the MODIFF_VQ config
+
+All **Keep Java** (or **Keep Python** for the models) for now: this experiment config uses a separate broker
+(`ActiveMQ Broker`), CereProc, Ogre and sensors, and is not on the headless core's path (Q6).
+
+| Project | Modules | Recommendation |
+|---|---|---|
+| `auxiliary/MODIFF_VQ` | MODIFF_VQ | Keep Python model, Keep Java glue |
+| `auxiliary/TurnManagement` | TurnManagementModel | Keep Python (Sam VAP), Keep Java glue |
+| `auxiliary/TTS/CereProc` | CereProc | **Port** as the default TTS implementation of `greta-tts` (step 4); the Java module stays for this config |
+| `auxiliary/OgrePlayer` | Ogre Player | Keep Java; replaced by Godot later (user decision) |
+| `core/GestureAnimation`, `auxiliary/BVHMocap` | (libraries of the config) | Keep Java |
+| `auxiliary/DeepASR`, `LLM`, `MeaningMiner`, `Microphone`, `Microsaccade`, `OSC`, `OpenFaceFix`, `Incrementality` | DeepGram, MI Counselor RL, Microphone, Microsaccade, OpenFace2 reader, … | Keep Java |
+| `core/Interruptions` | (compile dependency of Incrementality) | Keep Java |
+
+### 3.3 Needed by no supported config
+
+`tools/module_inventory.py` marks these "can be archived": `core/ListenerIntentPlanner`, `core/SubjectPlanner`,
+`auxiliary/ASAP`, `auxiliary/MODIFF`, `auxiliary/SampleModule`, `auxiliary/TTS/MaryTTS`, `tools/CorrectionMesh`,
+`tools/Editors`, `tools/GestureAnimationEditor`. **Drop**: not ported; archiving them is a separate decision.
+
+## 4. Architecture of the port
+
+```
+rust/crates/greta-bus            STOMP client, message types and their text/binary codecs, capture tool
+rust/crates/greta-launcher       starts Greta and the Rust modules, one instance only, readiness, clean stop
+rust/crates/greta-tts            TTS trait, replay and record, worker-protocol server
+rust/crates/greta-tts-cereproc-sys   bindgen bindings to cerevoice_eng (feature `cereproc` of greta-tts)
+rust/crates/greta-tts-azure      optional Azure implementation (through the Python worker first)
+renderer/godot/                  Godot 4 project: thin GDScript client, glTF character
+```
+
+Crates for the Planner and the Realizer are added when their step starts (names decided then).
+
+**Side by side.** A Rust module under test never publishes on the destination its Java counterpart uses. It
+publishes on a shadow destination (proposed: the same name prefixed with `greta.shadow.`), with the same request
+id. A comparator subscribes to both and compares them with the reference harness (`tests/reference.py`) and the
+unchanged `tests/tolerances.toml`. The switch to the Rust module is a separate commit that changes the config,
+done only after the golden tests pass with the Rust module in place. Rust-port configs go in a new folder
+(proposed: `bin/Configurations/RustPort/`), the minimal configs stay as they are.
+
+**Message codecs.** Exactly the formats of §2. Text frames must survive round-trips byte for byte; tests use
+messages captured from a running Greta, kept as fixtures.
+
+**TTS trait** (proposal, decided in step 3's contract): input = text or SSML plus voice; output = audio (PCM and
+format), timed units (phoneme or viseme with start and end), marks (bookmark name and time). Azure gives visemes,
+CereProc phones: the trait carries both and the consumer maps them, as the Java modules do. Every implementation
+can run in record mode (writes `<key>.wav`, `<key>.events`, `<key>.ssml`) and replay mode (reads them; an unknown
+key is an error, never silence), with the same file format and key as `tests/tts/` so the existing recordings
+keep working.
+
+**CereProc `-sys` crate.** `build.rs` runs bindgen on the SDK header and links `cerevoice_eng` from
+`CEREPROC_SDK_DIR`; voice and licence come from `CEREPROC_VOICE` and `CEREPROC_LICENSE` at run time. Without the
+`cereproc` feature nothing of it is compiled, so CI and contributors without the SDK build everything else.
+Header and library names are to be read from the SDK when the user provides it (**unverified**). bindgen needs
+libclang on every build machine that enables the feature.
+
+**Launcher.** Replaces `run.sh`/`run.bat` and the remaining `.bat`/`cmd.exe` calls on the core's path: resolves the
+config alias, checks JDK 8 and uv, refuses to start when port 61613 already listens, starts
+`java -Dfile.encoding=UTF-8 -jar Modular.jar <config>` in `bin/` and the Rust modules, waits for readiness the way
+`tests/wait_greta.py` does, forwards logs, stops every child on exit. The shell scripts stay until the user
+retires them.
+
+**Renderer.** The Godot client never speaks STOMP. A small Rust bridge (in `greta-bus`) subscribes to the FAP,
+BAP, audio and feedback topics and serves them to Godot over a local WebSocket (Godot 4 has `WebSocketPeer` and
+`StreamPeerTCP`): JSON frames for FAP/BAP, binary chunks for audio, with the 40 ms frame number so Godot can
+buffer ~100 ms as `docs/choix-pont.md` measured. Godot 4.8 is the current stable release (godotengine.org
+download archive, checked 2026-12-20); the version is pinned when the renderer step starts.
+
+## 5. STOMP client: `async-stomp`
+
+Checked 2026-12-20 with `cargo search`, `cargo info`, the crates.io API, GitHub, and by reading both crates'
+source (`frame.rs`/`client.rs` of async-stomp 0.7.0, `codec.rs`/`parser.rs` of iridium-stomp 0.6.0).
+
+What Greta needs from the client, from §2: STOMP 1.2 against ActiveMQ 5.15; **text SEND frames without
+`content-length`** (or the FML arrives as a BytesMessage and the Java `TextReceiver` cannot read it); binary
+MESSAGE bodies read through `content-length` (audio); custom headers on SEND and all headers readable on MESSAGE,
+including names with spaces (`start at`); topics; heart-beating; tokio.
+
+| | async-stomp 0.7.0 | iridium-stomp 0.6.0 |
+|---|---|---|
+| License (crate) | EUPL-1.2 | MIT (the GitHub repository now shows Apache-2.0: **unverified** which applies to later versions) |
+| First release / latest | 2024-10-29 / 2026-09-15 (8 versions) | 2026-01-14 / 2026-09-18 (10 versions) |
+| Downloads (total / 90 days) | 42,589 / 19,049 | 825 / 284 |
+| Repository | 7 contributors, 0 open issues or PRs, last push 2026-09-17 | 5 contributors (one author with 148 commits), 22 open issues or PRs, last push 2026-11-12, fixes merged after 0.6.0 (duplicate subscribe, heartbeat shutdown) not yet released |
+| Text SEND without `content-length` | yes: added only when the body contains NUL, with a comment about ActiveMQ's text/binary mapping | yes: added when the body contains NUL or is not UTF-8 |
+| Header names with spaces, STOMP 1.2 escapes | yes / yes | yes / yes |
+| ActiveMQ coverage | `tests/activemq.rs` regression tests | none found |
+| Level | low-level stream/sink of frames; reconnection is ours to write | higher level: connection, subscriptions, retry and reconnection |
+| Dependencies of note | rustls, tokio-rustls, webpki-roots always compiled (TLS unused here) | tracing, thiserror; MSRV 1.88 |
+| `unsafe` in `src/` | none | none |
+
+**Choice: `async-stomp`**, behind `greta-bus`'s own small client interface so it can be swapped without touching
+the modules. Reasons: it is the one tested against ActiveMQ and states the exact `content-length` rule Greta's
+FML path depends on; longer release history and far wider use; no open issues. Costs: we write reconnection
+ourselves (the Python client has none either), TLS dependencies we do not use, one main maintainer. The version is
+re-checked when step 1 adds it.
+
+**Condition:** EUPL-1.2 in a GPL v3 program. EUPL-1.2 lists GPL v3 among its compatible licences, which as I read
+it allows distributing the combined work under GPL v3; this is not legal advice and needs the user's decision
+(Q2). If it is refused, iridium-stomp is the fallback, after its next release and after confirming its license.
+
+## 6. Order of work and how each step is verified
+
+Each step: contract first (`module-contract`), tests first (`test-driven-development`), its own commit series,
+Rust gates (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`) and `uv run pytest`
+before every commit; reference tests whenever what runs changes.
+
+| Step | Work | Java replaced | Verified by |
+|---|---|---|---|
+| 0 | Skills, `CLAUDE.md`, this plan, empty workspace (done in this phase) | none | `cargo build`, fmt, clippy, test; `quick_validate.py` on every skill |
+| 1 | Rust CI job (fmt, clippy, test on Windows, Linux, macOS) and **`greta-bus`**: codecs for every message of §2, STOMP client, a capture tool equivalent to `clients/python` | none | Codec tests on fixtures captured from Greta (round-trip byte for byte). With Greta running: the Rust capture of the 16 FML passes the same comparison against `tests/golden/` as the Python capture (the capture format or a converter is decided in the contract) |
+| 2 | **`greta-launcher`** for the test path | `run.sh`/`run.bat` on the test path (scripts kept) | CI starts Greta with the launcher on Windows and Linux; the 16 reference tests pass; a second instance is refused while 61613 listens; every child stops on exit |
+| 3 | **`greta-tts`**: trait, replay and record in the `tests/tts/` format, and a worker binary speaking the AzureTTS stdin/stdout protocol | the Python worker, in replay mode only | Replay unit tests: for every entry of `tests/tts/`, same WAV bytes and events as the files. Then CI runs Greta with the Rust worker in replay mode: 16 reference tests pass with goldens and tolerances untouched. Needs a Java change to make the worker command configurable (Q3) |
+| 4 | **`greta-tts-cereproc-sys`** + CereProc implementation (feature `cereproc`), record and replay | none in CI | Builds with and without the feature; locally with the SDK: synthesis of the test sentences, phone timings compared with the Java CereProc module on the same text. CI: replay only. No CereProc golden exists yet (Q7) |
+| 5 | **Godot renderer**: WebSocket bridge in `greta-bus`, GDScript client, glTF character (parallel track, independent of 6–7) | Thrift/Unity, when the user decides | Bridge unit tests on fixtures; Godot plays `tests/play.py` output on Windows, Linux, macOS (manual check, recorded); frame timing within the ~100 ms buffer |
+| 6 | **Behavior Planner** (FML → BML), with the FML/intentions and signal/BML parts it needs | Behavior Planner | First a **loopback check with Java only**: Java Planner → `BMLSender` → `BMLReceiver` → Java Realizer must pass the 16 reference tests, or the BML cut point loses information and we stop (Q11). Then the Rust Planner side by side (its BML vs the Java BML on the same requests), then Rust Planner → Java Realizer passes the 16 reference tests |
+| 7 | **Realizer and performers** (BML → keyframes → FAP/BAP/audio/feedback), with LipModel, body animation and the MPEG4 frame output, as one unit because no keyframe cut point exists | Behavior Realizer, keyframe performers, Lip Model, Lip Blender, Simple AU Performer, the parts of MPEG4 Animatable on the output path | Sub-steps unit-tested against fixtures recorded from Java (how to record keyframes without changing Java behaviour: Q12). Side by side on shadow topics, then the 16 reference tests with the Rust core producing every frame |
+| 8 | **Headless core in Rust end to end** on the `minimal-headless-activemq` path | the remaining Java on that path (the broker per Q4) | 16 reference tests on Windows and Linux in CI, plus macOS for the Rust side; the Java configs still pass, for comparison |
+| 9 | Retirement | Java modules of the core, Thrift, Unity configs | User decision; `docs/attic.md` procedure, `tests/test_configs.py` |
+
+Order rationale: the bus and its formats come first because every later comparison runs through them; the
+launcher and TTS replay make Rust part of the CI run early without touching Greta's behaviour; the Planner comes
+before the Realizer because a lossless cut point (BML) already exists between them, while the Realizer has none
+and must move with its performers.
+
+## 7. Verification, in general
+
+- **Goldens are the specification.** No step re-records `tests/golden` or `tests/tts` or loosens
+  `tests/tolerances.toml` (`golden-rules`); a Rust module that needs a looser tolerance does not match yet.
+- **Three layers** as in `CLAUDE.md`, plus the Rust gates; the Rust CI job runs on Windows, Linux and macOS, the
+  Greta reference job on Windows and Linux as today.
+- **Fixtures** are recorded from a running Greta, never written by hand, kept small, and their origin (FML,
+  commit) noted next to them.
+- **Side-by-side runs** report differences per stream with the same messages as `tests/test_reference.py`.
+
+## 8. Not in this plan
+
+Swing windows; MaryTTS; Python model inference (Sam VAP, MODIFF, MODIFF_VQ); the MODIFF_VQ config's sensors, ASR,
+LLM and Ogre modules; archiving unused modules (§3.3), which is independent of the port.
+
+## 9. Open questions
+
+1. **License field**: `GPL-3.0-only` or `GPL-3.0-or-later`? Found: `LICENSE` is the GPL v3 text; the NetBeans
+   header template `license-greta.txt` says "version 3 of the License, or (at your option) any later version";
+   901 Java files still carry the LGPL-v3-or-later header from before the 2024 relicensing; `README.md` says
+   `master` is GPL v3. The workspace leaves `license` unset until you decide.
+2. **EUPL-1.2 dependency** (`async-stomp`) in the GPL v3 program: acceptable? Otherwise iridium-stomp (§5).
+3. **TTS boundary**: may step 3 use the AzureTTS worker's stdin/stdout protocol as the first Rust replacement
+   point? It is an existing process boundary but not ActiveMQ/TCP, and it needs a small Java change (worker
+   command configurable instead of fixed `uv run python azuretts_server.py`).
+4. **Broker in the end state**: keep the Java embedded ActiveMQ as a separate process, run a standalone ActiveMQ
+   Classic, or replace it (a Rust or other STOMP broker)? Until decided, the Java broker stays.
+5. **Godot assets**: where does the glTF character come from (the Unity project `isir/gretaUnity`, Ogre meshes?),
+   under which license, and who owns the FAP/BAP → blendshape and bone mapping that Unity holds today?
+6. **MODIFF_VQ config**: stays on Java for the whole port, or does it have to move to the Rust core too?
+7. **CereProc as default TTS**: the goldens are Azure recordings. Making CereProc the default of the Rust core
+   needs new references recorded by you (`golden-rules`). Which SDK version and platforms, and can the CI ever
+   use it (licence)?
+8. **macOS**: Greta's Java side is not supported on macOS in `BUILD.md` or the CI (JDK 8 on Apple Silicon not
+   checked: **unverified**). Should macOS be added to the Greta CI, or only to the Rust job?
+9. **CI**: may step 1 add a Rust job to `.github/workflows/tests.yml`?
+10. **Toolchain**: edition 2024 is used; pin a toolchain (`rust-toolchain.toml`) and an MSRV, or follow stable?
+11. **BML cut point**: if the Java-only loopback (step 6) fails the reference tests, fix the Java BML translation
+    first (a behaviour change, so its own decision) or port Planner and Realizer together?
+12. **Keyframe fixtures for step 7**: allow a test-only Java addition that dumps keyframes (no behaviour change),
+    or rely only on end-to-end comparison?
+13. **`auxiliary/AnimationDynamics`** is 74,988 Java lines: what is it (bundled third-party library?), and what is
+    its license? To check before step 7.
+14. **Configs**: add the Rust-port configs to `tests/supported_configs.txt` as they appear?
+15. **Furhat** (`GretaFurhatInterface`, needed to compile AzureTTS and CereProc): out of scope for the Rust core?
+16. **Shadow destination naming** (`greta.shadow.<topic>`): fine, or another convention?
