@@ -1,2 +1,4 @@
-//! Text-to-speech trait (text or SSML in, audio and phoneme timings out), with recording and
-//! replay. Empty until docs/rust-port/plan.md is approved.
+//! Text-to-speech for the Rust port: the AzureTTS worker protocol, replay of `tests/tts/`, and (later) synthesizers.
+//! Formats: docs/rust-port/contracts/azuretts-worker.md.
+
+pub mod ssml;
