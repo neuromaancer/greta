@@ -75,6 +75,11 @@ impl Recording {
         frames::encode(&self.bap)
     }
 
+    /// Total duration of the request's audio, seconds.
+    pub fn audio_s(&self) -> f64 {
+        self.audio.iter().map(|(_, duration)| duration).sum()
+    }
+
     /// One line `<start s> <duration s>` per audio message.
     pub fn audio_text(&self) -> String {
         self.audio
@@ -159,6 +164,16 @@ mod tests {
         assert_eq!(rec.baps_text(), "\n1 0 \n10 -7 \n");
         assert_eq!(rec.audio_text(), "0.4 1\n");
         assert_eq!(rec.end(), None);
+    }
+
+    #[test]
+    fn audio_duration_adds_up_the_requests_audio_messages() {
+        let mut rec = Recording::new(&id("r1"));
+        assert_eq!(rec.audio_s(), 0.0);
+        rec.feed(&audio("r1", 0.4, 32_000));
+        rec.feed(&audio("r2", 0.9, 16_000));
+        rec.feed(&audio("r1", 1.4, 16_000));
+        assert_eq!(rec.audio_s(), 1.5);
     }
 
     #[test]
