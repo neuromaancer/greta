@@ -58,8 +58,8 @@ Every reference test waits for `end`/`stopped` (`tests/reference.py`, `capture`:
 
 ## Known bugs (kept by the port)
 
-- **A zero-length request can get `dead` instead of `start` and `end`** (found 2026-12-20, root cause established
-  without changing Java). A `<laugh>` produces no audio and no animation, so its request starts and ends at the same
+- **Fixed 2026-12-20 (commit `a9cb6125`, contract `behavior-realizer-callbacks.md`)**: a zero-length request
+  could get `dead` instead of `start` and `end` (found 2026-12-20, root cause established without changing Java). A `<laugh>` produces no audio and no animation, so its request starts and ends at the same
   time. The Realizer computes that time, sends the keyframes to the performers, and only then registers the request
   (`Realizer.java:230`, `:241`). If Greta's clock has moved on in between, `CallbackSender.addAnimation` finds
   `now > end` and sends **`dead`** (`CallbackSender.java:81-95`); otherwise the request waits in the pending list and

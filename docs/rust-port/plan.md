@@ -344,7 +344,8 @@ its contracts and the maintainer's review.
 - That failure is **pre-existing** and intermittent: a laugh after a sentence loses its `end` in 3/10 rounds with the
   Rust worker, 3/10 with the Python worker, 6/10 with `run.sh` and the Python worker. **Root cause** (2026-12-20): a
   zero-length request registered after Greta's clock passed its start gets `dead` instead of `start`/`end`
-  (`CallbackSender.java:81-95`); clients wait for `end`. Details: BML Callbacks Sender contract, known bugs. Not fixed
-  (a behaviour change of the Java Realizer: the maintainer's decision).
+  (`CallbackSender.java:81-95`); clients wait for `end`. **Fixed** with the maintainer's approval (commit `a9cb6125`,
+  contract `behavior-realizer-callbacks.md`): a live regression test failed before and passes after; with `run.sh`,
+  20/20 requests end (was 6/10 laughs lost); the 16 reference tests pass. The Rust Realizer (step 7) keeps the rule.
 - **Not verified**: Windows, Linux; Azure synthesis and record mode (no synthesizer in Rust yet, by design).
 

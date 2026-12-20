@@ -29,7 +29,7 @@ ends, from the times the Realizer computed for it.
 |---|---|
 | registered before its start | pending; the thread (`:195-276`, 1 ms loop) sends `start` once `now > start`, then `end` once `now > end` (both in the same pass for a zero-length request) |
 | registered after its start, before its end | `start` at once, then `end` from the thread (`:96-112`) |
-| registered after its end | **`dead`** (`:81-95`) |
+| registered after its end | **`dead`** (`:81-95`), except a zero-length request since the fix: started |
 | stopped while pending | `dead` (`:151-163`) |
 | stopped while started | `stopped` (`:164-179`) |
 
@@ -44,6 +44,10 @@ Callbacks Sender). Clients wait for `end` and time out; the reference `10-rire` 
 registration: it is treated as started (`start` at once, `end` from the thread's next pass), which is what happens
 when the clock did not move. Requests with a real duration registered after their end still get `dead`. Nothing else
 changes: no frames, no audio, no timing of other requests.
+
+**Done** in commit `a9cb6125`. Before: the regression test failed ("round 3, 10-rire: [Dead]"); `run.sh` with
+the Python worker lost 6/10 laughs. After: the test passed twice; `run.sh`, 10 rounds: 20/20 requests ended, 20 `start`,
+20 `end`, no `dead`; 16 reference and 6 config tests pass.
 
 **Checked by**: a live regression test (`rust/crates/greta-bus/tests/live.rs`, 10 rounds of `09` then `10`, every
 request must get exactly `start` then `end`), failing before the change and passing after; the 16 reference tests.
