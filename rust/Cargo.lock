@@ -323,6 +323,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "greta-core"
+version = "0.0.0"
+
+[[package]]
 name = "greta-launcher"
 version = "0.0.0"
 dependencies = [

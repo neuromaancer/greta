@@ -1,0 +1,9 @@
+[package]
+name = "greta-core"
+description = "Headless core of Greta in Rust: FML to intentions, planning, realization (docs/rust-port/plans/)."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
