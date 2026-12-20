@@ -1,6 +1,6 @@
 # Contract: ActiveMQ Embedded Broker
 
-Status: draft (2026-12-20), waiting for review
+Status: reviewed (2026-12-20, by the maintainer)
 Source: `auxiliary/ActiveMQ/src/greta/auxiliary/activemq/EmbeddedBroker.java` (class
 `greta.auxiliary.activemq.EmbeddedBroker`), jar `bin/Common/Lib/Internal/ActiveMQ.jar`; Modular lib `greta_activemq`,
 which depends on `ext_activemq-all` = `bin/Common/Lib/External/activemq-all-5.15.10.jar` (`bin/Modular.xml:1255-1256`).

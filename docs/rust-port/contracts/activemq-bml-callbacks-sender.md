@@ -1,6 +1,6 @@
 # Contract: ActiveMQ BML Callbacks Sender
 
-Status: draft (2026-12-20), waiting for review
+Status: reviewed (2026-12-20, by the maintainer)
 Source: `auxiliary/ActiveMQ/src/greta/auxiliary/activemq/semaine/BMLCallbacksSender.java` (class
 `greta.auxiliary.activemq.semaine.BMLCallbacksSender`); base classes `TextSender`, `Sender`, `WhiteBoard`. Jar
 `ActiveMQ.jar`, Modular lib `greta_activemq`. Callback types produced by

@@ -1,6 +1,6 @@
 # Contract: ActiveMQ FAP Sender
 
-Status: draft (2026-12-20), waiting for review
+Status: reviewed (2026-12-20, by the maintainer)
 Source: `auxiliary/ActiveMQ/src/greta/auxiliary/activemq/semaine/FAPSender.java` (class
 `greta.auxiliary.activemq.semaine.FAPSender`), with `FapCommander.java`; base classes `TextSender`, `Sender`,
 `WhiteBoard`; frame text from `core/Util/src/greta/core/util/animationparameters/AnimationParametersFrame.java`.

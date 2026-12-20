@@ -1,6 +1,6 @@
 # Contract: ActiveMQ Cancelable FML Receiver
 
-Status: draft (2026-12-20), waiting for review
+Status: reviewed (2026-12-20, by the maintainer)
 Source: `auxiliary/ActiveMQ/src/greta/auxiliary/activemq/semaine/CancelableFMLReceiver.java` (class
 `greta.auxiliary.activemq.semaine.CancelableFMLReceiver`), base classes `TextReceiver`, `Receiver`, `WhiteBoard`,
 `ActiveMQBase` in the same package; jar `ActiveMQ.jar`, Modular lib `greta_activemq`.

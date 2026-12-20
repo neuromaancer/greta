@@ -6,7 +6,7 @@ skill (`.claude/skills/module-contract/SKILL.md`). Order of the modules: `../pla
 
 ## Contracts
 
-Step 1 (bus), drafts of 2026-12-20, waiting for review. Capture C1 is described in the broker contract.
+Step 1 (bus), reviewed by the maintainer on 2026-12-20. Capture C1 is described in the broker contract.
 
 | Module | Contract |
 |---|---|

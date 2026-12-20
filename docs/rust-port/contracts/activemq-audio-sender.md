@@ -1,6 +1,6 @@
 # Contract: ActiveMQ Audio Sender
 
-Status: draft (2026-12-20), waiting for review
+Status: reviewed (2026-12-20, by the maintainer)
 Source: `auxiliary/ActiveMQ/src/greta/auxiliary/activemq/semaine/AudioSender.java` (class
 `greta.auxiliary.activemq.semaine.AudioSender`); base classes `Sender`, `WhiteBoard`. Jar `ActiveMQ.jar`, Modular lib
 `greta_activemq`.
