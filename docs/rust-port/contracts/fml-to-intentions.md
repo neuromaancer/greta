@@ -102,3 +102,7 @@ Indirectly by every reference test (speech text decides the TTS key; marks and f
 ## Open questions / unverified
 
 1. `null` intention when `type` is missing (depends on the XML library returning the interned `""`).
+   No test reaches it (only the laugh lacks `type`, and it has its own branch, `:154`). Java's behaviour then is not
+   measured (probably an exception and a lost request). **Proposed (relayed 2026-12-20 by the session "Rust 性能提升评估"
+   on the maintainer's behalf, not yet confirmed directly):** out of stage 1; the Rust core logs an error and drops
+   such a request (**unverified** against Java).
