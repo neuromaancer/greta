@@ -48,6 +48,12 @@ Run them in this order; each one is cheaper than the next and catches different 
    GRETA_REQUIRED=1 uv run pytest tests/          # ~2 min; without GRETA_REQUIRED a missing Greta only skips
    ```
    PowerShell: `$env:GRETA_TTS_REPLAY = "tests/tts"; .\run.bat minimal-headless-activemq`.
+   With Greta running, the Rust bus checks too (ignored by a plain `cargo test`):
+   ```bash
+   (cd rust && cargo test -p greta-bus --test live -- --ignored --test-threads=1)
+   (cd rust && cargo run -q -p greta-bus --bin greta-capture -- --out /tmp/cap ../tests/fml/*.xml)
+   uv run python rust/crates/greta-bus/scripts/compare_golden.py /tmp/cap   # Rust captures vs tests/golden
+   ```
    No display (SSH, CI): `xvfb-run -a ./run.sh ...`. Stop the Greta you started when you are done (by its PID).
 
 Before any commit on this branch, run the unit layer; run layers 2–3 too when the change can affect the

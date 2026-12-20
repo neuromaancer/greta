@@ -288,3 +288,18 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
 14. **Configs**: add the Rust-port configs to `tests/supported_configs.txt` as they appear?
 15. **Furhat** (`GretaFurhatInterface`, needed to compile AzureTTS and CereProc): out of scope for the Rust core?
 16. **Shadow destination naming** (`greta.shadow.<topic>`): fine, or another convention?
+
+## 10. Progress
+
+**Step 1 (bus), done 2026-12-20** (on `rust-port`, not pushed):
+- Contracts of the six bus modules, reviewed (`docs/rust-port/contracts/`).
+- `.github/workflows/rust.yml`; its three commands pass locally. It runs on GitHub only once pushed: **not run yet**.
+- `greta-bus`: frame text codec, every message of the contracts, FML and cancel requests (Python client rules),
+  the `async-stomp` adapter, `BusClient`, `Recording` and the `greta-capture` tool; 33 unit tests, 11 fixture tests
+  on frames recorded from Greta (`crates/greta-bus/tests/fixtures/`), 2 live tests (ignored without Greta).
+- Verified on macOS arm64 against `minimal-headless-activemq` (replayed TTS): the live tests pass, and the Rust
+  captures of the 16 reference FML match `tests/golden/` through the unchanged `tests/reference.py` and
+  `tests/tolerances.toml` (16/16; the same captures under wrong names: 0/3).
+- **Not verified**: the live tests and the golden comparison on Windows and Linux (no Greta in `rust.yml`).
+- Still open for later steps: whether a Rust sender must emit the SEMAINE command topic (FAP/BAP contracts, step 7).
+
