@@ -16,3 +16,9 @@ Step 1 (bus), reviewed by the maintainer on 2026-12-20. Capture C1 is described 
 | ActiveMQ BAP Sender | [activemq-bap-sender.md](activemq-bap-sender.md) |
 | ActiveMQ Audio Sender | [activemq-audio-sender.md](activemq-audio-sender.md) |
 | ActiveMQ BML Callbacks Sender | [activemq-bml-callbacks-sender.md](activemq-bml-callbacks-sender.md) |
+
+Step 2 (launcher), draft of 2026-12-20, waiting for review:
+
+| What | Contract |
+|---|---|
+| `run.sh`, `run.bat`, `tests/wait_greta.py` | [run-scripts.md](run-scripts.md) (also what `greta-launcher` keeps, adds, drops) |
