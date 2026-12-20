@@ -254,3 +254,22 @@ fn send_frame_has_no_content_length_for_a_text_body() {
     assert!(!text.contains("content-length"), "{text:?}");
     assert!(text.ends_with("\n\n<fml-apml id=\"fx03\"/>\0"), "{text:?}");
 }
+
+#[test]
+fn recording_the_whole_request_keeps_its_own_frames_and_audio() {
+    use greta_bus::capture::Recording;
+    let mut rec = Recording::new(&RequestId::new("fx03").unwrap());
+    let mut ended = false;
+    for frame in frames_of("request-03.stomp") {
+        let msg = decode_frame(&Topics::default(), &frame.content)
+            .unwrap()
+            .unwrap();
+        ended = rec.feed(&msg);
+    }
+    assert!(ended);
+    assert_eq!(rec.end(), Some("end"));
+    // 59 FAP messages, minus the idle one of the previous request; 63 BAP; one audio of 65,246 bytes.
+    assert_eq!(frames::decode(&rec.faps_text()).unwrap().len(), 58);
+    assert_eq!(frames::decode(&rec.baps_text()).unwrap().len(), 63);
+    assert_eq!(rec.audio_text(), "13.671 2.0389375\n");
+}
