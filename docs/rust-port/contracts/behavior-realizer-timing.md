@@ -78,8 +78,8 @@ No new golden file; the tolerance applies to this side-by-side check only, not t
 Rust core's own jitter on the worst FML. Alternative to decide: compare with the range of several Java runs
 (within 40 ms of [min, max]).
 
-**Proposed answers relayed 2026-12-20 by the session "Rust 性能提升评估", which says the maintainer asked it to answer on
-his behalf; not yet confirmed by the maintainer directly:** accept ±40 ms (one frame, the smallest time step of the
+**Proposed answers relayed 2026-12-20 by the session "Rust 性能提升评估", which says the maintainer asked it to answer for
+them; not yet confirmed by the maintainer directly:** accept ±40 ms (one frame, the smallest time step of the
 output), provided the measurement is in the repository (done: data and script above), has at least 5 passes (done),
 and any FML where Java alone varies by more than 40 ms is reported, not silently tolerated (none: 31 ms at most).
 
