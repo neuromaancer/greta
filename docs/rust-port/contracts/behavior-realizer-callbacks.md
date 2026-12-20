@@ -1,0 +1,54 @@
+# Contract: Behavior Realizer, callbacks (`CallbackSender`)
+
+Status: written 2026-12-20 for a fix the maintainer approved in conversation ("修改 Java"); the text itself was not
+reviewed separately. Scope: only how the Realizer emits `start` / `end` / `stopped` / `dead`; the full Realizer
+contract comes with step 7.
+Source: `core/BehaviorRealizer/src/greta/core/behaviorrealizer/CallbackSender.java` (the Realizer extends it),
+`Realizer.java`; jar `bin/Common/Lib/Internal/BehaviorRealizer.jar`.
+Used by supported configs: all five (`tools/module_inventory.py`).
+
+## Role
+
+Tells callback performers (in the minimal ActiveMQ configs, the BML Callbacks Sender) when each request starts and
+ends, from the times the Realizer computed for it.
+
+## Inputs
+
+| From | Mechanism | Notes |
+|---|---|---|
+| Realizer | `addAnimation(id, absoluteStartTime, absoluteEndTime)` | called after the keyframes were sent to the performers (`Realizer.java:230`, `:241`); end = `lastKeyFrameTime` |
+| Realizer | `animStopped(id)`, `stopAllAnims()` | cancel, `replace` composition, ids containing `stop` / `renew` (`Realizer.java:220-234`) |
+| Clock | `Timer.getTime()` (seconds) | read at registration and by the thread |
+
+## Outputs
+
+`performCallback(Callback(type, time, id))` to every callback performer, never for ids containing `backchannel`,
+`rest`, `idle` or `midSentence`:
+
+| Case | Callbacks |
+|---|---|
+| registered before its start | pending; the thread (`:195-276`, 1 ms loop) sends `start` once `now > start`, then `end` once `now > end` (both in the same pass for a zero-length request) |
+| registered after its start, before its end | `start` at once, then `end` from the thread (`:96-112`) |
+| registered after its end | **`dead`** (`:81-95`) |
+| stopped while pending | `dead` (`:151-163`) |
+| stopped while started | `stopped` (`:164-179`) |
+
+## Known bug, and the approved change
+
+A zero-length request (start = end: a `<laugh>`, which has no audio and no animation in these configs) is registered
+after its keyframes were sent, so Greta's clock has often moved past its start, and then past its end too: it gets
+`dead` instead of `start` and `end`, at random (3/10 to 6/10 rounds of `09` then `10-rire`, contract of the BML
+Callbacks Sender). Clients wait for `end` and time out; the reference `10-rire` records `end`.
+
+**Change (approved 2026-12-20):** in `addAnimation`, a request whose end is not after its start is never `dead` on
+registration: it is treated as started (`start` at once, `end` from the thread's next pass), which is what happens
+when the clock did not move. Requests with a real duration registered after their end still get `dead`. Nothing else
+changes: no frames, no audio, no timing of other requests.
+
+**Checked by**: a live regression test (`rust/crates/greta-bus/tests/live.rs`, 10 rounds of `09` then `10`, every
+request must get exactly `start` then `end`), failing before the change and passing after; the 16 reference tests.
+
+## Port (step 7)
+
+The Rust Realizer keeps the rule as changed: a zero-length request gets `start` then `end`, never `dead` for being
+late.

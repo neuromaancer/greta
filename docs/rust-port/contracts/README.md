@@ -29,3 +29,9 @@ Step 3 (TTS), reviewed 2026-12-20 (choice delegated by the maintainer):
 |---|---|
 | AzureTTS Python worker (`azuretts_server.py`) | [azuretts-worker.md](azuretts-worker.md) (also what the Rust worker keeps, adds, drops) |
 | AzureTTS (Java module, worker side) | [azuretts.md](azuretts.md) (also the proposed `GRETA_TTS_WORKER` change) |
+
+Fix outside the step order (2026-12-20, approved by the maintainer):
+
+| Module | Contract |
+|---|---|
+| Behavior Realizer, callbacks (`CallbackSender`) | [behavior-realizer-callbacks.md](behavior-realizer-callbacks.md) (also the approved change) |
