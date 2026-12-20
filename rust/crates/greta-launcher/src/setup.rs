@@ -64,6 +64,15 @@ impl Layout {
     }
 }
 
+/// The `bin/` directory of the Greta checkout that contains `start`: the first of `start` and its parents holding
+/// `bin/Modular.xml`.
+pub fn find_bin(start: &Path) -> Option<PathBuf> {
+    start
+        .ancestors()
+        .map(|dir| dir.join("bin"))
+        .find(|bin| bin.join("Modular.xml").is_file())
+}
+
 /// `$JAVA_HOME/bin/java` (`java.exe` on Windows) when `JAVA_HOME` is set and not empty, else `java` from the PATH.
 pub fn java_program(java_home: Option<&OsStr>) -> PathBuf {
     match java_home {
@@ -221,6 +230,23 @@ mod tests {
         let l = layout(&root);
         assert_eq!(l.resolve("nope", &root.0), None);
         assert_eq!(l.resolve("Configurations", &root.0), None);
+    }
+
+    #[test]
+    fn finds_bin_from_any_folder_of_the_checkout() {
+        let root = TempDir::new("findbin");
+        root.file("bin/Modular.xml");
+        let deep = root.0.join("rust").join("target").join("debug");
+        fs::create_dir_all(&deep).unwrap();
+        assert_eq!(find_bin(&deep), Some(root.0.join("bin")));
+        assert_eq!(find_bin(&root.0), Some(root.0.join("bin")));
+    }
+
+    #[test]
+    fn finds_no_bin_outside_a_checkout() {
+        let root = TempDir::new("nobin");
+        root.file("bin/other.xml");
+        assert_eq!(find_bin(&root.0.join("bin")), None);
     }
 
     #[test]
