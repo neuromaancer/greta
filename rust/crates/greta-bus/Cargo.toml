@@ -4,3 +4,4 @@ description = "STOMP/TCP message layer and Greta's message types."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true

@@ -19,7 +19,7 @@ decisions are taken; this plan does not revisit them.
   only. The CereProc SDK, voices and licences are proprietary: never committed, paths from the environment.
 - **Rendering.** Godot 4.x replaces Unity, on Windows, Linux and macOS. A thin GDScript client receives frames
   over TCP or WebSocket (no godot-rust). Character assets in glTF.
-- **License.** GPL v3, `-only` or `-or-later` to be decided (§9, Q1).
+- **License.** `GPL-3.0-or-later` for every Rust crate (decided 2026-12-20, §9 Q1).
 
 Working rules (also in `CLAUDE.md`): `rust-port` branch only, user's git identity only, no AI attribution; every
 dependency checked with `cargo search` and docs.rs before it is added; one module per commit series; anything not
@@ -203,7 +203,7 @@ FML path depends on; longer release history and far wider use; no open issues. C
 ourselves (the Python client has none either), TLS dependencies we do not use, one main maintainer. The version is
 re-checked when step 1 adds it.
 
-**Condition:** EUPL-1.2 in a GPL v3 program. EUPL-1.2 lists GPL v3 among its compatible licences, which as I read
+**Condition** (accepted 2026-12-20, Q2): EUPL-1.2 in a GPL v3 program. EUPL-1.2 lists GPL v3 among its compatible licences, which as I read
 it allows distributing the combined work under GPL v3; this is not legal advice and needs the user's decision
 (Q2). If it is refused, iridium-stomp is the fallback, after its next release and after confirming its license.
 
@@ -251,8 +251,9 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
 1. **License field**: `GPL-3.0-only` or `GPL-3.0-or-later`? Found: `LICENSE` is the GPL v3 text; the NetBeans
    header template `license-greta.txt` says "version 3 of the License, or (at your option) any later version";
    901 Java files still carry the LGPL-v3-or-later header from before the 2024 relicensing; `README.md` says
-   `master` is GPL v3. The workspace leaves `license` unset until you decide.
+   `master` is GPL v3. **Decided 2026-12-20: `GPL-3.0-or-later`**, set in `rust/Cargo.toml` for every crate.
 2. **EUPL-1.2 dependency** (`async-stomp`) in the GPL v3 program: acceptable? Otherwise iridium-stomp (§5).
+   **Decided 2026-12-20: accepted**; its version is checked again when step 1 adds it.
 3. **TTS boundary**: may step 3 use the AzureTTS worker's stdin/stdout protocol as the first Rust replacement
    point? It is an existing process boundary but not ActiveMQ/TCP, and it needs a small Java change (worker
    command configurable instead of fixed `uv run python azuretts_server.py`).
@@ -266,7 +267,10 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
    use it (licence)?
 8. **macOS**: Greta's Java side is not supported on macOS in `BUILD.md` or the CI (JDK 8 on Apple Silicon not
    checked: **unverified**). Should macOS be added to the Greta CI, or only to the Rust job?
+   **Decided 2026-12-20 (in part):** the step-1 fixtures are recorded on the maintainer's Mac, with JDK 8 and
+   Ant installed through Homebrew; whether Greta runs there is found out by doing it. The CI question stays open.
 9. **CI**: may step 1 add a Rust job to `.github/workflows/tests.yml`?
+   **Decided 2026-12-20:** a separate workflow, `.github/workflows/rust.yml`; `tests.yml` is not changed.
 10. **Toolchain**: edition 2024 is used; pin a toolchain (`rust-toolchain.toml`) and an MSRV, or follow stable?
 11. **BML cut point**: if the Java-only loopback (step 6) fails the reference tests, fix the Java BML translation
     first (a behaviour change, so its own decision) or port Planner and Realizer together?

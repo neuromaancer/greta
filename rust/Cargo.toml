@@ -8,5 +8,4 @@ members = ["crates/*"]
 version = "0.0.0"
 edition = "2024"
 publish = false
-# license: GPL v3, "-only" or "-or-later" still to be decided (docs/rust-port/plan.md, open questions).
-# Once decided, set it here and add `license.workspace = true` to every crate.
+license = "GPL-3.0-or-later"

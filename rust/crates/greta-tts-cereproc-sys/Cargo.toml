@@ -4,3 +4,4 @@ description = "FFI bindings to the proprietary CereVoice SDK (not included; path
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true

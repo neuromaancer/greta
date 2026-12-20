@@ -4,6 +4,7 @@ description = "Text-to-speech trait (text or SSML in, audio and phoneme timings 
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [features]
 # Local CereProc voice through the CereVoice SDK (proprietary, never committed).
