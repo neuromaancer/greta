@@ -331,3 +331,18 @@ Q4) → 9 (the Java modules of the MODIFF_VQ config, Q6) → retirement of the J
 and 5 (Godot: needs the character assets, Q5) run in parallel once their inputs exist. Each step still starts with
 its contracts and the maintainer's review.
 
+**Step 3 (TTS worker), done 2026-12-20 on macOS only** (on `rust-port`, not pushed):
+- Contracts `azuretts-worker.md` and `azuretts.md`, reviewed (choice delegated).
+- Java: `GRETA_TTS_WORKER` names another worker program (`AzureTTS.java`, ~20 lines); unset, the 16 reference and 6
+  config tests pass with the Python worker.
+- `greta-tts`: SSML adaptation, key, protocol, `Synthesizer` trait, `Replay`, worker loop, `greta-tts-worker`
+  binary; 22 unit tests, 3 tests on the real Java↔worker traffic of a whole run: the Rust worker prints exactly the
+  Python worker's 688 lines and writes the same audio.
+- In Greta (launcher, `GRETA_TTS_WORKER` = the Rust worker, no Python worker running): 21 of 22 tests passed, the one
+  failure being `10-rire` (no `end` within 60 s); the Rust captures of the 16 FML in the same session match the golden
+  references 16/16.
+- That failure is **pre-existing** and intermittent: a laugh after a sentence loses its `end` in 3/10 rounds with the
+  Rust worker, 3/10 with the Python worker, 6/10 with `run.sh` and the Python worker (BML Callbacks Sender contract,
+  known bugs). Root cause not found yet.
+- **Not verified**: Windows, Linux; Azure synthesis and record mode (no synthesizer in Rust yet, by design).
+

@@ -58,6 +58,14 @@ Every reference test waits for `end`/`stopped` (`tests/reference.py`, `capture`:
 
 ## Known bugs (kept by the port)
 
+- **Lost `end` of a laugh after a sentence** (found 2026-12-20, macOS, root cause unknown). Playing
+  `tests/fml/09-emotion-colere.xml` then `10-rire.xml`, 10 rounds, with the reference timings (1.5 s pause): the
+  laugh got `start`… but no `end` within 60 s in 3/10 rounds (launcher, Rust TTS worker), 3/10 (launcher, Python
+  worker) and 6/10 (`run.sh`, Python worker, the setup before the Rust port). The Realizer logs the request normally
+  (`absoluteStartTime == lastKeyFrameTime`), and no broker error occurs during the run. Not known whether the
+  callback is never emitted (`CallbackSender.java:224-266`) or lost on the way (`Sender.java:98-100`). The reference
+  test `10-rire` therefore fails now and then on this machine.
+
 `dead` callbacks are forwarded as they are; clients ignore types other than `start`/`end`/`stopped`
 (**unverified** for clients other than `greta_client`).
 
