@@ -7,6 +7,10 @@
 *.xml text eol=lf
 *.md text eol=lf
 *.sh text eol=lf
+tools/git-hooks/* text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
+*.gd text eol=lf
 
 # Binaries: never convert, never diff
 *.jar binary

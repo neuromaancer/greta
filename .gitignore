@@ -121,3 +121,18 @@ bin/output/
 
 # Captures written by tests/test_reference.py when a reference test fails
 tests/output/
+
+# Rust port (rust/): build output
+rust/target/
+
+# skill-creator test workspaces (keep them outside the repository; see .claude/skills/VENDORED.md)
+.claude/skills/*-workspace/
+# Claude Code: personal settings stay local; the shared .claude/settings.json is tracked
+.claude/settings.local.json
+
+# Proprietary CereProc SDK, voices and licences: never committed. Paths come from the environment
+# (see docs/rust-port/plan.md, "TTS"): CEREPROC_SDK_DIR, CEREPROC_VOICE, CEREPROC_LICENSE.
+cerevoice_sdk*/
+**/cereproc-sdk/
+*.voice
+*.lic
