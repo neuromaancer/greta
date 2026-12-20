@@ -11,4 +11,5 @@ license.workspace = true
 cereproc = ["dep:greta-tts-cereproc-sys"]
 
 [dependencies]
+sha2.workspace = true
 greta-tts-cereproc-sys = { path = "../greta-tts-cereproc-sys", optional = true }
