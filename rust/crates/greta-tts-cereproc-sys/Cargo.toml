@@ -1,0 +1,6 @@
+[package]
+name = "greta-tts-cereproc-sys"
+description = "FFI bindings to the proprietary CereVoice SDK (not included; path from the environment)."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true

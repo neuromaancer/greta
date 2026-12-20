@@ -1,0 +1,12 @@
+# Rust port of Greta's headless core (FML in, FAP/BAP frames and audio out).
+# Plan and module order: docs/rust-port/plan.md. Contracts: docs/rust-port/contracts/.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+publish = false
+# license: GPL v3, "-only" or "-or-later" still to be decided (docs/rust-port/plan.md, open questions).
+# Once decided, set it here and add `license.workspace = true` to every crate.

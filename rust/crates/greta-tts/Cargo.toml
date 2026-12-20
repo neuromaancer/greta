@@ -1,0 +1,13 @@
+[package]
+name = "greta-tts"
+description = "Text-to-speech trait (text or SSML in, audio and phoneme timings out) and the replay implementation."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+# Local CereProc voice through the CereVoice SDK (proprietary, never committed).
+cereproc = ["dep:greta-tts-cereproc-sys"]
+
+[dependencies]
+greta-tts-cereproc-sys = { path = "../greta-tts-cereproc-sys", optional = true }

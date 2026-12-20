@@ -1,0 +1,6 @@
+[package]
+name = "greta-launcher"
+description = "Starts and supervises Greta's processes (replaces run.sh, run.bat and the .bat/cmd.exe calls)."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
