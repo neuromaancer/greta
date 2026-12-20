@@ -47,7 +47,10 @@ by Java interfaces (Modular connectors), not by the broker.
 | BAP frames | | `/topic/BAP` | same text format |
 | Audio | | `/topic/audio` | binary PCM (JMS BytesMessage); headers with spaces in their names: `start at`, `sample rate`, `sample size in bits`, `is big endian`, `channels`, `content-id` (`AudioSender.java`) |
 | Feedback | | `/topic/greta.output.feedback.BML` | headers `feedback-id`, `feedback-type` (`start`/`end`/`stopped`), `feedback-time` (ms) |
+| SEMAINE commands | | `/topic/semaine.data.synthesis.lowlevel.command` | text `dataInfo` / `playCommand` around every FAP and BAP message (found in capture C1; no known consumer) |
+| Furhat | | `/topic/greta.furhat.SpeechText`, `/topic/greta.furhat.Audio` | published by the AzureTTS (and CereProc) module itself, hard-coded to `localhost:61616` (`AzureTTS.java:178-179`); audio as binary |
 
+Exact formats, with captured examples: the contracts in `docs/rust-port/contracts/` (capture C1, 2026-12-20).
 Frames are 40 ms (25 fps, `FRAME_S = 0.04`). Request ids must not contain `_`, whitespace, `stop` or `renew`.
 Greta handles FMLs one at a time (`docs/choix-pont.md`). Unity uses Thrift instead: FAP 9700, BAP 9070, audio
 9007, commands 9912 (`BUILD.md`).
@@ -269,6 +272,10 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
    checked: **unverified**). Should macOS be added to the Greta CI, or only to the Rust job?
    **Decided 2026-12-20 (in part):** the step-1 fixtures are recorded on the maintainer's Mac, with JDK 8 and
    Ant installed through Homebrew; whether Greta runs there is found out by doing it. The CI question stays open.
+   **Result 2026-12-20:** with Amazon Corretto 8u514 (arm64, unpacked in `~/Library/Java/JavaVirtualMachines/`; the
+   Homebrew JDK 8 casks are `.pkg` installers needing an admin password, and Temurin 8 is Intel-only on macOS) and
+   Ant 1.10.18 from Homebrew, `build-all.xml` compiles and the 6 config tests and 16 reference tests pass
+   (replayed TTS).
 9. **CI**: may step 1 add a Rust job to `.github/workflows/tests.yml`?
    **Decided 2026-12-20:** a separate workflow, `.github/workflows/rust.yml`; `tests.yml` is not changed.
 10. **Toolchain**: edition 2024 is used; pin a toolchain (`rust-toolchain.toml`) and an MSRV, or follow stable?
