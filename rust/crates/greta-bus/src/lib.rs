@@ -2,3 +2,4 @@
 //! BAP frames, audio, feedback). Formats: docs/rust-port/contracts/.
 
 pub mod frames;
+pub mod messages;
