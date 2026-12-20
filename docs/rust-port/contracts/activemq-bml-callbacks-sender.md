@@ -58,13 +58,17 @@ Every reference test waits for `end`/`stopped` (`tests/reference.py`, `capture`:
 
 ## Known bugs (kept by the port)
 
-- **Lost `end` of a laugh after a sentence** (found 2026-12-20, macOS, root cause unknown). Playing
-  `tests/fml/09-emotion-colere.xml` then `10-rire.xml`, 10 rounds, with the reference timings (1.5 s pause): the
-  laugh got `start`… but no `end` within 60 s in 3/10 rounds (launcher, Rust TTS worker), 3/10 (launcher, Python
-  worker) and 6/10 (`run.sh`, Python worker, the setup before the Rust port). The Realizer logs the request normally
-  (`absoluteStartTime == lastKeyFrameTime`), and no broker error occurs during the run. Not known whether the
-  callback is never emitted (`CallbackSender.java:224-266`) or lost on the way (`Sender.java:98-100`). The reference
-  test `10-rire` therefore fails now and then on this machine.
+- **A zero-length request can get `dead` instead of `start` and `end`** (found 2026-12-20, root cause established
+  without changing Java). A `<laugh>` produces no audio and no animation, so its request starts and ends at the same
+  time. The Realizer computes that time, sends the keyframes to the performers, and only then registers the request
+  (`Realizer.java:230`, `:241`). If Greta's clock has moved on in between, `CallbackSender.addAnimation` finds
+  `now > end` and sends **`dead`** (`CallbackSender.java:81-95`); otherwise the request waits in the pending list and
+  the callback thread sends `start` then `end`. Clients wait for `end`/`stopped` only (`greta_client`,
+  `tests/reference.py`, `greta_bus::capture::Recording`), so they time out. Observed: 09 then 10, 10 rounds, the
+  laugh timed out in 3/10, 3/10 and 6/10 rounds (Rust worker, Python worker, `run.sh`); recording every feedback
+  message showed `dead` and nothing else for exactly the timed-out requests, sent when the laugh was realized
+  (2.03 s after the previous `end`), `feedback-time` = the laugh's start. The reference `10-rire` (end `end`) fails
+  when the race goes that way.
 
 `dead` callbacks are forwarded as they are; clients ignore types other than `start`/`end`/`stopped`
 (**unverified** for clients other than `greta_client`).

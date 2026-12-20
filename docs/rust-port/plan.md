@@ -342,7 +342,9 @@ its contracts and the maintainer's review.
   failure being `10-rire` (no `end` within 60 s); the Rust captures of the 16 FML in the same session match the golden
   references 16/16.
 - That failure is **pre-existing** and intermittent: a laugh after a sentence loses its `end` in 3/10 rounds with the
-  Rust worker, 3/10 with the Python worker, 6/10 with `run.sh` and the Python worker (BML Callbacks Sender contract,
-  known bugs). Root cause not found yet.
+  Rust worker, 3/10 with the Python worker, 6/10 with `run.sh` and the Python worker. **Root cause** (2026-12-20): a
+  zero-length request registered after Greta's clock passed its start gets `dead` instead of `start`/`end`
+  (`CallbackSender.java:81-95`); clients wait for `end`. Details: BML Callbacks Sender contract, known bugs. Not fixed
+  (a behaviour change of the Java Realizer: the maintainer's decision).
 - **Not verified**: Windows, Linux; Azure synthesis and record mode (no synthesizer in Rust yet, by design).
 
