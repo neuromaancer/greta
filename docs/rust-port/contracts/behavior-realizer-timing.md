@@ -67,6 +67,15 @@ Data: `docs/rust-port/data/java-stage1-timing-2026-12-20.tsv`, 5 passes of the 1
 | `10-rire` | 0–1 ms (zero length; the fix of `behavior-realizer-callbacks.md`) |
 | audio | same bytes (replay) |
 
+**Where the spread comes from** (observed 2026-12-20; the Java log of the same run is not tracked, the Rust core's
+fixtures will pin it): given the Planner's draws, Java's timing repeats to about 1 ms. `end` feedback − audio
+`start at` is 2539–2540 ms for test 03 with a head boundary and 2521 ms with a face one; 4041–4042 and 4064–4065 ms
+for 09. A head boundary ends about 20 ms later than a face one in 03, 04, 06, 08, 09, 13 and 15, makes no difference
+in 02, 05, 07, 11, 14 and 16, and 7 ms in 01 (the head alternative may matter too: 13 gave 8664 and 8671 ms with two
+head boundaries). The rest is the lag of the `start` feedback, 4–18 ms after the audio start. So the ±40 ms margin
+covers the boundary draw, and the Rust core can be tested to a few ms when it makes the same draws as a recorded Java
+request.
+
 ## Stage-1 acceptance (decided 2026-12-20)
 
 The Java reference is the range of at least 5 Java passes of `measure_timing.py` on the same machine (for this Mac,

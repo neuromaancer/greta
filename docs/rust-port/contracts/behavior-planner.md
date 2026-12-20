@@ -26,8 +26,11 @@ resolves times (calling the TTS for speech), chooses behaviours from the charact
 1. **Temporize** all intentions ✓ (`Planner.java:253-255`): references like `s1:tm1+0.5` are resolved; an intention
    with markers that have neither value nor reference is `schedule()`d — for speech, this **calls the TTS**, which
    sets start, every `tm` (from the bookmarks) and end (contract `azuretts.md`). Then start ≤ 0 / NaN / ∞ → 0, end ≤ 0 →
-   start (`Temporizer.java:143-148`). A boundary ends at its `tm` and starts 0.5 s (LL) before
-   (`PseudoIntentionBoundary.java:53-75`).
+   start (`Temporizer.java:143-148`). **Boundary** (corrected 2026-12-20 by
+   observation): it **starts** at its `tm` and ends 0.5 s (LL) later, as the FML writes it (`start="s1:tm4"`,
+   `end="s1:tm4+0.5"`). The Temporizer's own log line of the same run reads `after: s1b, start=2.038, end=2.538` for
+   test 03, whose speech ends at 2.038. The earlier text said the reverse, from the shift in
+   `PseudoIntentionBoundary.schedule()` (`:53-75`); why that shift does not show in the output is **unverified**.
 2. **Sort** intentions: higher importance first; at equal importance, the one ending before the other starts first,
    else the shorter (`Planner.java:174-213`). Speech, boundary and laugh have importance 0.5.
 3. **Expressivity**: the baseline cloned and modified by the qualifier `name-type` (or `name-*`), plus those of
