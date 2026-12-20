@@ -1,6 +1,7 @@
 # Contract: FML → intentions (`FMLTranslator`, speech parsing)
 
-Status: draft (2026-12-20), waiting for review. Rust core, stage 1.
+Status: reviewed (2026-12-20, by the maintainer; answers proposed by the session "Rust 性能提升评估" and confirmed
+by the maintainer directly). Rust core, stage 1.
 Source: `core/Intentions/src/greta/core/intentions/FMLTranslator.java` (jar `Intentions.jar`), called by the
 Cancelable FML Receiver (`CancelableFMLReceiver.java:116`); speech parsing in
 `core/Util/src/greta/core/util/speech/Speech.java` (`readFromXML`, `:528-749`).
@@ -101,8 +102,7 @@ Indirectly by every reference test (speech text decides the TTS key; marks and f
 
 ## Open questions / unverified
 
-1. `null` intention when `type` is missing (depends on the XML library returning the interned `""`).
+1. `null` intention when `type` is missing (depends on the XML library returning the interned `""`): a known bug.
    No test reaches it (only the laugh lacks `type`, and it has its own branch, `:154`). Java's behaviour then is not
-   measured (probably an exception and a lost request). **Proposed (relayed 2026-12-20 by the session "Rust 性能提升评估"
-   on the maintainer's behalf, not yet confirmed directly):** out of stage 1; the Rust core logs an error and drops
-   such a request (**unverified** against Java).
+   measured (probably an exception and a lost request). **Decided 2026-12-20:** out of stage 1; the Rust core logs an
+   error and drops such a request (**unverified** against Java).

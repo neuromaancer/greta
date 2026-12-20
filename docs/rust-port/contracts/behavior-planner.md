@@ -1,6 +1,7 @@
 # Contract: Behavior Planner (intentions → signals)
 
-Status: draft (2026-12-20), waiting for review. Rust core, stage 1.
+Status: reviewed (2026-12-20, by the maintainer; answers proposed by the session "Rust 性能提升评估" and confirmed
+by the maintainer directly). Rust core, stage 1.
 Source: `core/BehaviorPlanner/src/greta/core/behaviorplanner/` (`Planner.java`, `MultimodalSignalSelector.java`,
 `lexicon/`, `baseline/`), with `core/Util/.../time/Temporizer.java` and `.../speech/Speech.java`; jar
 `BehaviorPlanner.jar`. Used by supported configs: all five.
@@ -43,8 +44,8 @@ resolves times (calling the TTS for speech), chooses behaviours from the charact
    `:486-513`). **Test 03 does not take it** (observed 2026-12-20: the Planner's own log, `greta.log` lines 2304-2317 of
    that day, not tracked by git, lists gesture `YouPoint_Ges_L`, head `d1_1`, torso `d1_2`, face `d1_3` and no gaze;
    the loopback BML of 03 has no `<gaze>` either). Inferred, not verified: the missing `target` attribute comes back as
-   the DOM's `""` constant, so `!= ""` is false. Proposed rule for Rust (relayed, see below): no deictic gaze when the
-   target is missing or empty.
+   the DOM's `""` constant, so `!= ""` is false. **Rule for Rust (decided 2026-12-20)**: no deictic gaze when the target is
+   missing or empty; the port's own traces confirm test 03.
 6. **Timing of selected signals**: absolute seconds, speech start = 0, set by value: start/end for head, face,
    torso, gaze; ready/relax for gestures (their start/end stay unset).
 7. **Send**: `performSignals(signals, id, mode)` to each signal performer (`Planner.java:661-671`): the Realizer.
@@ -97,12 +98,12 @@ All reference tests, through the Realizer: which behaviours appear (BAP, FAP) an
 
 The by-reference `""` comparisons of the FML translator decide the deictic gaze (above).
 
+## Decisions (2026-12-20)
+
+- `docs/determinisme-headless.md` is corrected in a documentation-only commit (the two statements above, and its
+  line 49, which names `lexicon.xml` where the test configuration uses `lexicon_Camille.xml`).
+- In Rust, no deictic gaze when the target is missing or empty.
+
 ## Open questions / unverified
 
-1. Should `docs/determinisme-headless.md` be corrected (the two statements above, and its line 49 names
-   `lexicon.xml` where the test configuration uses `lexicon_Camille.xml`)? Proposed (relayed, below): yes, in a
-   documentation-only commit.
-
-**Proposed answers relayed 2026-12-20 by the session "Rust 性能提升评估" on the maintainer's behalf; not yet confirmed by
-the maintainer directly:** correct `docs/determinisme-headless.md` in its own commit; in Rust, no deictic gaze when the
-target is missing or empty.
+None at review; the facts not marked ✓ are confirmed by Rust tests as the port reaches them.

@@ -1,6 +1,7 @@
 # Contract: Behavior Realizer, timing and audio
 
-Status: draft (2026-12-20), waiting for review. Rust core, stage 1 (the frames of the Realizer come in stages 2-3,
+Status: reviewed (2026-12-20, by the maintainer; answers proposed by the session "Rust 性能提升评估" and confirmed
+by the maintainer directly). Rust core, stage 1 (the frames of the Realizer come in stages 2-3,
 callbacks are in `behavior-realizer-callbacks.md`).
 Source: `core/BehaviorRealizer/src/greta/core/behaviorrealizer/Realizer.java` and `keyframegenerator/`, with
 `core/Signals/.../keyframes/AudioKeyFrame.java`; jar `BehaviorRealizer.jar`. Used by supported configs: all five.
@@ -66,25 +67,21 @@ Data: `docs/rust-port/data/java-stage1-timing-2026-12-20.tsv`, 5 passes of the 1
 | `10-rire` | 0–1 ms (zero length; the fix of `behavior-realizer-callbacks.md`) |
 | audio | same bytes (replay) |
 
-## Stage-1 acceptance (proposal, for review)
+## Stage-1 acceptance (decided 2026-12-20)
 
-For each of the 16 FML, the Rust core run side by side with Java on the same request:
-1. same audio bytes and the golden's duration (`tests/golden/*/audio.json`, ±0.05 s as `tests/tolerances.toml`);
-2. its `end − start` within **±40 ms (one frame)** of Java's for the same request;
-3. its `start` within one frame of its own audio start;
+The Java reference is the range of at least 5 Java passes of `measure_timing.py` on the same machine (for this Mac,
+the data file above). Every Rust core pass of each of the 16 FML (at least 5 passes, same script, same replayed TTS):
+1. same audio bytes as Java's, and the golden's duration (`tests/golden/*/audio.json`, ±0.05 s as
+   `tests/tolerances.toml`);
+2. its `end − start` within **[Java min − 40 ms, Java max + 40 ms]** for that FML (40 ms = one frame at 25 fps, the
+   smallest time step of the output);
+3. its `start` feedback within one frame of its own audio `start at`;
 4. `10-rire`: `start` then `end`, no audio.
-No new golden file; the tolerance applies to this side-by-side check only, not to `tests/tolerances.toml`.
-**Margin**: Java alone already varies by up to 31 ms, so comparing with a single Java run leaves about 9 ms for the
-Rust core's own jitter on the worst FML. Alternative to decide: compare with the range of several Java runs
-(within 40 ms of [min, max]).
-
-**Proposed answers relayed 2026-12-20 by the session "Rust 性能提升评估", which says the maintainer asked it to answer for
-them; not yet confirmed by the maintainer directly:** accept ±40 ms (one frame, the smallest time step of the
-output), provided the measurement is in the repository (done: data and script above), has at least 5 passes (done),
-and any FML where Java alone varies by more than 40 ms is reported, not silently tolerated (none: 31 ms at most).
+No new golden file; the tolerance applies to this check only, not to `tests/tolerances.toml`. Conditions kept: the
+measurement and its raw data are in the repository (done), with at least 5 passes (done); an FML where Java alone
+varies by more than 40 ms is reported to the maintainer, never silently tolerated (none on 2026-12-20: 31 ms at most).
 
 ## Open questions / unverified
 
-1. The ±40 ms tolerance of the stage-1 check, and against one Java run or a range (above).
-2. The Realizer's keyframes depend on random Planner choices (boundary): `lastKeyFrameTime` could differ between Java
+1. The Realizer's keyframes depend on random Planner choices (boundary): `lastKeyFrameTime` could differ between Java
    and Rust for a reason that is not a bug; the measured spread suggests not, to be watched.

@@ -373,6 +373,9 @@ maintainer's review:
 2. **Body**: BAP frames. Checked by the BAP streams of the goldens.
 3. **Face and lips**: FAP frames. Checked by the FAP streams of the goldens.
 4. **Cancel and callbacks**: stop, dead/stopped, the zero-length rule (`behavior-realizer-callbacks.md`).
+Stage 1's contracts were reviewed on 2026-12-20 (`fml-to-intentions.md`, `behavior-planner.md`,
+`behavior-realizer-timing.md`); its acceptance is the last of them: each Rust pass within [min − 40 ms, max + 40 ms]
+of at least 5 Java passes for the request duration, same audio, start within one frame of the audio.
 Inside a stage, intermediate Java values may be recorded by temporary instrumentation (never committed) to localise a
 mismatch; acceptance is always the unchanged reference comparison.
 
