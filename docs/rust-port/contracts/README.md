@@ -35,3 +35,11 @@ Fix outside the step order (2026-12-20, approved by the maintainer):
 | Module | Contract |
 |---|---|
 | Behavior Realizer, callbacks (`CallbackSender`) | [behavior-realizer-callbacks.md](behavior-realizer-callbacks.md) (also the approved change) |
+
+Rust core (steps 6-7 merged), stage 1 — drafts of 2026-12-20, waiting for review:
+
+| Part | Contract |
+|---|---|
+| FML → intentions | [fml-to-intentions.md](fml-to-intentions.md) |
+| Behavior Planner | [behavior-planner.md](behavior-planner.md) |
+| Behavior Realizer, timing and audio | [behavior-realizer-timing.md](behavior-realizer-timing.md) (also the proposed stage-1 acceptance) |

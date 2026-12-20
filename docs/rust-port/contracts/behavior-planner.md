@@ -1,0 +1,91 @@
+# Contract: Behavior Planner (intentions → signals)
+
+Status: draft (2026-12-20), waiting for review. Rust core, stage 1.
+Source: `core/BehaviorPlanner/src/greta/core/behaviorplanner/` (`Planner.java`, `MultimodalSignalSelector.java`,
+`lexicon/`, `baseline/`), with `core/Util/.../time/Temporizer.java` and `.../speech/Speech.java`; jar
+`BehaviorPlanner.jar`. Used by supported configs: all five.
+**Sources of the facts**: lines marked ✓ were re-read for this contract; the others come from a code survey of the
+same code and are re-checked as the port exercises them (each one gets a Rust test before it is relied on).
+
+## Role
+
+From the intentions of one request (contract `fml-to-intentions.md`) to the signals given to the Behavior Realizer:
+resolves times (calling the TTS for speech), chooses behaviours from the character's lexicon, and times them.
+
+## Inputs
+
+| From | Mechanism | Notes |
+|---|---|---|
+| Cancelable FML Receiver | `performIntentions(intentions, id, mode)` (`Planner.java:232-244`) | in the receiver's listener thread |
+| Character data (working directory `bin/`) | `LEXICON` = `BehaviorPlanner/IntentionLexicon/lexicon_Camille.xml` ✓ and `BASELINE` = `BehaviorPlanner/Baseline/baseline_deterministic.xml` ✓ (`Camille_deterministic.ini:12`, `:31`); qualifiers `BehaviorPlanner/Qualifier/behaviorqualifiers.xml` from `default.ini` | `CAMILLE` → `Camille_deterministic.ini` through `Configurations/Minimal/deterministic.ini` (`docs/determinisme-headless.md`) |
+| TTS | `cm.getTTS()`: `setSpeech`, `compute(doTemporize, doAudio, doPhonemes)` ✓ (`Speech.java:155-168`) | called while temporizing speech, see below |
+
+## Processing
+
+1. **Temporize** all intentions ✓ (`Planner.java:253-255`): references like `s1:tm1+0.5` are resolved; an intention
+   with markers that have neither value nor reference is `schedule()`d — for speech, this **calls the TTS**, which
+   sets start, every `tm` (from the bookmarks) and end (contract `azuretts.md`). Then start ≤ 0 / NaN / ∞ → 0, end ≤ 0 →
+   start (`Temporizer.java:143-148`). A boundary ends at its `tm` and starts 0.5 s (LL) before
+   (`PseudoIntentionBoundary.java:53-75`).
+2. **Sort** intentions: higher importance first; at equal importance, the one ending before the other starts first,
+   else the shorter (`Planner.java:174-213`). Speech, boundary and laugh have importance 0.5.
+3. **Expressivity**: the baseline cloned and modified by the qualifier `name-type` (or `name-*`), plus those of
+   overlapping emotion/emphasis/rheme/ideational-unit intentions (`BehaviorQualityComputer.java:189-253`,
+   `Planner.java:278-297`). Used by the tests: `boundary-*`, `performative-*`, `emotion-sadness` (gesture OAC −0.3).
+4. **Selection**: `MSESelector` never accepts an intention ✓ (`MSESelector.java:1133-1138`), so
+   `MultimodalSignalSelector` (lexicon type `simple`) does all of it. Lookup `simple:name-type` then `name-*`
+   (`Lexicon.java:218-235`); speech → `SpeechSignal`, laugh → `LaughSignal`. For a behaviour set: candidate
+   combinations of its signals (minus `core`/`implication` rules), each item kept if `Math.random() <= OAC` and its
+   modality has a free hole long enough; multiplicity from importance; among combinations whose summed preference is
+   within 0.1 of the best, one is drawn at random ✓ (`MultimodalSignalSelector.java:230-253`); each item's shape is
+   drawn among its alternatives (`SignalItem.java:160-183`); id = intention id + `_k`.
+5. **Deictic gaze**: a deictic with a non-empty target (by reference) also selects a gaze (`Planner.java:306-311`,
+   `:486-513`); whether test 03 takes this branch depends on the interned `""` (**unverified**).
+6. **Timing of selected signals**: absolute seconds, speech start = 0, set by value: start/end for head, face,
+   torso, gaze; ready/relax for gestures (their start/end stay unset).
+7. **Send**: `performSignals(signals, id, mode)` to each signal performer (`Planner.java:661-671`): the Realizer.
+
+## Randomness — the test configuration does not remove it
+
+| Draw | Where | In the tests |
+|---|---|---|
+| OAC per item | `MultimodalSignalSelector.java:157` | neutral with OAC 1, except `07`: gesture OAC 0.7 after the sadness qualifier |
+| Equal-preference combinations | ✓ `:253` | `boundary-LL`: head (preference 1.0) or face (0.9) |
+| Shape alternatives | `SignalItem.java:160-183` | ✓ `boundary-LL`: head `DOWN_LEFT` / `DOWN_RIGHT` .2 / `DOWN_ASIDE_LEFT` .2 / `DOWN_ASIDE_RIGHT` .1 / `head=NeutralPosition` .1; face `frown` / `neutral` .3 (`lexicon_Camille.xml:1544-1557`) — **every test with speech (15 of 16)** |
+
+`docs/determinisme-headless.md` says no test intention has alternatives and that emotions are drawn by
+`MSESelector`; the code says otherwise (above). The goldens still pass because the boundary is short and at the end of
+speech (FAP compared during speech only; BAP allows 10 % of frames off per channel, `tests/tolerances.toml`).
+**Consequence for the port**: the Rust Planner draws from the same distributions (seedable random source); it cannot
+be compared with Java frame for frame, only through the reference comparison.
+
+## Output signals for the tests (survey; to be confirmed by the port's own traces)
+
+All speech tests: `SpeechSignal` (s1; s1 and s2 in 12) and the boundary (head or face). Plus: 01 face `greet`, gesture
+`GreetNew_Ges_R`, head `NOD`; 03 gesture `YouPoint_Ges_L`, head `Nod_Big`, torso `You`, face `neutral`; 04/11 gesture
+`Beat_Pos_B_Social`, face `joy`; 05 gesture `HandWave_Ges_R`; 06 faces `smile_big_open` and `joy`; 07 head `DOWN`,
+gesture `adjectival=dispersed`, gaze `look_down`, face `sadness` (subset drawn, see above); 08, 09 one face; 10
+`LaughSignal` 0–3 s, intensity 0.8; 15 gaze `look_left`; 16 head `nod`.
+
+## Timing and threads
+
+Runs in the receiver's thread; the TTS call blocks it (one FML at a time, contract of the receiver). Measured
+2026-12-20 (macOS, 3 passes): feedback `start` 2–17 ms after the audio start.
+
+## State, side effects
+
+Lexicon, baseline and qualifiers loaded from files; no state carried between requests found in this path
+(**unverified**).
+
+## Observed by
+
+All reference tests, through the Realizer: which behaviours appear (BAP, FAP) and the speech timing (audio).
+
+## Known bugs (kept)
+
+The by-reference `""` comparisons of the FML translator decide the deictic gaze (above).
+
+## Open questions / unverified
+
+1. Test 03's deictic gaze (interned `""`).
+2. Should `docs/determinisme-headless.md` be corrected (two statements above)?
