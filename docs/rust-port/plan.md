@@ -261,6 +261,8 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
    point? It is an existing process boundary but not ActiveMQ/TCP, and it needs a small Java change (worker
    command configurable instead of fixed `uv run python azuretts_server.py`).
    **Decided 2026-12-20: yes**, including that Java change (with its contract first).
+   Switch: environment variable `GRETA_TTS_WORKER`. Verification of step 3: on macOS only, `tests.yml` unchanged
+   (decided 2026-12-20).
 4. **Broker in the end state**: keep the Java embedded ActiveMQ as a separate process, run a standalone ActiveMQ
    Classic, or replace it (a Rust or other STOMP broker)? Until decided, the Java broker stays.
 5. **Godot assets**: where does the glTF character come from (the Unity project `isir/gretaUnity`, Ogre meshes?),

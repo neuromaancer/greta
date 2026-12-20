@@ -76,4 +76,5 @@ and set (Rust worker).
 
 1. Environment variable (proposed: like `GRETA_TTS_REPLAY`, no config change) or a Modular parameter of the
    `AzureTTS` module (visible in the config XML, needs `bin/Modular.xml` and new configs)?
+   **Decided 2026-12-20: the environment variable `GRETA_TTS_WORKER`.**
 2. Windows: `GRETA_TTS_WORKER` would name a `.exe`; not checked there.
