@@ -128,3 +128,42 @@ async fn cancel_stops_a_request_with_stopped_feedback() {
         }
     }
 }
+
+/// Regression test for the zero-length request race (contract `behavior-realizer-callbacks.md`): with the reference
+/// timings, a laugh after a sentence must get `start` then `end`, never `dead`. 10 rounds: before the fix, at least
+/// one round failed in every run seen (3/10 to 6/10).
+#[tokio::test]
+#[ignore = "needs Greta running minimal-headless-activemq"]
+async fn a_laugh_after_a_sentence_gets_start_then_end_every_time() {
+    let mut bus = connect().await;
+    let mut failures = Vec::new();
+    for round in 1..=10 {
+        for name in ["09-emotion-colere", "10-rire"] {
+            let id = fresh_id("rsround");
+            let fml = std::fs::read_to_string(repo_file(&format!("tests/fml/{name}.xml"))).unwrap();
+            bus.send(fml_request(bus.topics(), &id, &fml).unwrap())
+                .await
+                .unwrap();
+            let mut kinds = Vec::new();
+            while !matches!(
+                kinds.last(),
+                Some(FeedbackKind::End | FeedbackKind::Stopped | FeedbackKind::Dead)
+            ) {
+                match timeout(Duration::from_secs(30), bus.next()).await {
+                    Ok(Some(Ok(msg))) => kinds.extend(feedback_of(&msg, &id).cloned()),
+                    Ok(Some(Err(_))) => {}
+                    Ok(None) => panic!("connection closed"),
+                    Err(_) => {
+                        kinds.push(FeedbackKind::Other("no end in 30 s".into()));
+                        break;
+                    }
+                }
+            }
+            if kinds != [FeedbackKind::Start, FeedbackKind::End] {
+                failures.push(format!("round {round}, {name}: {kinds:?}"));
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await; // reference settle (0.5 s) + pause (1.5 s)
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
