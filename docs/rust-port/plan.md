@@ -6,6 +6,9 @@ Date: 2026-12-20. Branch: `rust-port`.
 
 ## 1. Goal and fixed decisions
 
+**Overriding goal (maintainer, 2026-12-20): remove Java as completely as possible.** Where a choice is open,
+the option that removes Java sooner wins; the maintainer delegated those choices.
+
 A headless Rust core: **FML in, FAP/BAP frames and audio out**, replacing the Java modules one at a time. These
 decisions are taken; this plan does not revisit them.
 
@@ -265,9 +268,13 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
    (decided 2026-12-20).
 4. **Broker in the end state**: keep the Java embedded ActiveMQ as a separate process, run a standalone ActiveMQ
    Classic, or replace it (a Rust or other STOMP broker)? Until decided, the Java broker stays.
+   **Direction 2026-12-20 (delegated): no Java broker in the end state** — the Rust core serves the STOMP topics
+   clients use, or a non-Java broker does; designed with its own contract in step 8.
 5. **Godot assets**: where does the glTF character come from (the Unity project `isir/gretaUnity`, Ogre meshes?),
    under which license, and who owns the FAP/BAP → blendshape and bone mapping that Unity holds today?
 6. **MODIFF_VQ config**: stays on Java for the whole port, or does it have to move to the Rust core too?
+   **Direction 2026-12-20 (delegated): it moves too**, after the core (step 9 of the new order); its Python models
+   (MODIFF_VQ, Sam VAP) stay Python.
 7. **CereProc as default TTS**: the goldens are Azure recordings. Making CereProc the default of the Rust core
    needs new references recorded by you (`golden-rules`). Which SDK version and platforms, and can the CI ever
    use it (licence)?
@@ -317,4 +324,10 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
   process and free the port.
 - **Not verified**: Windows and Linux (including whether killing Java there also ends its `uv`/Python children, and
   the two Windows unit tests of `supervise.rs`, never compiled here). `run.sh` and `run.bat` stay.
+
+**Order changed 2026-12-20 (delegated, to remove Java sooner)**: 3 → 6 (Planner) → 7 (Realizer and performers)
+→ 8 (core end to end in Rust, including what Modular does — loading a config and wiring the modules — and the broker,
+Q4) → 9 (the Java modules of the MODIFF_VQ config, Q6) → retirement of the Java. Steps 4 (CereProc: needs the SDK)
+and 5 (Godot: needs the character assets, Q5) run in parallel once their inputs exist. Each step still starts with
+its contracts and the maintainer's review.
 

@@ -1,6 +1,6 @@
 # Contract: AzureTTS (Java module, worker side)
 
-Status: draft (2026-12-20), waiting for review
+Status: reviewed (2026-12-20; the maintainer delegated the choice, see plan §1)
 Source: `auxiliary/TTS/AzureTTS/src/greta/auxiliary/tts/azuretts/AzureTTSFrame.java` (class
 `greta.auxiliary.tts.azuretts.AzureTTSFrame`, the Modular object, `bin/Modular.xml:500-501`) and `AzureTTS.java` (the
 engine it delegates to); jar `bin/Common/Lib/Internal/AzureTTS.jar`, Modular lib `greta_azuretts`.

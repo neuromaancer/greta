@@ -23,7 +23,7 @@ Step 2 (launcher), reviewed by the maintainer on 2026-12-20:
 |---|---|
 | `run.sh`, `run.bat`, `tests/wait_greta.py` | [run-scripts.md](run-scripts.md) (also what `greta-launcher` keeps, adds, drops) |
 
-Step 3 (TTS), drafts of 2026-12-20, waiting for review:
+Step 3 (TTS), reviewed 2026-12-20 (choice delegated by the maintainer):
 
 | Module | Contract |
 |---|---|

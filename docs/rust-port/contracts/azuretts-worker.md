@@ -1,6 +1,6 @@
 # Contract: AzureTTS Python worker (`azuretts_server.py`)
 
-Status: draft (2026-12-20), waiting for review
+Status: reviewed (2026-12-20; the maintainer delegated the choice, see plan §1)
 Source: `bin/Common/Data/AzureTTS/azuretts_server.py` (uv project `bin/Common/Data/AzureTTS/pyproject.toml`). Not a
 Modular module: a process of the `AzureTTS` module (contract `azuretts.md`). What `greta-tts` replaces in step 3.
 Observation O3: 2026-12-20, macOS 27.3 arm64, commit `bdfdb4e8`, the worker driven over stdin/stdout exactly as
@@ -77,9 +77,14 @@ timing of gestures (bookmarks become time markers). `tests/tts/` holds the 16 re
 ## What the Rust worker (`greta-tts`) keeps, adds, drops (for review)
 
 **Keeps**: the stdin protocol, every output line byte for byte (startup lines, `ready`, events replayed verbatim from
-the `.events` file, `done`, the `error` texts, including the `repr` of a bad header), the adaptation and the key, the
-store format and paths (relative to the repository root), the audio file name rule, `python_log.txt`, exit on end of
-stdin.
+the `.events` file, `done`, the two documented `error` texts: missing recording, and bad header with the Python `repr`
+of its bytes), the adaptation and the key, the store format and paths (relative to the repository root), the audio
+file name rule, `python_log.txt`, exit on end of stdin.
+
+**Differs** (amended 2026-12-20, before implementation): other failures — a size that is not a number, a body that is
+not UTF-8, an unreadable file — make the Python worker either crash (the size and the body are read outside its
+`try`, `:130-131`) or answer `error <Python repr of the exception>`. The Rust worker answers `error <description>` and
+keeps running. `AzureTTS.java` only looks at the `error` prefix (`AzureTTS.java:525-526`), and restarts a crashed worker.
 
 **Adds**: a Rust trait for synthesizers, so CereProc (step 4) and Azure plug in later:
 `synthesize(adapted SSML, voice) -> (WAV bytes, events)`, events being visemes, bookmarks, and later phonemes;
