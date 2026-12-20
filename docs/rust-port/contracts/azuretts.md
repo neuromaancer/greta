@@ -10,7 +10,9 @@ module (SSML generation, viseme → phoneme mapping, time markers) is unchanged 
 
 ## Role
 
-Greta's TTS for the minimal configs: the Behavior Realizer asks it, through the Character Manager's TTS slot
+Greta's TTS for the minimal configs: the Behavior Planner asks it (corrected 2026-12-20: not the Realizer), when its
+Temporizer schedules a speech (`Speech.schedule` → `cm.getTTS().setSpeech` and `compute`, `Speech.java:155-168`;
+`Planner.java:253-255`), through the Character Manager's TTS slot
 (connector `setTTS`), for the audio and phonemes of each speech; it gets them from its worker
 (contract `azuretts-worker.md`).
 
@@ -18,7 +20,7 @@ Greta's TTS for the minimal configs: the Behavior Realizer asks it, through the 
 
 | From | Mechanism | Type | Notes |
 |---|---|---|---|
-| Character Manager / Behavior Realizer | `TTS.setSpeech`, `compute(doTemporize, doAudio, doPhonemes)` (`AzureTTSFrame.java:254-282`) | `Speech` | delegated to `AzureTTS.compute(..., selectedVoice)` |
+| Behavior Planner, through `Speech.schedule` | `TTS.setSpeech`, `compute(doTemporize, doAudio, doPhonemes)` (`AzureTTSFrame.java:254-282`) | `Speech` | delegated to `AzureTTS.compute(..., selectedVoice)` |
 | Worker | its stdout | lines (contract of the worker) | |
 | Disk | `bin/Common/Data/AzureTTS/output0.wav` | WAV written by the worker | name from `audio_path` + `numGeneration`, which is never incremented (`AzureTTS.java:129`, `:305`, `:457` commented out) |
 
@@ -27,7 +29,7 @@ Greta's TTS for the minimal configs: the Behavior Realizer asks it, through the 
 | To | Mechanism | Type | Notes |
 |---|---|---|---|
 | Worker | its stdin | `synth <voice> output0.wav <nbytes>\n` + SSML (`AzureTTS.java:510-516`) | SSML = `speech.toSSML(...)` without its XML declaration (`:275-287`), printed to stdout first (`:289`) |
-| Behavior Realizer | `getAudio()`, `getPhonemes()` | `Audio`: the **whole WAV file, header included**, as PCM signed 16 kHz 16-bit mono little-endian (`:319-320`, `:649-666`); phonemes from the visemes (`:535-640`); time markers from the bookmarks (`:357-363`) | |
+| The `Speech` being scheduled (later read by the Realizer) | `getAudio()`, `getPhonemes()` | `Audio`: the **whole WAV file, header included**, as PCM signed 16 kHz 16-bit mono little-endian (`:319-320`, `:649-666`); phonemes from the visemes (`:535-640`); time markers from the bookmarks (`:357-363`) | |
 | Furhat topics | ActiveMQ, `localhost:61616` hard-coded (`AzureTTSFrame.java:224-225`) | | contract of the Embedded Broker, "Furhat" |
 
 ## Worker lifecycle (what step 3 touches)
