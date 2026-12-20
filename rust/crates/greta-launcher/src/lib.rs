@@ -1,0 +1,3 @@
+//! Starts and supervises Greta (docs/rust-port/contracts/run-scripts.md), in place of `run.sh` and `run.bat`.
+
+pub mod setup;
