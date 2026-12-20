@@ -3,3 +3,4 @@
 
 pub mod protocol;
 pub mod ssml;
+pub mod worker;

@@ -55,3 +55,53 @@ fn every_recorded_event_line_formats_back_to_itself() {
     }
     assert!(lines > 500, "only {lines} event lines");
 }
+
+#[test]
+fn the_rust_worker_answers_javas_requests_exactly_like_the_python_worker() {
+    use greta_tts::worker::{Replay, run, store_from_env};
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .canonicalize()
+        .unwrap();
+    let store = store_from_env(Some(std::ffi::OsStr::new("tests/tts")), &repo).unwrap();
+    let dir = std::env::temp_dir().join(format!("greta-tts-differential-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let mut out = Vec::new();
+    let banner = format!("replaying TTS from {}", store.display());
+    let mut replay = Replay {
+        store: store.clone(),
+    };
+    run(
+        Some(&banner),
+        Some(&mut replay),
+        &dir,
+        &mut Cursor::new(std::fs::read(fixture("requests.bin")).unwrap()),
+        &mut out,
+    )
+    .unwrap();
+
+    let python = std::fs::read_to_string(fixture("responses.txt"))
+        .unwrap()
+        .replace("<repo>", repo.to_str().unwrap());
+    let rust = String::from_utf8(out).unwrap();
+    assert_eq!(rust.lines().count(), 688);
+    assert_eq!(rust, python);
+
+    // The last request was 16-hochement's sentence: output0.wav is its recording, byte for byte.
+    let mut input = Cursor::new(std::fs::read(fixture("requests.bin")).unwrap());
+    let mut last = None;
+    while let Next::Request(req) = read_request(&mut input).unwrap() {
+        last = Some(req);
+    }
+    let last = last.unwrap();
+    let k = key(&adapt(
+        python_strip(std::str::from_utf8(&last.body).unwrap()),
+        &last.voice,
+    ));
+    assert_eq!(
+        std::fs::read(dir.join("output0.wav")).unwrap(),
+        std::fs::read(store.join(format!("{k}.wav"))).unwrap()
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

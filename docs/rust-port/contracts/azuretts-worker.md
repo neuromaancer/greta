@@ -85,6 +85,9 @@ file name rule, `python_log.txt`, exit on end of stdin.
 not UTF-8, an unreadable file — make the Python worker either crash (the size and the body are read outside its
 `try`, `:130-131`) or answer `error <Python repr of the exception>`. The Rust worker answers `error <description>` and
 keeps running. `AzureTTS.java` only looks at the `error` prefix (`AzureTTS.java:525-526`), and restarts a crashed worker.
+Also (2026-12-20, at implementation): events are parsed and formatted again, which gives back every line of
+`tests/tts/` unchanged (tested); a recording holding a line that is neither a viseme nor a bookmark would be
+replayed as it is by Python and answered with `error` by Rust (none exists).
 
 **Adds**: a Rust trait for synthesizers, so CereProc (step 4) and Azure plug in later:
 `synthesize(adapted SSML, voice) -> (WAV bytes, events)`, events being visemes, bookmarks, and later phonemes;
