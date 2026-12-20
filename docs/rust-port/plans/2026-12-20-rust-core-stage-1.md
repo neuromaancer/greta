@@ -68,14 +68,14 @@ Record, for each test FML, what Java's Planner chose (with times) and what its R
   "audio_sha256": "...", "end_after_audio_ms": n}` where `end_after_audio_ms = end_ms − round(audio_start_s·1000)`
   (absent without audio).
 
-- [ ] **Step 1:** `record.py` (stdlib only, like `measure_timing.py`, reusing its `Stomp` and `play`): subscribes also
+- [x] **Step 1:** `record.py` (stdlib only, like `measure_timing.py`, reusing its `Stomp` and `play`): subscribes also
   to `/topic/greta.loopback.BML`, plays every `tests/fml/*.xml` `--passes` times against Greta started with
   `bin/Configurations/RustPort/loopback-bml-headless-activemq.xml`, writes the JSON above (BML kept verbatim).
-- [ ] **Step 2:** Run it, 3 passes, Greta with `GRETA_TTS_REPLAY=tests/tts`; expected: 48 files; every spoken
+- [x] **Step 2:** Run it, 3 passes, Greta with `GRETA_TTS_REPLAY=tests/tts`; expected: 48 files; every spoken
   request has a BML with one `s1b_0` (two in 12); `10-rire` has an empty `<bml>` (known loss).
-- [ ] **Step 3:** `README.md`: how to record, and the loopback losses that the fixtures inherit (no torso, no laugh,
+- [x] **Step 3:** `README.md`: how to record, and the loopback losses that the fixtures inherit (no torso, no laugh,
   gaze without its lexicon reference; `behavior-planner.md`); `meta.json`: date, commit, OS, Java.
-- [ ] **Step 4:** Commit (`test: Java trace fixtures for the Rust core, stage 1`).
+- [x] **Step 4:** Commit (`test: Java trace fixtures for the Rust core, stage 1`).
 
 ### Task 2: FML → intentions
 
