@@ -5,6 +5,12 @@ description: Create new skills, modify and improve existing skills, and measure 
 
 # Skill Creator
 
+> **Project notes (Greta), added when vendoring; see `.claude/skills/VENDORED.md`:**
+> - Ask the user before running `scripts/run_eval.py`, `scripts/run_loop.py` or `scripts/improve_description.py`: they spawn `claude -p` (network, API usage), and `run_eval.py` writes temporary command files into the repository's `.claude/commands/`.
+> - Run `eval-viewer/generate_review.py` with `--static <file>` only. Its server mode first sends SIGTERM to whatever process listens on its port (default 3117). Both HTML viewers load fonts (and `viewer.html` SheetJS) from external CDNs when opened.
+> - Put `<skill-name>-workspace/` directories outside the repository (e.g. a temporary directory), not next to the skill in `.claude/skills/`.
+> - Skills of this project are written in English, like the rest of the repository.
+
 A skill for creating new skills and iteratively improving them.
 
 At a high level, the process of creating a skill goes like this:
