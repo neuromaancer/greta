@@ -302,7 +302,8 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
     - Also seen: `SignalsToBML:1057` (`!= "" || != null`, always true) sets the BML root `id` to the FML's bml id,
       null here, so the receiver falls back to `content-id` and feedback ids stay right; the receiver creates a new
       `ID`, so a cancel (by object reference) would no longer reach the Realizer (not tested).
-    Decision pending (maintainer).
+    **Decided 2026-12-20 (maintainer): option C, port the Planner and the Realizer together** — see "Rust core"
+    in section 10. The BML translation stays as it is (not fixed).
 12. **Keyframe fixtures for step 7**: allow a test-only Java addition that dumps keyframes (no behaviour change),
     or rely only on end-to-end comparison?
 13. **`auxiliary/AnimationDynamics`** is 74,988 Java lines: what is it (bundled third-party library?), and what is
@@ -360,4 +361,18 @@ its contracts and the maintainer's review.
   contract `behavior-realizer-callbacks.md`): a live regression test failed before and passes after; with `run.sh`,
   20/20 requests end (was 6/10 laughs lost); the 16 reference tests pass. The Rust Realizer (step 7) keeps the rule.
 - **Not verified**: Windows, Linux; Azure synthesis and record mode (no synthesizer in Rust yet, by design).
+
+**Rust core (steps 6 and 7 merged, decided 2026-12-20, Q11 option C).** The BML cut point is lossy and no keyframe
+cut point exists, so FML parsing, the Planner, the Realizer and the keyframe performers are ported as one unit, the
+"Rust core", and validated only at the lossless boundaries: FML in; FAP, BAP, audio and feedback out. The Rust core
+subscribes to the FML topic next to the Java receiver and publishes on shadow topics (`greta.shadow.<topic>`) until
+it passes the 16 reference tests; the switch to it is step 8. Stages, each starting with its contracts and the
+maintainer's review:
+1. **Intentions, planning, timing, audio**: FML → intentions → signals → schedule, speech through `greta-tts`.
+   Checked against the Java core and the goldens by audio duration and start, and feedback times.
+2. **Body**: BAP frames. Checked by the BAP streams of the goldens.
+3. **Face and lips**: FAP frames. Checked by the FAP streams of the goldens.
+4. **Cancel and callbacks**: stop, dead/stopped, the zero-length rule (`behavior-realizer-callbacks.md`).
+Inside a stage, intermediate Java values may be recorded by temporary instrumentation (never committed) to localise a
+mismatch; acceptance is always the unchanged reference comparison.
 
