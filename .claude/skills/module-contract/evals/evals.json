@@ -1,0 +1,17 @@
+{
+  "skill_name": "module-contract",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "before we port the ActiveMQ FAP sender to rust, what exactly does it publish?",
+      "expected_output": "Writes docs/rust-port/contracts/activemq-fap-sender.md from Modular.xml, the configs, the Java source and captured messages, every claim cited or marked unverified, and asks for review.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "I want to tweak how the Audio Keyframe Performer schedules buffers",
+      "expected_output": "Writes or updates the module's contract before any Java change, including timing, threads and what the golden audio stream observes.",
+      "files": []
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "skill_name": "unix-path-fix",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "FMLFileReader writes a file called 'bin\\fml_to_bml.xml' on linux, can you fix that",
+      "expected_output": "Checks the module inventory and contract first, fixes only that module with Paths.get, runs ant and test_configs, checks no backslash file names appear, updates notes-linux L6, small commit.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "make the Microphone module work on ubuntu, it calls a .bat",
+      "expected_output": "Inventory first (supported configs), replaces cmd /c .bat with a direct ProcessBuilder (uv run for Python), keeps behaviour, verifies.",
+      "files": []
+    }
+  ]
+}

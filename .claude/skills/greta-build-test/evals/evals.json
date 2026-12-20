@@ -1,0 +1,23 @@
+{
+  "skill_name": "greta-build-test",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "i changed the lip blender, can you check greta still behaves the same? the CI is green on master",
+      "expected_output": "Compiles with ant under JDK 8, checks no Greta already listens on 61613, starts minimal-headless-activemq with GRETA_TTS_REPLAY=tests/tts, waits with tests/wait_greta.py, runs uv run pytest, tests/test_configs.py and tests/ with GRETA_REQUIRED=1, stops the Greta it started, reports each layer.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "wait_greta.py has been sitting there for 5 minutes saying the broker didn't open, I'm on windows",
+      "expected_output": "Points to the Windows temporary-port problem on 61613/61616 and the single-Greta rule, gives the Get-NetTCPConnection check, does not edit tests.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "all 16 reference tests failed at once and every capture has twice the frames",
+      "expected_output": "Recognises two Gretas running (doubled captures), checks the listening processes on 61613, does not touch the goldens.",
+      "files": []
+    }
+  ]
+}
