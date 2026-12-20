@@ -291,6 +291,18 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
 10. **Toolchain**: edition 2024 is used; pin a toolchain (`rust-toolchain.toml`) and an MSRV, or follow stable?
 11. **BML cut point**: if the Java-only loopback (step 6) fails the reference tests, fix the Java BML translation
     first (a behaviour change, so its own decision) or port Planner and Realizer together?
+    **Loopback result 2026-12-20** (macOS, `bin/Configurations/RustPort/loopback-bml-headless-activemq.xml`: Planner →
+    ActiveMQ BML Sender → `greta.loopback.BML` → ActiveMQ BML Receiver → Realizer, Java only): **20/22 pass, the cut
+    point is lossy.**
+    - `10-rire`: "bap: no frames, reference has 2". `BMLTranslator.SignalsToBML` has no branch for `LaughSignal`:
+      the laugh's BML is an empty `<bml/>` (the reader does handle `<laugh>`, `BMLTranslator.java:118`).
+    - `07-emotion-tristesse`, deterministic (3/3): FAP 19–22 (eyelids) off by up to 595 against the main reference.
+      `GazeSignal.toXML` (`GazeSignal.java:410-450`) writes target, origin, influence and offsets but not the gaze's
+      lexicon reference nor its action units: the sadness's "look down" arrives as `offsetDirection="FRONT"`.
+    - Also seen: `SignalsToBML:1057` (`!= "" || != null`, always true) sets the BML root `id` to the FML's bml id,
+      null here, so the receiver falls back to `content-id` and feedback ids stay right; the receiver creates a new
+      `ID`, so a cancel (by object reference) would no longer reach the Realizer (not tested).
+    Decision pending (maintainer).
 12. **Keyframe fixtures for step 7**: allow a test-only Java addition that dumps keyframes (no behaviour change),
     or rely only on end-to-end comparison?
 13. **`auxiliary/AnimationDynamics`** is 74,988 Java lines: what is it (bundled third-party library?), and what is
