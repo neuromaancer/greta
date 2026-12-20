@@ -15,5 +15,6 @@ license = "GPL-3.0-or-later"
 async-stomp = "0.7.0"
 bytes = "1.12.2"
 futures = "0.3.34"
-tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "time"] }
+libc = "0.2.192"  # newest stable; cargo search shows the 1.0.0-alpha pre-release
+tokio = { version = "1.54.2", features = ["macros", "net", "process", "rt-multi-thread", "signal", "time"] }
 tokio-util = { version = "0.7.20", features = ["codec"] }

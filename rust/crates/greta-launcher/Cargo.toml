@@ -5,3 +5,11 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
+
+[dependencies]
+greta-bus = { path = "../greta-bus" }
+tokio.workspace = true
+
+# kill(2), to stop Java with SIGTERM so its shutdown hooks run (std's Child::kill sends SIGKILL).
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
