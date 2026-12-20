@@ -303,3 +303,15 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
 - **Not verified**: the live tests and the golden comparison on Windows and Linux (no Greta in `rust.yml`).
 - Still open for later steps: whether a Rust sender must emit the SEMAINE command topic (FAP/BAP contracts, step 7).
 
+**Step 2 (launcher), done 2026-12-20 on macOS only** (on `rust-port`, not pushed):
+- Contract `contracts/run-scripts.md`, reviewed; decisions: the Java warning is kept, both broker ports are checked,
+  verification on macOS only for now (`tests.yml` unchanged).
+- `greta-launcher`: same resolution, messages and Java command line as `run.sh`; refuses to start while 61613 or
+  61616 is in use; `--wait` (readiness of `tests/wait_greta.py`); `--log`; stops Greta with SIGTERM on Ctrl+C or
+  SIGTERM. 23 unit tests, 1 live test (ignored without Greta).
+- Verified on macOS arm64: usage and unknown-configuration output identical to `run.sh`'s; ready after 8 s; a second
+  launcher refused; 16 reference and 6 config tests pass against the launched Greta; SIGTERM and SIGINT leave no
+  process and free the port.
+- **Not verified**: Windows and Linux (including whether killing Java there also ends its `uv`/Python children, and
+  the two Windows unit tests of `supervise.rs`, never compiled here). `run.sh` and `run.bat` stay.
+

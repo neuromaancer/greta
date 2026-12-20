@@ -55,6 +55,12 @@ Run them in this order; each one is cheaper than the next and catches different 
    uv run python rust/crates/greta-bus/scripts/compare_golden.py /tmp/cap   # Rust captures vs tests/golden
    ```
    No display (SSH, CI): `xvfb-run -a ./run.sh ...`. Stop the Greta you started when you are done (by its PID).
+   Or start it with the Rust launcher (verified on macOS only): it refuses to start while 61613/61616 is in use,
+   reports readiness, and stops Greta cleanly on Ctrl+C or `kill <launcher pid>`:
+   ```bash
+   (cd rust && cargo build -q -p greta-launcher)
+   GRETA_TTS_REPLAY=tests/tts rust/target/debug/greta-launcher --wait --log greta.log minimal-headless-activemq &
+   ```
 
 Before any commit on this branch, run the unit layer; run layers 2–3 too when the change can affect the
 Java build or Greta's runtime behaviour. Report each layer's real result, failures by name.
