@@ -159,11 +159,14 @@ Record, for each test FML, what Java's Planner chose (with times) and what its R
   fills the next marker, the later ones keep no value and `end` is the latest time (`AzureTTS.java:340-368`,
   `:554-648`; corrected in Task 4: "missing ones = start + duration" was wrong).
 
-- [ ] **Step 1:** Tests: `ssml_matches_java_traffic`: for every request of
+- [x] **Step 1:** Tests: `ssml_matches_java_traffic`: for every request of
   `rust/crates/greta-tts/tests/fixtures/requests.bin`, the SSML built from the matching test FML equals the recorded
   body; `durations_match_java`: for the 15 spoken FML, `duration` = Java's `audio_bytes / 32` ms (Task 1 fixtures);
   `marks_by_position`; `missing_recording_is_an_error_not_a_panic`.
-- [ ] **Step 2–4:** fail, implement, pass; commit (`feat(greta-core): speech through greta-tts`).
+- [x] **Step 2–4:** fail, implement, pass; commit (`feat(greta-core): speech through greta-tts`): `bfcb9890`
+  (boundary durations in the speech parts, for the `<break>`), `feff656c`; 7 tests (the four above, plus
+  `ssml_escapes_like_java` on Greta's own SSML, `missing_bookmarks_take_the_duration_once`,
+  `duration_truncates_to_the_millisecond`).
 
 ### Task 5: Character data and the draw
 
