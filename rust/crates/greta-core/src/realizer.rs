@@ -82,11 +82,13 @@ impl Realizer {
 pub fn keyframes(signals: &[Signal]) -> Result<Vec<Keyframe>, String> {
     let mut keyframes = Vec::new();
     let mut face_frames = BTreeSet::new();
+    let mut heads: Vec<&Signal> = Vec::new();
     for signal in signals {
         match signal.modality {
             Modality::Speech => speech(signal, &mut keyframes),
             Modality::Laugh => laugh(signal, &mut keyframes),
             Modality::Face => face(signal, &mut face_frames),
+            Modality::Head => heads.push(signal),
             other => {
                 return Err(format!(
                     "realizer: {} signals are not ported yet",
@@ -95,6 +97,7 @@ pub fn keyframes(signals: &[Signal]) -> Result<Vec<Keyframe>, String> {
             }
         }
     }
+    head(&heads, &mut keyframes);
     // `FaceKeyframeGenerator.generateKeyframes`: one AU keyframe per frame of the interpolator, at its time.
     for frame in face_frames {
         keyframes.push(Keyframe {
@@ -106,6 +109,33 @@ pub fn keyframes(signals: &[Signal]) -> Result<Vec<Keyframe>, String> {
         });
     }
     Ok(keyframes)
+}
+
+/// `HeadKeyframeGenerator.generateKeyframes` for heads that are not direction shifts (the planner makes none): a
+/// keyframe at the earliest start and one at the latest end; each head's phases lie between and come with the
+/// head's values.
+fn head(heads: &[&Signal], out: &mut Vec<Keyframe>) {
+    let Some(first) = heads
+        .iter()
+        .min_by(|a, b| a.start_value().total_cmp(&b.start_value()))
+    else {
+        return;
+    };
+    let last = heads
+        .iter()
+        .max_by(|a, b| end_value(a).total_cmp(&end_value(b)))
+        .unwrap_or(first);
+    out.push(keyframe("HeadKeyframe", "head", first, first.start_value()));
+    out.push(keyframe("HeadKeyframe", "head", last, end_value(last)));
+}
+
+/// A signal's end after the realizer's temporizer: an end without value, or ≤ 0, is the start
+/// (`Temporizer.java:143-148`).
+fn end_value(signal: &Signal) -> f64 {
+    signal
+        .end
+        .filter(|&end| end > 0.0 && end.is_finite())
+        .unwrap_or(signal.start_value())
 }
 
 /// `Constants.FRAME_DURATION_SECONDS`.
@@ -122,10 +152,8 @@ fn frame_of(time: f64) -> i64 {
 /// with the face's values. Frames are kept with or without action units: empty ones are only cleaned before the
 /// faces are blended (`findExistingAU`).
 fn face(signal: &Signal, frames: &mut BTreeSet<i64>) {
-    let start = signal.start_value();
-    let end = signal.end.filter(|&end| end > 0.0).unwrap_or(start);
-    frames.insert(frame_of(start));
-    frames.insert(frame_of(end));
+    frames.insert(frame_of(signal.start_value()));
+    frames.insert(frame_of(end_value(signal)));
 }
 
 fn keyframe(class: &'static str, modality: &'static str, signal: &Signal, offset: f64) -> Keyframe {

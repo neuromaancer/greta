@@ -229,3 +229,10 @@ fn same_extent(class: &str, modalities: &[Modality], without_gaze: bool) -> usiz
 fn face_frames_match_java() {
     assert_eq!(same_extent("AUKeyFrame", &[Modality::Face], true), 31);
 }
+
+/// `HeadKeyframeGenerator`: a keyframe at the earliest start and one at the latest end of the head signals (none is
+/// a direction shift here); their phases lie between.
+#[test]
+fn head_keyframes_match_java() {
+    assert_eq!(same_extent("HeadKeyframe", &[Modality::Head], true), 26);
+}
