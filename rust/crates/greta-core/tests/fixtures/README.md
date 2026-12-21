@@ -52,3 +52,19 @@ brackets, `#!`/`!#`, a carriage return, an `L` boundary without end), produced b
 Recorded 2026-12-21 with Corretto 1.8.0_514 and the `Util.jar` built on 2026-12-20 (`core/Util` has not changed
 since). It shows that `&` becomes `&amp;`, quotes stay as they are, and `<`, `>` (as well as `#!`, `!#`) reach the TTS
 as raw brackets.
+
+## `realizer/`: what Greta's own Behavior Realizer computes for each recorded BML
+
+`<NN>-<pass>.json` holds, for the BML of `java/<NN>-<pass>.json`, Greta's Realizer run outside Greta by
+`RealizerProbe.java` (the loopback config's path: `BMLTranslator.BMLToSignals`, `performSignals`, with its
+Environment, Character Manager and MPEG4 Animatable): `last` (lastKeyFrameTime − absoluteStartTime, s), each signal's
+time markers after the realizer's temporizer, each keyframe's class, modality, id, phase and offset. The probe has no
+TTS, so a speech has no audio keyframe; its audio ends at the fixture's audio duration. Record again, never by hand:
+
+    JAVA_HOME=<JDK 8> python3 rust/crates/greta-core/tests/fixtures/realizer/record.py
+
+Recorded 2026-12-21 with Corretto 1.8.0_514 and the jars built on 2026-12-20. Checked when recorded: for all 45
+requests with audio, `end_after_audio_ms` of the Java trace minus max(`last`, audio duration) is 0, 1 or 2 ms (the
+`end` callback's polling); the three laughs have `last` 0 and no keyframe. What decides the end in these requests: a
+head boundary (its end), a face boundary (its end truncated to a 40 ms frame), the gesture's retraction in 05, and in
+07 the torso movement the gaze generator adds (relax + end − 0.2).
