@@ -16,6 +16,8 @@ pub struct Spoken {
     pub duration: f64,
     /// Seconds from the speech's start, for each marker a bookmark set (`tm…` in order), then always `end`.
     pub marks: Vec<(String, f64)>,
+    /// Seconds: the total duration of the phonemes made from the visemes (`PhonemSequence.getDuration`).
+    pub phonemes: f64,
 }
 
 const SPEAK: &str = concat!(
@@ -107,9 +109,30 @@ pub fn speak(speech: &Speech, voice: &str, tts: &mut dyn Synthesizer) -> Result<
         }
     }
     marks.push(("end".to_string(), end));
+
+    // Phonemes (`:371-396`, `trimUnprocessedEventsBuffer`): one per viseme, lasting until the next viseme in time
+    // order or the end of the audio; fewer than 3 get pauses of `0.1f` (`:410-418`). `PhonemSequence.getDuration`
+    // sums them in that order.
+    let mut visemes: Vec<f64> = synthesis
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Viseme { offset_ms, .. } => Some(offset_ms / 1000.0),
+            Event::Bookmark { .. } => None,
+        })
+        .collect();
+    visemes.sort_by(f64::total_cmp);
+    let mut phonemes = 0.0;
+    for (i, &at) in visemes.iter().enumerate() {
+        phonemes += visemes.get(i + 1).copied().unwrap_or(duration) - at;
+    }
+    for _ in visemes.len()..3 {
+        phonemes += f64::from(0.1f32);
+    }
     Ok(Spoken {
         wav: synthesis.wav,
         duration,
         marks,
+        phonemes,
     })
 }

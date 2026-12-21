@@ -8,6 +8,7 @@ pub mod expressivity;
 pub mod fml;
 pub mod lexicon;
 pub mod planner;
+pub mod realizer;
 mod select;
 pub mod signals;
 pub mod speech;

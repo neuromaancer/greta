@@ -216,3 +216,40 @@ fn missing_recording_is_an_error_not_a_panic() {
     let error = speak(&three_marks(), VOICE, &mut tts).unwrap_err();
     assert!(error.contains("no recording"), "{error}");
 }
+
+fn viseme(offset_ms: f64) -> Event {
+    Event::Viseme { offset_ms, id: 1 }
+}
+
+/// `AzureTTS.compute` and `trimUnprocessedEventsBuffer`: one phoneme per viseme, lasting until the next viseme (in
+/// time order) or the end of the audio; `PhonemSequence.getDuration` sums them.
+#[test]
+fn phonemes_last_from_viseme_to_viseme() {
+    let events = vec![
+        viseme(100.0),
+        bookmark("tm1", 50.0),
+        viseme(0.0),
+        viseme(250.0),
+    ];
+    let mut tts = Canned(Synthesis {
+        wav: vec![0; 16_000],
+        events,
+    });
+    let spoken = speak(&three_marks(), VOICE, &mut tts).unwrap();
+    assert_eq!(
+        spoken.phonemes,
+        0.0 + (0.1 - 0.0) + (0.25 - 0.1) + (0.5 - 0.25)
+    );
+}
+
+/// Fewer than 3 phonemes: pauses of `0.1f` are added (`AzureTTS.java:410-418`).
+#[test]
+fn fewer_than_three_phonemes_get_pauses() {
+    let mut tts = Canned(Synthesis {
+        wav: vec![0; 16_000],
+        events: vec![viseme(100.0)],
+    });
+    let spoken = speak(&three_marks(), VOICE, &mut tts).unwrap();
+    let pause = f64::from(0.1f32);
+    assert_eq!(spoken.phonemes, 0.0 + (0.5 - 0.1) + pause + pause);
+}
