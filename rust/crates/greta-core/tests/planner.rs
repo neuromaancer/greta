@@ -1,112 +1,15 @@
 //! The planner against Java's: for each request of the Task 1 fixtures, with Java's choices replayed, the signals
 //! its BML carries (ids in order, modality, shape, times to 1 ms, expressivity) equal the Rust core's.
 
+mod common;
+
 use std::path::PathBuf;
 
-use greta_core::character::Character;
+use common::{Recorded, VOICE, camille, fml, recorded, tts};
 use greta_core::draw::{RandomDraw, ReplayDraw};
 use greta_core::fml::parse;
 use greta_core::planner::plan;
 use greta_core::signals::{Modality, Signal};
-use greta_tts::worker::Replay;
-use roxmltree::{Document, Node};
-
-const VOICE: &str = "en-GB-AdaMultilingualNeural";
-
-fn repo() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
-}
-
-fn camille() -> Character {
-    Character::load(
-        &repo().join("bin"),
-        "Common/Data/characters/Camille_deterministic.ini".as_ref(),
-    )
-    .unwrap()
-}
-
-fn tts() -> Replay {
-    Replay {
-        store: repo().join("tests/tts"),
-    }
-}
-
-fn fml(name: &str) -> String {
-    std::fs::read_to_string(repo().join("tests/fml").join(format!("{name}.xml"))).unwrap()
-}
-
-/// One signal of a recorded BML.
-#[derive(Debug)]
-struct Recorded {
-    id: String,
-    modality: String,
-    /// The lexicon shape: `<reference>`, or `faceexp=` + the face's lexeme; none for a gaze (lost by the loopback).
-    shape: Option<String>,
-    times: Vec<(String, f64)>,
-    /// intensity, SPC, TMP, FLD, PWR, REP; a face has only its amount (intensity).
-    expressivity: Vec<(String, f64)>,
-}
-
-fn child<'a, 'i>(node: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
-    node.children()
-        .find(|c| c.is_element() && c.tag_name().name() == name)
-}
-
-fn number(text: &str) -> f64 {
-    text.trim()
-        .parse()
-        .unwrap_or_else(|_| panic!("not a number: {text:?}"))
-}
-
-fn recorded(bml: &str) -> Vec<Recorded> {
-    let document = Document::parse(bml).unwrap();
-    let mut signals = Vec::new();
-    for node in document.root_element().children().filter(Node::is_element) {
-        let modality = node.tag_name().name().to_string();
-        let times = ["start", "end", "ready", "relax"]
-            .iter()
-            .filter(|_| modality != "speech")
-            .filter_map(|name| node.attribute(*name).map(|v| (name.to_string(), number(v))))
-            .collect();
-        let mut shape = None;
-        let mut expressivity = Vec::new();
-        if modality == "face" {
-            shape = child(node, "lexeme")
-                .and_then(|l| l.attribute("lexeme"))
-                .map(|l| format!("faceexp={l}"));
-            expressivity.push((
-                "intensity".to_string(),
-                number(node.attribute("amount").unwrap()),
-            ));
-        } else if let (false, Some(description)) =
-            (modality == "speech", child(node, "description"))
-        {
-            shape = child(description, "reference")
-                .and_then(|r| r.text())
-                .map(str::to_string);
-            for name in [
-                "intensity",
-                "SPC.value",
-                "TMP.value",
-                "FLD.value",
-                "PWR.value",
-                "REP.value",
-            ] {
-                let value = child(description, name).and_then(|v| v.text()).unwrap();
-                expressivity.push((name.to_string(), number(value)));
-            }
-        }
-        let id = node.attribute("id").unwrap().to_string();
-        signals.push(Recorded {
-            id,
-            modality,
-            shape,
-            times,
-            expressivity,
-        });
-    }
-    signals
-}
 
 fn time_of(signal: &Signal, name: &str) -> Option<f64> {
     match name {
