@@ -66,7 +66,10 @@ laugh `laugh`/`laugh`/0.5.
   marker end up in reverse order. A start naming no marker of this speech puts the boundary last (`:901`); a start
   without `:` throws (`:945`). Without `id` or `start` the boundary is skipped with an error log. Without `end` it
   ends at `<id>:start +` its `duration` attribute (ms) or the default. An unknown type reads as `LL`
-  (`Boundary.java:200`).
+  (`Boundary.java:200`). The SSML `<break time>` is `(int)(getDuration()*1000)` ms (`Speech.java:436-447`), read when
+  the TTS runs, before the boundary is timed: the end's offset when the end names `<id>:start`, the difference of the
+  offsets when start and end name the same marker (case ignored), else or when negative the default
+  (`Boundary.java:102-126`); 500 ms in every test file.
 
 Example (test 01): `[start, " ", tm1, "Hello, ", tm2, "my name is Camille. ", tm3, "Welcome! ", tm4, boundary, " ", end]`,
 which matches its recorded SSML (`tests/tts/`: `Hello, … Welcome! <break time="500ms"/>`).

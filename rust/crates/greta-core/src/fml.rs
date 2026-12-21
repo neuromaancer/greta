@@ -94,8 +94,9 @@ pub enum SpeechPart {
     Text(String),
     /// A `<tm id>` time marker.
     Mark(String),
-    /// The boundary of this id, placed right after the marker its start names.
-    Boundary(String),
+    /// The boundary of this id, placed right after the marker its start names, with the duration in seconds that
+    /// the SSML `<break>` gets.
+    Boundary { id: String, duration: f64 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -293,7 +294,15 @@ fn read_speech(node: Node, intentions: &mut Vec<Intention>) -> Result<(), FmlErr
                 boundary.id
             ))
         })?;
-        parts.insert(after + 1, SpeechPart::Boundary(boundary.id.clone()));
+        let Body::Boundary { kind, .. } = boundary.body else {
+            unreachable!("read_boundary makes boundaries")
+        };
+        let duration = boundary_duration(&boundary.id, kind, &boundary.start, &boundary.end);
+        let part = SpeechPart::Boundary {
+            id: boundary.id.clone(),
+            duration,
+        };
+        parts.insert(after + 1, part);
     }
 
     intentions.push(Intention {
@@ -339,6 +348,32 @@ fn collapse_whitespace(text: &str) -> String {
         }
     }
     collapsed
+}
+
+/// `Boundary.getDuration()` (`Boundary.java:102-126`) as it is when the TTS reads the speech, before the boundary is
+/// timed: the end's offset when it names `<id>:start`, the difference of the offsets when start and end name the same
+/// marker, else (or when negative) the type's default.
+fn boundary_duration(id: &str, kind: BoundaryKind, start: &TimeRef, end: &TimeRef) -> f64 {
+    let duration = match (start, end) {
+        (_, TimeRef::Sync { target, offset })
+            if same_ignoring_case(target, &format!("{id}:start")) =>
+        {
+            *offset
+        }
+        (
+            TimeRef::Sync {
+                target: from,
+                offset: before,
+            },
+            TimeRef::Sync { target, offset },
+        ) if same_ignoring_case(target, from) => offset - before,
+        _ => -1.0,
+    };
+    if duration < 0.0 {
+        kind.default_duration()
+    } else {
+        duration
+    }
 }
 
 /// `Speech.indexOfTimeMarkerCorrespondingToStartOf`: the marker named by a start `"<speech>:<marker>"`, case ignored.

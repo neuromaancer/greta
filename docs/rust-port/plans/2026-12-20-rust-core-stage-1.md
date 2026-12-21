@@ -94,7 +94,8 @@ Record, for each test FML, what Java's Planner chose (with times) and what its R
   Emotion { intensity: f64 }, Basic }`; `pub enum BoundaryKind { L, H, LL, LH, HL, HH }` with `of(&str)`
   (`Boundary.typeOf`), `as_str()` and `default_duration()` (0.3 s for `L`, 0.5 s otherwise, `Boundary.java:38`);
   `pub struct Speech { pub id: String, pub language: String, pub parts: Vec<SpeechPart> }`,
-  `pub enum SpeechPart { Text(String), Mark(String), Boundary(String) }`;
+  `pub enum SpeechPart { Text(String), Mark(String), Boundary { id: String, duration: f64 } }` (`duration`, the
+  SSML break, added in Task 4);
   `pub enum FmlError { Xml(String), Unsupported(String), MissingType(String) }`.
 - In `src/time.rs`: `pub enum TimeRef { Value(f64), Sync { target: String, offset: f64 }, Unset }`,
   `pub fn TimeRef::parse(text: &str) -> Result<TimeRef, FmlError>` (`"s1:tm1+0.5"`, `"s1:end"`, `"0.0"`, offsets

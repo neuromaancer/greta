@@ -96,7 +96,10 @@ fn test_01_speech_parts() {
             mark("tm3"),
             text("Welcome! "),
             mark("tm4"),
-            SpeechPart::Boundary("s1b".to_string()),
+            SpeechPart::Boundary {
+                id: "s1b".to_string(),
+                duration: 0.5
+            },
             text(" "),
         ]
     );
@@ -307,7 +310,10 @@ fn boundaries_follow_the_mark_they_start_at() {
         <boundary type="LL" id="b2" start="s1:tm1" end="s1:tm1+0.5"/>
     </speech></bml></fml-apml>"#;
     let intentions = parse(xml).unwrap();
-    let b = |id: &str| SpeechPart::Boundary(id.to_string());
+    let b = |id: &str| SpeechPart::Boundary {
+        id: id.to_string(),
+        duration: 0.5,
+    };
     assert_eq!(
         speech_of(&intentions[0]).parts,
         [
@@ -319,6 +325,44 @@ fn boundaries_follow_the_mark_they_start_at() {
             text("there ")
         ]
     );
+}
+
+/// `Boundary.getDuration()` as when the TTS reads the speech, before any marker has a value: the end's offset when it
+/// names `<id>:start`, the difference of offsets when start and end name the same marker, else (or if negative) the
+/// type's default.
+#[test]
+fn boundary_duration_is_read_from_its_references() {
+    let xml = r#"<fml-apml><bml><speech id="s1"><tm id="tm1"/>Hi<tm id="tm2"/>
+        <boundary type="L" id="b1" start="s1:tm2"/>
+        <boundary type="LL" id="b2" start="s1:tm2" end="S1:TM2+0.25"/>
+        <boundary type="LL" id="b3" start="s1:tm1" end="s1:tm2"/>
+        <boundary type="L" id="b4" start="s1:tm2+0.375" end="s1:tm2+0.125"/>
+        <boundary type="LL" id="b5" start="s1:tm2" end="2.0"/>
+        <boundary type="H" id="b6" start="s1:tm2" end="B6:START+0.125"/>
+    </speech></bml></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    let mut durations: Vec<(String, f64)> = speech_of(&intentions[0])
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            SpeechPart::Boundary { id, duration } => Some((id.clone(), *duration)),
+            _ => None,
+        })
+        .collect();
+    durations.sort_by(|a, b| a.0.cmp(&b.0));
+    let expected = [
+        ("b1", 0.3),
+        ("b2", 0.25),
+        ("b3", 0.5),
+        ("b4", 0.3),
+        ("b5", 0.5),
+        ("b6", 0.125),
+    ];
+    let expected: Vec<(String, f64)> = expected
+        .iter()
+        .map(|(id, d)| (id.to_string(), *d))
+        .collect();
+    assert_eq!(durations, expected);
 }
 
 #[test]
