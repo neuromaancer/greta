@@ -1,0 +1,394 @@
+//! FML → intentions, against `docs/rust-port/contracts/fml-to-intentions.md` and the 16 files of `tests/fml/`.
+
+use std::fs;
+use std::path::PathBuf;
+
+use greta_core::fml::{Body, BoundaryKind, FmlError, Intention, SpeechPart, parse};
+use greta_core::time::TimeRef;
+
+fn test_fml(file: &str) -> Vec<Intention> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../tests/fml")
+        .join(file);
+    let xml = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    parse(&xml).unwrap_or_else(|e| panic!("{file}: {e:?}"))
+}
+
+fn sync(target: &str, offset: f64) -> TimeRef {
+    TimeRef::Sync {
+        target: target.to_string(),
+        offset,
+    }
+}
+
+fn text(s: &str) -> SpeechPart {
+    SpeechPart::Text(s.to_string())
+}
+
+fn mark(s: &str) -> SpeechPart {
+    SpeechPart::Mark(s.to_string())
+}
+
+fn speech_of(intention: &Intention) -> &greta_core::fml::Speech {
+    match &intention.body {
+        Body::Speech(speech) => speech,
+        other => panic!("{} is not a speech: {other:?}", intention.id),
+    }
+}
+
+#[test]
+fn test_01_order() {
+    let intentions = test_fml("01-salutation.xml");
+    let ids: Vec<&str> = intentions.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["s1", "s1b", "p1"]);
+
+    let speech = &intentions[0];
+    assert_eq!(
+        (speech.name.as_str(), speech.kind.as_str()),
+        ("speech", "speech")
+    );
+    assert_eq!(speech.start, TimeRef::Value(0.0));
+    assert_eq!(speech.end, TimeRef::Unset);
+    assert_eq!(speech.importance, 0.5);
+
+    let boundary = &intentions[1];
+    assert_eq!(
+        (boundary.name.as_str(), boundary.kind.as_str()),
+        ("boundary", "LL")
+    );
+    assert_eq!(boundary.start, sync("s1:tm4", 0.0));
+    assert_eq!(boundary.end, sync("s1:tm4", 0.5));
+    assert_eq!(boundary.importance, 0.5);
+    assert_eq!(
+        boundary.body,
+        Body::Boundary {
+            kind: BoundaryKind::LL,
+            speech: "s1".to_string()
+        }
+    );
+
+    let greet = &intentions[2];
+    assert_eq!(
+        (greet.name.as_str(), greet.kind.as_str()),
+        ("performative", "greet")
+    );
+    assert_eq!(greet.importance, 1.0);
+    assert_eq!(greet.start, sync("s1:tm1", 0.0));
+    assert_eq!(greet.end, sync("s1:tm3", 0.0));
+    assert_eq!(greet.target, None);
+    assert_eq!(greet.body, Body::Basic);
+}
+
+#[test]
+fn test_01_speech_parts() {
+    let intentions = test_fml("01-salutation.xml");
+    let speech = speech_of(&intentions[0]);
+    assert_eq!(speech.id, "s1");
+    assert_eq!(speech.language, "english");
+    assert_eq!(
+        speech.parts,
+        [
+            text(" "),
+            mark("tm1"),
+            text("Hello, "),
+            mark("tm2"),
+            text("my name is Camille. "),
+            mark("tm3"),
+            text("Welcome! "),
+            mark("tm4"),
+            SpeechPart::Boundary("s1b".to_string()),
+            text(" "),
+        ]
+    );
+}
+
+#[test]
+fn test_03_deictic_is_one_intention_with_empty_target() {
+    let intentions = test_fml("03-geste-pointage.xml");
+    let deictics: Vec<&Intention> = intentions.iter().filter(|i| i.name == "deictic").collect();
+    assert_eq!(deictics.len(), 1);
+    assert_eq!(deictics[0].id, "d1");
+    assert_eq!(deictics[0].kind, "youpoint");
+    assert_eq!(deictics[0].target.as_deref(), Some(""));
+}
+
+#[test]
+fn test_10_laugh() {
+    let intentions = test_fml("10-rire.xml");
+    assert_eq!(intentions.len(), 1);
+    let laugh = &intentions[0];
+    assert_eq!(
+        (laugh.id.as_str(), laugh.name.as_str(), laugh.kind.as_str()),
+        ("l1", "laugh", "laugh")
+    );
+    assert_eq!(laugh.start, TimeRef::Value(0.0));
+    assert_eq!(laugh.end, TimeRef::Value(3.0));
+    assert_eq!(laugh.importance, 0.5);
+    assert_eq!(laugh.body, Body::Laugh { intensity: 0.8 });
+}
+
+#[test]
+fn test_12_two_speeches() {
+    let intentions = test_fml("12-deux-phrases.xml");
+    let ids: Vec<&str> = intentions.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["s1", "s1b", "s2", "s2b"]);
+    assert_eq!(intentions[2].start, sync("s1:end", 0.3));
+    assert_eq!(intentions[3].start, sync("s2:tm2", 0.0));
+    assert_eq!(
+        intentions[3].body,
+        Body::Boundary {
+            kind: BoundaryKind::LL,
+            speech: "s2".to_string()
+        }
+    );
+}
+
+/// The function table of the contract ("What the 16 test files use").
+#[test]
+fn functions_match_the_contract_table() {
+    let expected: [(&str, &[(&str, &str)]); 16] = [
+        ("01-salutation.xml", &[("performative", "greet")]),
+        ("02-phrase-neutre.xml", &[]),
+        ("03-geste-pointage.xml", &[("deictic", "youpoint")]),
+        ("04-geste-battement.xml", &[("beat", "pos")]),
+        ("05-geste-iconique.xml", &[("iconic", "byebye")]),
+        ("06-emotion-joie.xml", &[("emotion", "joyStrong")]),
+        ("07-emotion-tristesse.xml", &[("emotion", "sadness")]),
+        ("08-emotion-surprise.xml", &[("emotion", "surprise")]),
+        ("09-emotion-colere.xml", &[("emotion", "small_anger")]),
+        ("10-rire.xml", &[("laugh", "laugh")]),
+        ("11-phrase-longue.xml", &[("beat", "pos")]),
+        ("12-deux-phrases.xml", &[]),
+        ("13-accents-fr.xml", &[]),
+        ("14-chiffres-sigles.xml", &[]),
+        ("15-regard.xml", &[("performative", "lookleft")]),
+        ("16-hochement.xml", &[("performative", "trigger-head_nod")]),
+    ];
+    for (file, functions) in expected {
+        let intentions = test_fml(file);
+        let found: Vec<(&str, &str)> = intentions
+            .iter()
+            .filter(|i| i.name != "speech" && i.name != "boundary")
+            .map(|i| (i.name.as_str(), i.kind.as_str()))
+            .collect();
+        assert_eq!(found, functions, "{file}");
+        let speeches = intentions.iter().filter(|i| i.name == "speech").count();
+        let boundaries = intentions.iter().filter(|i| i.kind == "LL").count();
+        assert_eq!(boundaries, speeches, "{file}: one LL boundary per speech");
+    }
+}
+
+#[test]
+fn emotion_reads_its_intensity_with_default_one() {
+    let intentions = test_fml("07-emotion-tristesse.xml");
+    let sadness = intentions.iter().find(|i| i.id == "e1").unwrap();
+    assert_eq!(sadness.body, Body::Emotion { intensity: 1.0 });
+    assert_eq!(sadness.importance, 1.0);
+}
+
+#[test]
+fn missing_type_is_an_error() {
+    let xml = r#"<fml-apml><fml><performative id="p1" start="0" end="1"/></fml></fml-apml>"#;
+    assert_eq!(parse(xml), Err(FmlError::MissingType("p1".to_string())));
+}
+
+/// Java turns only the "other" functions into `null` without `type`: emotion and deictic keep an empty type.
+#[test]
+fn deictic_and_emotion_without_type_are_kept() {
+    let xml = r#"<fml-apml><fml><deictic id="d1" start="0" end="1"/><emotion id="e1" start="0" end="1"/></fml></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    assert_eq!(intentions.len(), 2);
+    assert_eq!(
+        (intentions[0].kind.as_str(), intentions[0].target.as_deref()),
+        ("", Some(""))
+    );
+    assert_eq!(intentions[1].kind, "");
+    assert_eq!(intentions[1].body, Body::Emotion { intensity: 1.0 });
+}
+
+#[test]
+fn element_without_id_is_skipped() {
+    let xml = r#"<fml-apml><fml>
+        <performative type="greet" start="0" end="1"/>
+        <beat id="b1" type="pos" start="0" end="1"/>
+    </fml></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    let ids: Vec<&str> = intentions.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["b1"]);
+    assert_eq!(intentions[0].importance, 0.5);
+}
+
+#[test]
+fn boundary_without_id_or_start_is_skipped() {
+    let xml = r#"<fml-apml><bml><speech id="s1"><tm id="tm1"/>Hi<tm id="tm2"/>
+        <boundary type="LL" start="s1:tm2" end="s1:tm2+0.5"/>
+        <boundary type="LL" id="b2" end="s1:tm2+0.5"/>
+    </speech></bml></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    let ids: Vec<&str> = intentions.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["s1"]);
+}
+
+#[test]
+fn mark_without_id_is_skipped() {
+    let xml = r#"<fml-apml><bml><speech id="s1"><tm/>Hi<tm id="tm2"/></speech></bml></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    assert_eq!(speech_of(&intentions[0]).parts, [text("Hi"), mark("tm2")]);
+}
+
+/// Element names are compared case-insensitively, except `deictic` (`FMLTranslator.java:174`, `equals`).
+#[test]
+fn names_ignore_case_except_deictic() {
+    let xml = r#"<fml-apml><FML>
+        <Emotion id="e1" type="joy" start="0" end="1"/>
+        <Deictic id="d1" type="youpoint" start="0" end="1"/>
+    </FML></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    assert_eq!(
+        (intentions[0].name.as_str(), &intentions[0].body),
+        ("emotion", &Body::Emotion { intensity: 1.0 })
+    );
+    assert_eq!(
+        (intentions[1].name.as_str(), intentions[1].target.as_deref()),
+        ("Deictic", None)
+    );
+}
+
+#[test]
+fn speech_defaults() {
+    let xml = r#"<fml-apml><bml><speech id="s9">Hi there</speech></bml></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    assert_eq!(intentions.len(), 1);
+    assert_eq!(intentions[0].start, TimeRef::Value(0.0));
+    assert_eq!(intentions[0].end, TimeRef::Unset);
+    let speech = speech_of(&intentions[0]);
+    assert_eq!(speech.language, "english");
+    assert_eq!(speech.parts, [text("Hi there")]);
+}
+
+/// Java's `\s` is ASCII: a no-break space is kept.
+#[test]
+fn only_ascii_whitespace_collapses() {
+    let xml = "<fml-apml><bml><speech id=\"s1\">a \t\r\n b\u{a0}\u{a0}c</speech></bml></fml-apml>";
+    let intentions = parse(xml).unwrap();
+    assert_eq!(speech_of(&intentions[0]).parts, [text("a b\u{a0}\u{a0}c")]);
+}
+
+#[test]
+fn boundary_without_end_lasts_its_default() {
+    let xml = r#"<fml-apml><bml><speech id="s1"><tm id="tm1"/>Hi<tm id="tm2"/>
+        <boundary type="L" id="b1" start="s1:tm2"/>
+        <boundary type="HH" id="b2" start="s1:tm2"/>
+    </speech></bml></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    assert_eq!(intentions[1].end, sync("b1:start", 0.3));
+    assert_eq!(intentions[2].end, sync("b2:start", 0.5));
+    assert_eq!(BoundaryKind::L.default_duration(), 0.3);
+    assert_eq!(BoundaryKind::LH.default_duration(), 0.5);
+}
+
+/// `Boundary.typeOf` reads an unknown type as `LL`, case ignored.
+#[test]
+fn boundary_type_is_read_as_java_does() {
+    let xml = r#"<fml-apml><bml><speech id="s1"><tm id="tm1"/>Hi<tm id="tm2"/>
+        <boundary type="hl" id="b1" start="s1:tm2" end="s1:tm2+0.5"/>
+        <boundary type="XX" id="b2" start="s1:tm2" end="s1:tm2+0.5"/>
+    </speech></bml></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    assert_eq!(intentions[1].kind, "HL");
+    assert_eq!(intentions[2].kind, "LL");
+}
+
+/// Several boundaries after one mark: each goes right after the mark, so the last read comes first.
+#[test]
+fn boundaries_follow_the_mark_they_start_at() {
+    let xml = r#"<fml-apml><bml><speech id="s1"><tm id="tm1"/>Hi<tm id="tm2"/>there
+        <boundary type="LL" id="b1" start="s1:TM1" end="s1:tm1+0.5"/>
+        <boundary type="LL" id="b2" start="s1:tm1" end="s1:tm1+0.5"/>
+    </speech></bml></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    let b = |id: &str| SpeechPart::Boundary(id.to_string());
+    assert_eq!(
+        speech_of(&intentions[0]).parts,
+        [
+            mark("tm1"),
+            b("b2"),
+            b("b1"),
+            text("Hi"),
+            mark("tm2"),
+            text("there ")
+        ]
+    );
+}
+
+#[test]
+fn other_children_are_ignored() {
+    let xml = r#"<anything><bml><gesture id="g1"/><SPEECH id="s1">Hi</SPEECH></bml><foo id="x"/></anything>"#;
+    let intentions = parse(xml).unwrap();
+    let ids: Vec<&str> = intentions.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["s1"]);
+}
+
+#[test]
+fn malformed_xml_is_an_error() {
+    assert!(matches!(parse("<fml-apml><fml>"), Err(FmlError::Xml(_))));
+}
+
+#[test]
+fn importance_that_is_not_a_number_is_an_error() {
+    let xml = r#"<fml-apml><fml><beat id="b1" type="pos" start="0" end="1" importance="high"/></fml></fml-apml>"#;
+    assert!(matches!(parse(xml), Err(FmlError::Xml(_))));
+}
+
+/// Outside the subset the 16 test files use, the core refuses the request instead of guessing.
+#[test]
+fn unsupported_constructs_are_errors() {
+    let speech = |inner: &str| {
+        format!(
+            r#"<fml-apml><bml><speech id="s1"><tm id="tm1"/>Hi<tm id="tm2"/>{inner}</speech></bml></fml-apml>"#
+        )
+    };
+    let function = |f: &str| format!("<fml-apml><fml>{f}</fml></fml-apml>");
+    let cases = [
+        speech(r#"<pitchaccent id="p1" start="s1:tm1"/>"#),
+        speech(r#"<mark name="m1"/>"#),
+        speech("<voice>x</voice>"),
+        speech(r#"<tm id="tm3" time="0.2"/>"#),
+        speech("<emphasis>x</emphasis>"),
+        speech("<!-- note -->"),
+        speech(r#"<boundary type="LL" id="b1" start="s1:tm9" end="s1:tm9+0.5"/>"#),
+        speech(r#"<boundary type="LL" id="b1" start="tm2" end="tm2+0.5"/>"#),
+        speech(r#"<boundary type="LL" id="b1" start="s1:tm2" duration="400"/>"#),
+        r#"<fml-apml><bml><speech id="s1" ref="a.wav">Hi</speech></bml></fml-apml>"#.to_string(),
+        function(r#"<certainty id="c1" type="certain" start="0" end="1"/>"#),
+        function(r#"<world id="w1" start="0" end="1"/>"#),
+        function(r#"<ideationalunit id="u1" start="0" end="1"/>"#),
+        function(r#"<emotion id="e1" type="joy" regulation="fake" start="0" end="1"/>"#),
+        function(r#"<beat id="b1" type="pos" character="Camille" start="0" end="1"/>"#),
+        function(r#"<beat id="b1" type="pos" start="after(s1:tm1)" end="1"/>"#),
+    ];
+    for xml in cases {
+        assert!(
+            matches!(parse(&xml), Err(FmlError::Unsupported(_))),
+            "{xml}: {:?}",
+            parse(&xml)
+        );
+    }
+}
+
+#[test]
+fn parse_offsets() {
+    assert_eq!(TimeRef::parse("s1:tm1"), Ok(sync("s1:tm1", 0.0)));
+    assert_eq!(TimeRef::parse("s1:tm4+0.5"), Ok(sync("s1:tm4", 0.5)));
+    assert_eq!(TimeRef::parse("s1:end+0.3"), Ok(sync("s1:end", 0.3)));
+    assert_eq!(TimeRef::parse("b1:start + 0.5"), Ok(sync("b1:start", 0.5)));
+    assert_eq!(TimeRef::parse("s1:tm2-0.2"), Ok(sync("s1:tm2", -0.2)));
+    assert_eq!(TimeRef::parse("0.0"), Ok(TimeRef::Value(0.0)));
+    assert_eq!(TimeRef::parse("3"), Ok(TimeRef::Value(3.0)));
+    for constrained in ["before(s1:tm1)", "after(s1:tm1)", "around(s1:tm1)"] {
+        assert!(
+            matches!(TimeRef::parse(constrained), Err(FmlError::Unsupported(_))),
+            "{constrained}"
+        );
+    }
+}

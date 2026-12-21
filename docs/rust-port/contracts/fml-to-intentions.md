@@ -38,12 +38,21 @@ By element name:
 | `emotion` | `EmotionIntention(id, type, start, end, importance, regulation, intensity)` | `regulation` from `stringToRegulation` (missing → felt); `intensity` default 1 (`:131-138`) |
 | `certainty` | `CertaintyIntention` | `intensity` default 1 (`:139-144`) |
 | `world` | `WorldIntention` | ref/prop/target attributes (`:145-153`) |
-| `laugh` | `LaughIntention(id, start, end)` | `intensity` if present; `importance` attribute not used (`:154-159`) |
+| `laugh` | `LaughIntention(id, start, end)` | `intensity` if present, default 0.5 (`Laugh.java:56`); `importance` attribute not used: always 0.5 (`LaughIntention.java:55`) (`:154-159`) |
 | `ideationalunit` | `IdeationalUnitIntention` | `main` attribute (`:160-164`) |
 | any other (performative, deictic, beat, iconic, …) | `BasicIntention(name, id, type, start, end, importance)` | only if `type` is not the empty string **by reference** (`f_type != ""`, `:170`); else `null` is added (**unverified** whether the XML library returns the interned `""`; no test file lacks `type`) |
 | `deictic` | the `BasicIntention` above is **replaced** by an identical one with `target` = the `target` attribute (`""` if absent): the condition `targ != null \|\| targ != ""` is always true (`:174-181`) | one intention added, not two |
 
 A `character` attribute is set on `BasicIntention`s only (`:184-186`).
+
+Element names are compared case-insensitively (`XMLTree.isNamed`, `DefaultXMLTree.java:89-94`; `speech` with
+`equalsIgnoreCase`), except `deictic` (`equals`, `:174`): a `<Deictic>` is a plain `BasicIntention` named `Deictic`,
+without target. Only the "any other" functions can become `null` without `type`: a deictic without `type` is replaced
+by one with the empty type (`:174-181`), and an emotion takes the empty type.
+
+`getName()` / `getType()` / importance of the pseudo-intentions: speech `speech`/`speech`/0.5
+(`PseudoIntentionSpeech.java:39-50`), boundary `boundary`/its type (`LL`)/0.5 (`PseudoIntentionBoundary.java:38-49`),
+laugh `laugh`/`laugh`/0.5.
 
 **Speech** (`Speech.readFromXML`): attributes `id`, `language` (default `english`), `text`, `start`, `end`;
 `voice` and `type` are not read. Children, in order:
@@ -53,6 +62,11 @@ A `character` attribute is set on `BasicIntention`s only (`:184-186`).
 - `<description>`: ignored (its `reference`, e.g. `tmp/from-fml-apml.pho`, is never opened);
 - `<boundary>`: added after the `tm` its start names (`:894-917`, `:939-956`); type `L` = 0.3 s, others 0.5 s by
   default (`Boundary.java:38`); the text before it is left unchanged (the rewrite at `:909` is commented out).
+  Boundaries are inserted after the loop, in document order, each right after its marker: two boundaries at the same
+  marker end up in reverse order. A start naming no marker of this speech puts the boundary last (`:901`); a start
+  without `:` throws (`:945`). Without `id` or `start` the boundary is skipped with an error log. Without `end` it
+  ends at `<id>:start +` its `duration` attribute (ms) or the default. An unknown type reads as `LL`
+  (`Boundary.java:200`).
 
 Example (test 01): `[start, " ", tm1, "Hello, ", tm2, "my name is Camille. ", tm3, "Welcome! ", tm4, boundary, " ", end]`,
 which matches its recorded SSML (`tests/tts/`: `Hello, … Welcome! <break time="500ms"/>`).
@@ -87,6 +101,18 @@ All but `10` have one `<bml><speech>` (attributes id, start, language, voice, ty
 Never used by the tests: pitch accents, `mark`, regulation/intensity of emotions, `character`, `target`, certainty,
 world, ideational units. The Rust core supports the used subset first and fails loudly on the rest.
 
+## Rust core, stage 1 (`rust/crates/greta-core/src/fml.rs`)
+
+Same intentions, in the same order, with Java's names, types and defaults; skips and logs the same elements (a
+function without `id`, a boundary without `id` or `start`, a `tm` without `id`). A function that Java turns into
+`null` is `FmlError::MissingType` (decision of 2026-12-20). Refused with `FmlError::Unsupported` (the request is
+dropped) because no test file uses them: pitch accents, `<mark>`, `<voice>`, any other element, comment or processing
+instruction inside a speech, a `tm` with `time`, a speech `ref`, a boundary that does not start at a marker of its
+speech (Java appends it, or throws without `:`), a boundary `duration`, `certainty`, `world`, `ideationalunit`, an
+emotion regulation `fake` or `inhibited`, a `character` attribute, and time references with parentheses (`before(`,
+`after(`, `around(`, `at(`). An attribute that should be a number and is not is `FmlError::Xml` (Java throws). Text
+is collapsed with Java's `\s` (ASCII whitespace only).
+
 ## State, side effects, randomness
 
 None in the parse: no randomness, no file read; static `endAsDuration`. The request `ID` (static counter `IDProvider`)
@@ -105,4 +131,5 @@ Indirectly by every reference test (speech text decides the TTS key; marks and f
 1. `null` intention when `type` is missing (depends on the XML library returning the interned `""`): a known bug.
    No test reaches it (only the laugh lacks `type`, and it has its own branch, `:154`). Java's behaviour then is not
    measured (probably an exception and a lost request). **Decided 2026-12-20:** out of stage 1; the Rust core logs an
-   error and drops such a request (**unverified** against Java).
+   error and drops such a request (**unverified** against Java). This applies to the functions Java can turn into
+   `null` only: a deictic or an emotion without `type` is kept with the empty type, as in Java.

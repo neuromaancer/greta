@@ -86,18 +86,20 @@ Record, for each test FML, what Java's Planner chose (with times) and what its R
 **Interfaces:**
 - Produces:
   `pub fn parse(xml: &str) -> Result<Vec<Intention>, FmlError>`;
-  `pub struct Intention { pub id: String, pub name: String, pub kind: Option<String>, pub start: TimeRef,
-  pub end: TimeRef, pub importance: f64, pub target: Option<String>, pub body: Body }`;
+  `pub struct Intention { pub id: String, pub name: String, pub kind: String, pub start: TimeRef,
+  pub end: TimeRef, pub importance: f64, pub target: Option<String>, pub body: Body }` (`name` and `kind` are Java's
+  `getName()` and `getType()`: `speech`/`speech`, `boundary`/`LL`, `laugh`/`laugh`, `performative`/`greet`; `kind`
+  was `Option<String>` until Task 2 found that Java always has a type);
   `pub enum Body { Speech(Speech), Boundary { kind: BoundaryKind, speech: String }, Laugh { intensity: f64 },
-  Emotion { intensity: f64 }, Basic }`; `pub enum BoundaryKind { L, H, LL, LH, HL, HH }` (default durations 0.3 s
-  for `L`, 0.5 s otherwise, `Boundary.java:38`);
+  Emotion { intensity: f64 }, Basic }`; `pub enum BoundaryKind { L, H, LL, LH, HL, HH }` with `of(&str)`
+  (`Boundary.typeOf`), `as_str()` and `default_duration()` (0.3 s for `L`, 0.5 s otherwise, `Boundary.java:38`);
   `pub struct Speech { pub id: String, pub language: String, pub parts: Vec<SpeechPart> }`,
   `pub enum SpeechPart { Text(String), Mark(String), Boundary(String) }`;
   `pub enum FmlError { Xml(String), Unsupported(String), MissingType(String) }`.
 - In `src/time.rs`: `pub enum TimeRef { Value(f64), Sync { target: String, offset: f64 }, Unset }`,
   `pub fn TimeRef::parse(text: &str) -> Result<TimeRef, FmlError>` (`"s1:tm1+0.5"`, `"s1:end"`, `"0.0"`, offsets
-  summed; the `before(`/`after(`/`around(` forms of `SynchPoint.java:207-279` give `Unsupported`, unused by the
-  tests).
+  summed; the `before(`/`after(`/`around(`/`at(` forms and parentheses of `SynchPoint.java:207-279` give
+  `Unsupported`, unused by the tests).
 
 - [ ] **Step 1:** Tests, one per behaviour of the contract's table, on the 16 test files: `test_01_order` (speech,
   boundary, then `p1` performative `greet`, importance 1.0, start `s1:tm1`, end `s1:tm3`); `test_01_speech_parts`
