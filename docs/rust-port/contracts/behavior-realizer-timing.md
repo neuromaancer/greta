@@ -23,7 +23,8 @@ audio, Audio Sender), and registers the request for its callbacks.
 ## Processing (stage-1 part)
 
 1. A new Temporizer over the signals (`Realizer.java:126-128`); speech markers are already set, so the TTS is not
-   called again (one `compute` per request in `greta.log`).
+   called again (one `compute` per request in `greta.log`). Same Temporizer as the planner's, forward-reference bug
+   included (`behavior-planner.md`, "Known bugs").
 2. Keyframe generators in a fixed order (gesture, speech, head, laugh, shoulder, torso; gaze and face see every
    signal), then a stable sort by offset (`Realizer.java:87-171`). Speech gives, at its start: `SpeechKeyframe`,
    `PhonemSequence` (if phonemes), `AudioKeyFrame` (if audio > 0 ms) (`SpeechKeyframeGenerator.java:46-66`).

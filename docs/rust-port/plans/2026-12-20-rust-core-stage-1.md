@@ -119,14 +119,20 @@ Record, for each test FML, what Java's Planner chose (with times) and what its R
 
 **Interfaces:**
 - Consumes: `TimeRef` (Task 2).
-- Produces: `pub struct Marker { pub name: String, pub value: Option<f64>, pub refs: Vec<TimeRef> }`;
-  `pub trait Timed { fn id(&self) -> &str; fn markers_mut(&mut self) -> &mut Vec<Marker>; }`;
+- Produces: `pub struct Marker { pub name: String, pub value: Option<f64>, pub refs: Vec<TimeRef> }` with
+  `Marker::new(name: &str, time: TimeRef)` (no reference for `Unset`);
+  `pub trait Timed { fn id(&self) -> &str; fn markers(&self) -> &[Marker]; fn markers_mut(&mut self) -> &mut
+  Vec<Marker>; fn marker_index(&self, name: &str) -> Option<usize> }` (`marker_index` is `getTimeMarker`: by default
+  the marker of that name, case ignored; a speech overrides it to compare exactly, signals to add aliases; `start` and
+  `end` are the markers of those names);
   `pub trait Scheduler { fn schedule(&mut self, item: &mut dyn Timed) -> Result<(), String>; }` (called, as Java's
   `schedule()`, for an item with a marker that has neither value nor reference: the planner's scheduler speaks
-  speech through Task 4 and applies `Boundary.schedule`);
-  `pub fn temporize(items: &mut [&mut dyn Timed], scheduler: &mut dyn Scheduler) -> Result<(), String>`.
-- The resolution order is `Temporizer.java` (the whole file is the spec); afterwards start ≤ 0, NaN or ∞ → 0, end ≤ 0
-  → start (`:143-148`).
+  speech through Task 4; a boundary needs nothing, its Java shift is invisible, `behavior-planner.md`);
+  `pub fn temporize(items: &mut [&mut dyn Timed], scheduler: &mut dyn Scheduler) -> Result<(), String>` (`Err` only
+  from the scheduler; references that never resolve end the loop with an error log and `Ok`, as Java's ignored
+  `false`).
+- The resolution order is `Temporizer.java` (the whole file is the spec); after every visit, queued items included,
+  start ≤ 0, NaN or ∞ → 0, end ≤ 0, NaN or ∞ → start (`:143-148`), so a forward reference gives start 0 (known bug).
 
 - [ ] **Step 1:** Tests (a test `Scheduler` sets fixed values): `references_resolve_in_dependency_order`
   (s2 start `s1:end+0.3` after s1); `boundary_starts_at_its_tm` (start = tm4, end = tm4 + 0.5, as observed);

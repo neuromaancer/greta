@@ -1,6 +1,6 @@
-//! Time references of FML and BML, kept unresolved until the temporizer (`SynchPoint.java`).
+//! Time references of FML and BML (`SynchPoint.java`) and the temporizer that resolves them (`Temporizer.java`).
 
-use crate::fml::FmlError;
+use crate::fml::{FmlError, same_ignoring_case};
 
 /// One reference of a time marker, as `SynchPoint` holds it.
 #[derive(Debug, Clone, PartialEq)]
@@ -90,4 +90,169 @@ fn sum(formula: &str) -> Result<f64, FmlError> {
         i += 1;
     }
     Ok(result)
+}
+
+/// A time marker (`TimeMarker.java`): its value once known, and the references that may give it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Marker {
+    pub name: String,
+    /// `None` until set; Java reads such a marker as 0.
+    pub value: Option<f64>,
+    pub refs: Vec<TimeRef>,
+}
+
+impl Marker {
+    /// A marker without value that refers to `time` (no reference for [`TimeRef::Unset`]).
+    pub fn new(name: &str, time: TimeRef) -> Marker {
+        let refs = if matches!(time, TimeRef::Unset) {
+            Vec::new()
+        } else {
+            vec![time]
+        };
+        Marker {
+            name: name.to_string(),
+            value: None,
+            refs,
+        }
+    }
+}
+
+/// Something with time markers (`Temporizable.java`); its `start` and `end` are the markers of those names.
+pub trait Timed {
+    fn id(&self) -> &str;
+    fn markers(&self) -> &[Marker];
+    fn markers_mut(&mut self) -> &mut Vec<Marker>;
+
+    /// `Temporizable.getTimeMarker(name)`: by default the first marker of that name, case ignored, as most Java
+    /// types do. A speech compares exactly (`Speech.java:136-143`); signals add their aliases.
+    fn marker_index(&self, name: &str) -> Option<usize> {
+        self.markers()
+            .iter()
+            .position(|marker| same_ignoring_case(&marker.name, name))
+    }
+}
+
+/// `Temporizable.schedule()`: called for an item that has a marker with neither value nor reference.
+pub trait Scheduler {
+    fn schedule(&mut self, item: &mut dyn Timed) -> Result<(), String>;
+}
+
+/// `Temporizer.temporize()`. Items are visited in order. A marker without value takes the value of its first
+/// reference that can be computed. An item with a marker still unresolved goes to the end of the queue if that marker
+/// has references, else it is scheduled. After every visit, its start ≤ 0, NaN or ∞ becomes 0 and its end ≤ 0, NaN or
+/// ∞ becomes the start, a marker without value counting as 0 (`:143-148`): an item queued once gets start 0 at once
+/// (known bug, kept). The loop stops, with an error log and `Ok`, when a whole pass resolves nothing: Java's
+/// `temporize()` returns `false` then, and the planner ignores it (`Planner.java:255`). A scheduler error stops it.
+pub fn temporize(
+    items: &mut [&mut dyn Timed],
+    scheduler: &mut dyn Scheduler,
+) -> Result<(), String> {
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    let mut i = 0;
+    let mut stalled = 0;
+    while i < order.len() {
+        let current = order[i];
+        let mut to_queue = false;
+        let mut to_schedule = false;
+        let mut progress = false;
+        for k in 0..items[current].markers().len() {
+            let marker = &items[current].markers()[k];
+            if marker.value.is_some() {
+                continue;
+            }
+            let refs = marker.refs.clone();
+            match refs
+                .iter()
+                .find_map(|time| resolve(items, &order, current, time))
+            {
+                Some(value) => {
+                    items[current].markers_mut()[k].value = Some(value);
+                    progress = true;
+                }
+                None => {
+                    to_schedule = true;
+                    to_queue |= !refs.is_empty();
+                }
+            }
+        }
+        if to_queue {
+            let queued = order.remove(i);
+            order.push(queued);
+        } else {
+            if to_schedule {
+                scheduler.schedule(&mut *items[current])?;
+            }
+            progress = true;
+            i += 1;
+        }
+        stalled = if progress { 0 } else { stalled + 1 };
+        normalize(&mut *items[current]);
+        if stalled > order.len() - i {
+            let left: Vec<&str> = order[i..].iter().map(|&j| items[j].id()).collect();
+            eprintln!(
+                "greta-core: can not temporize {} (recursive references or incomplete information)",
+                left.join(" ")
+            );
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// The value of one reference, if its target is known and has a value (`Temporizer.java:69-102`). A target without
+/// `:` names a marker of the item itself; the item is looked up by exact id in the current queue order.
+fn resolve(
+    items: &[&mut dyn Timed],
+    order: &[usize],
+    current: usize,
+    time: &TimeRef,
+) -> Option<f64> {
+    let (target, offset) = match time {
+        TimeRef::Value(value) => return Some(*value),
+        TimeRef::Unset => return None,
+        TimeRef::Sync { target, offset } => (target, offset),
+    };
+    let parts = java_split(target);
+    let (source, name) = match parts.as_slice() {
+        [] => {
+            eprintln!("greta-core: the target of the synch point {target:?} is missing");
+            return None;
+        }
+        [name] => (items[current].id(), *name),
+        [source, name, ..] => (*source, *name),
+    };
+    let Some(&j) = order.iter().find(|&&j| items[j].id() == source) else {
+        eprintln!("greta-core: can not find the target source id {source:?}");
+        return None;
+    };
+    let Some(k) = items[j].marker_index(name) else {
+        eprintln!("greta-core: can not find the target synch name {name:?}");
+        return None;
+    };
+    items[j].markers()[k].value.map(|value| value + offset)
+}
+
+/// Java's `String.split(":")`: trailing empty strings removed; a text without `:` is one part.
+fn java_split(text: &str) -> Vec<&str> {
+    if !text.contains(':') {
+        return vec![text];
+    }
+    let mut parts: Vec<&str> = text.split(':').collect();
+    while parts.last() == Some(&"") {
+        parts.pop();
+    }
+    parts
+}
+
+/// `Temporizer.java:143-148`.
+fn normalize(item: &mut dyn Timed) {
+    let (Some(s), Some(e)) = (item.marker_index("start"), item.marker_index("end")) else {
+        return;
+    };
+    let markers = item.markers_mut();
+    let valid = |value: f64| value.is_finite() && value > 0.0;
+    let start = markers[s].value.filter(|&v| valid(v)).unwrap_or(0.0);
+    markers[s].value = Some(start);
+    let end = markers[e].value.filter(|&v| valid(v)).unwrap_or(start);
+    markers[e].value = Some(end);
 }

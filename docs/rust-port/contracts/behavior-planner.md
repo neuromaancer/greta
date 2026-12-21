@@ -24,13 +24,21 @@ resolves times (calling the TTS for speech), chooses behaviours from the charact
 ## Processing
 
 1. **Temporize** all intentions ✓ (`Planner.java:253-255`): references like `s1:tm1+0.5` are resolved; an intention
-   with markers that have neither value nor reference is `schedule()`d — for speech, this **calls the TTS**, which
-   sets start, every `tm` (from the bookmarks) and end (contract `azuretts.md`). Then start ≤ 0 / NaN / ∞ → 0, end ≤ 0 →
-   start (`Temporizer.java:143-148`). **Boundary** (corrected 2026-12-20 by
+   with a marker still unresolved goes to the end of the queue if that marker has references, else it is
+   `schedule()`d — for speech, this **calls the TTS**, which sets start, every `tm` (from the bookmarks) and end
+   (contract `azuretts.md`). After every visit, queued or not, start ≤ 0 / NaN / ∞ → 0 and end ≤ 0 / NaN / ∞ → start,
+   a marker without value reading as 0 (`Temporizer.java:143-148`, `TimeMarker.java`: value 0 until set). The
+   return value (`false` when references cannot be resolved) is ignored (`Planner.java:255`). Ported and tested in
+   `rust/crates/greta-core/src/time.rs`. **Boundary** (corrected 2026-12-20 by
    observation): it **starts** at its `tm` and ends 0.5 s (LL) later, as the FML writes it (`start="s1:tm4"`,
    `end="s1:tm4+0.5"`). The Temporizer's own log line of the same run reads `after: s1b, start=2.038, end=2.538` for
    test 03, whose speech ends at 2.038. The earlier text said the reverse, from the shift in
-   `PseudoIntentionBoundary.schedule()` (`:53-75`); why that shift does not show in the output is **unverified**.
+   `PseudoIntentionBoundary.schedule()` (`:53-75`). Why the shift does not show (read in the code, 2026-12-21): a fake
+   third marker (`PseudoIntentionBoundary.java:31-35`) makes the Temporizer call `schedule()`, which puts **new**
+   shifted markers at positions 0 and 1 of the marker list (`:70`, `:72`); but `getStart()`/`getEnd()` return
+   `Boundary`'s fields `start`/`end` (`Boundary.java:235-242`), still the unshifted markers, and the Temporizer's log
+   and the planner read those (`Planner.java:279-280`, `MultimodalSignalSelector.java:95`, `:167`). So the Rust core
+   does not shift boundaries.
 2. **Sort** intentions: higher importance first; at equal importance, the one ending before the other starts first,
    else the shorter (`Planner.java:174-213`). Speech, boundary and laugh have importance 0.5.
 3. **Expressivity**: the baseline cloned and modified by the qualifier `name-type` (or `name-*`), plus those of
@@ -100,6 +108,11 @@ All reference tests, through the Realizer: which behaviours appear (BAP, FAP) an
 ## Known bugs (kept)
 
 The by-reference `""` comparisons of the FML translator decide the deictic gaze (above).
+
+The Temporizer's normalisation runs after every visit, including the visit that queues an item because a reference
+cannot be resolved yet (it names a later item): that item's start becomes 0 and its end 0 at once, and its reference
+is never used. None of the 16 test files has such a forward reference (speech comes first). Kept and tested
+(`forward_reference_falls_to_zero`).
 
 ## Decisions (2026-12-20)
 

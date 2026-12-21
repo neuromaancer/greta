@@ -152,7 +152,7 @@ fn named(node: Node, name: &str) -> bool {
 }
 
 /// Java's `equalsIgnoreCase`.
-fn same_ignoring_case(a: &str, b: &str) -> bool {
+pub(crate) fn same_ignoring_case(a: &str, b: &str) -> bool {
     a.chars()
         .flat_map(char::to_lowercase)
         .eq(b.chars().flat_map(char::to_lowercase))
