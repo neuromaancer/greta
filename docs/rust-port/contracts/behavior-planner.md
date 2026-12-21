@@ -21,6 +21,29 @@ resolves times (calling the TTS for speech), chooses behaviours from the charact
 | Character data (working directory `bin/`) | `LEXICON` = `BehaviorPlanner/IntentionLexicon/lexicon_Camille.xml` ✓ and `BASELINE` = `BehaviorPlanner/Baseline/baseline_deterministic.xml` ✓ (`Camille_deterministic.ini:12`, `:31`); qualifiers `BehaviorPlanner/Qualifier/behaviorqualifiers.xml` from `default.ini` | `CAMILLE` → `Camille_deterministic.ini` through `Configurations/Minimal/deterministic.ini` (`docs/determinisme-headless.md`) |
 | TTS | `cm.getTTS()`: `setSpeech`, `compute(doTemporize, doAudio, doPhonemes)` ✓ (`Speech.java:155-168`) | called while temporizing speech, see below |
 
+**How the character data is read** (read in the code for the Rust core, 2026-12-21; ported in
+`rust/crates/greta-core/src/{character,lexicon,expressivity}.rs`, tests `tests/lexicon.rs`):
+- Ini files (`IniManager.load`, `:167-198`): trimmed lines, `//`, `#`, `;` start comments, `KEY = value` with the key
+  upper-cased; a key missing from the character's file comes from `default.ini` (`ParameterSet.get`).
+- Lexicon and qualifiers (`ParameterSet`): a name is looked up, case ignored, in the character's file, then in the
+  default one (`lexicon.xml` for the lexicon: ten `simple` sets exist only there). Lookup `name-type`, then
+  `name-*`. A later set of the same name in a file replaces the earlier one (`Definition.addParameter`). Sets of type
+  `mse` are only read by `MSESelector`; a set without `<signals>` is skipped (`Lexicon.java`).
+- A behaviour set's candidate combinations are all its non-empty subsets in `BehaviorSet.add`'s order (each item
+  alone, then appended to each earlier combination), minus those breaking `core` (`mustPresent`) and the
+  implications (`ifThen`). Example `emotion-sadness`: `[4]`, `[1,4]`, `[2,3,4]`, `[1,2,3,4]`. The largest `simple`
+  set has 5 items (31 combinations); the 25-item sets are `mse`.
+- A shape's probability is 1; each alternative takes its probability from the main shape while the main shape has
+  more (`SignalItem.addAlternative`): `boundary-LL` head `DOWN_LEFT` keeps 0.4, face `frown` 0.7.
+- Baseline (`EngineParameterSetOfSet`): per modality, the character's file, then the default `baseline.xml` for the
+  parameters it lacks; `min` 0 and `max` 1 by default. The two files name the same modalities and parameters, so the
+  deterministic values are used as they are. Modalities are looked up exactly, parameters ignoring case
+  (`DynamicLine.getParameter`).
+- Qualifiers (`BehaviorQualityComputer.computeDynamicline`): operands are numbers or `modality.parameter.value|min|max`;
+  an op2 that names nothing is the intention's importance. Java applies the modalities in `HashMap` order; no
+  modulation of `behaviorqualifiers.xml` reads another modality, so the order does not change the result.
+  `boundary-*` raises head preference 0.8 + 0.7, limited to 1, over face 0.9.
+
 ## Processing
 
 1. **Temporize** all intentions ✓ (`Planner.java:253-255`): references like `s1:tm1+0.5` are resolved; an intention

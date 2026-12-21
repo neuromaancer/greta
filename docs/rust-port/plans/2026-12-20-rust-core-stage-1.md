@@ -170,20 +170,27 @@ Record, for each test FML, what Java's Planner chose (with times) and what its R
 
 ### Task 5: Character data and the draw
 
-**Files:** Create `src/lexicon.rs`, `src/expressivity.rs`, `src/draw.rs`; Tests `tests/lexicon.rs`, `tests/draw.rs`.
+**Files:** Create `src/character.rs`, `src/lexicon.rs`, `src/expressivity.rs`, `src/draw.rs` (and the crate-private
+`src/xml.rs`); Tests `tests/lexicon.rs`, `tests/draw.rs`. (As built in Task 5; the first draft had a `Choice` enum
+and a `BehaviorSet` of core/implication rules, replaced because the shape draw needs the hole and can give no shape,
+and because the selector needs the combinations in Java's order.)
 
 **Interfaces:**
 - Produces: `pub struct Character { pub lexicon: Lexicon, pub baseline: Expressivity, pub qualifiers: Qualifiers }`,
   `pub fn Character::load(bin: &Path, ini: &Path) -> Result<Character, String>`;
-  `Lexicon::get(&self, name: &str, kind: &str) -> Option<&BehaviorSet>` (`name-kind`, then `name-*`,
-  `Lexicon.java:218-235`); `BehaviorSet { signals: Vec<SignalItem>, core: Vec<String>, implications: Vec<(String, String)> }`;
-  `SignalItem { id, name, modality, min, max, alternatives: Vec<(String, f64)> }`;
-  `Expressivity` (per modality OAC, SPC, TMP, FLD, PWR, REP and preference),
-  `Qualifiers::apply(&self, base: &Expressivity, name: &str, kind: &str) -> Expressivity`.
-- `pub enum Choice<'a> { Keep { probability: f64 }, Combination { options: &'a [Vec<String>] }, Shape { default: &'a str, alternatives: &'a [(String, f64)] } }`;
-  `pub trait Draw { fn choose(&mut self, choice: Choice<'_>) -> usize; }` (Keep: 1 = keep);
-  `pub struct RandomDraw` (SplitMix64, seed from `GRETA_CORE_SEED` or the clock; no new dependency);
-  `pub struct ReplayDraw` (for tests: picks the option whose names match a recorded BML; panics on a choice it was not told).
+  `Lexicon::get(&self, name: &str, kind: &str) -> Option<&BehaviorSet>` (`name-kind`, then `name-*`, character's file
+  then default, `Lexicon.java:218-235`); `BehaviorSet { name, signals: Vec<SignalItem>, combinations: Vec<Vec<usize>> }`
+  (indices into `signals`, Java's order, constraints applied); `SignalItem { id, modality, shapes: Vec<Shape> (main
+  first), total_probability, min_duration }`, `Shape { name, min, max, probability }`;
+  `Expressivity { modalities: Vec<(String, Vec<Parameter>)> }` with `parameter(modality, name) -> Option<&Parameter>`,
+  `Parameter { name, value, min, max }` with `value_in(min, max)`;
+  `Qualifiers::apply(&self, base: &Expressivity, name: &str, kind: &str, importance: f64) -> Expressivity`.
+- `pub trait Draw { fn keep(&mut self, probability: f64) -> bool; fn combination(&mut self, intention: &str, options:
+  &[&[usize]], set: &BehaviorSet) -> usize; fn shape(&mut self, signal: &str, item: &SignalItem, max_hole: f64) ->
+  Option<usize>; }`; Java's formulas as `keeps(u, p)`, `picks(u, n)`, `shape_at(u, item, max_hole)`;
+  `pub struct RandomDraw` (SplitMix64; `from_env()` seeds from `GRETA_CORE_SEED` or the clock, `seed_from`; no new
+  dependency); `pub struct ReplayDraw::new(&[(signal id, shape name)])` (for tests: keeps every item, takes the
+  combination carrying the told shapes at the told positions, panics on a choice it was not told).
 
 - [ ] **Step 1:** Tests: `boundary_ll_alternatives` (`lexicon_Camille.xml:1544-1557` as data); `sadness_rules`
   (core 4, implications 2↔3); `deterministic_baseline_oac_is_one`; `sadness_lowers_gesture_oac_to_0_7`;

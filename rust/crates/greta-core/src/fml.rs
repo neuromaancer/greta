@@ -143,12 +143,14 @@ pub fn parse(xml: &str) -> Result<Vec<Intention>, FmlError> {
     Ok(intentions)
 }
 
-fn elements<'a, 'input>(node: Node<'a, 'input>) -> impl Iterator<Item = Node<'a, 'input>> {
+pub(crate) fn elements<'a, 'input>(
+    node: Node<'a, 'input>,
+) -> impl Iterator<Item = Node<'a, 'input>> {
     node.children().filter(Node::is_element)
 }
 
 /// `XMLTree.isNamed`: local name, case ignored.
-fn named(node: Node, name: &str) -> bool {
+pub(crate) fn named(node: Node, name: &str) -> bool {
     same_ignoring_case(node.tag_name().name(), name)
 }
 

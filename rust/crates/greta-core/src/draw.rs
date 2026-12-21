@@ -1,0 +1,190 @@
+//! The planner's random draws (contract `behavior-planner.md`, "Randomness"). Java's formulas are the functions
+//! [`keeps`], [`picks`] and [`shape_at`] on a uniform number in [0, 1); [`RandomDraw`] feeds them from a seeded
+//! source, [`ReplayDraw`] makes the choices a recorded Java run made.
+
+use std::collections::HashMap;
+use std::ffi::OsStr;
+
+use crate::fml::same_ignoring_case;
+use crate::lexicon::{BehaviorSet, SignalItem};
+
+/// The three choices of `MultimodalSignalSelector`.
+pub trait Draw {
+    /// Is this item of this candidate combination kept, given its modality's OAC (`:157`)?
+    fn keep(&mut self, probability: f64) -> bool;
+    /// Which of `options` (the combinations whose preference is within 0.1 of the best, `:230-253`) is taken: an
+    /// index into `options`.
+    fn combination(&mut self, intention: &str, options: &[&[usize]], set: &BehaviorSet) -> usize;
+    /// Which shape of `item` signal `signal` gets, given the largest free hole of its modality (`:282`): an index
+    /// into `item.shapes`, or `None` (the signal is then dropped).
+    fn shape(&mut self, signal: &str, item: &SignalItem, max_hole: f64) -> Option<usize>;
+}
+
+/// `Math.random() <= oac` (`MultimodalSignalSelector.java:157`).
+pub fn keeps(u: f64, probability: f64) -> bool {
+    u <= probability
+}
+
+/// `(int)(Math.random() * (double) counter)` (`MultimodalSignalSelector.java:253`).
+pub fn picks(u: f64, count: usize) -> usize {
+    (u * count as f64) as usize
+}
+
+/// `SignalItem.getRandomShape(maxHole)` (`SignalItem.java:160-183`): `u · totalProb` against the cumulative
+/// probabilities, main shape first, skipping shapes whose `min` exceeds the hole; then the main shape if it fits.
+pub fn shape_at(u: f64, item: &SignalItem, max_hole: f64) -> Option<usize> {
+    let choose = u * item.total_probability;
+    let mut base = 0.0;
+    for (index, shape) in item.shapes.iter().enumerate() {
+        if choose < base + shape.probability && shape.min <= max_hole {
+            return Some(index);
+        }
+        base += shape.probability;
+    }
+    (item.shapes[0].min <= max_hole).then_some(0)
+}
+
+/// Java's formulas on SplitMix64 (Vigna), uniform numbers from its top 53 bits.
+#[derive(Debug, Clone)]
+pub struct RandomDraw {
+    state: u64,
+}
+
+impl RandomDraw {
+    pub fn new(seed: u64) -> RandomDraw {
+        RandomDraw { state: seed }
+    }
+
+    /// Seeded by `GRETA_CORE_SEED` when it is set, else by the clock; the seed is logged so that a run can be
+    /// repeated.
+    pub fn from_env() -> Result<RandomDraw, String> {
+        let seed = seed_from(std::env::var_os("GRETA_CORE_SEED").as_deref(), || {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0)
+        })?;
+        eprintln!("greta-core: draws seeded with {seed} (GRETA_CORE_SEED)");
+        Ok(RandomDraw::new(seed))
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    /// A uniform number in [0, 1).
+    pub fn next_uniform(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
+    }
+}
+
+/// The seed: `value` (decimal) when set and not empty, else `clock()`.
+pub fn seed_from(value: Option<&OsStr>, clock: impl FnOnce() -> u64) -> Result<u64, String> {
+    match value.filter(|v| !v.is_empty()) {
+        Some(value) => {
+            let text = value.to_string_lossy();
+            text.trim()
+                .parse()
+                .map_err(|_| format!("GRETA_CORE_SEED is not a number: {text:?}"))
+        }
+        None => Ok(clock()),
+    }
+}
+
+impl Draw for RandomDraw {
+    fn keep(&mut self, probability: f64) -> bool {
+        keeps(self.next_uniform(), probability)
+    }
+
+    fn combination(&mut self, _intention: &str, options: &[&[usize]], _set: &BehaviorSet) -> usize {
+        picks(self.next_uniform(), options.len())
+    }
+
+    fn shape(&mut self, _signal: &str, item: &SignalItem, max_hole: f64) -> Option<usize> {
+        shape_at(self.next_uniform(), item, max_hole)
+    }
+}
+
+/// For the fixture tests: told the shape of each signal a Java run produced, by signal id (`<intention>_<position>`,
+/// `MultimodalSignalSelector`'s ids), it keeps every item, takes the one combination whose items carry those shapes
+/// at those positions, and the told shapes. Keeping every item is exact when OAC is 1; otherwise the recorded
+/// combination must still be among the options. It panics on a choice it cannot make from what it was told.
+#[derive(Debug, Clone)]
+pub struct ReplayDraw {
+    shapes: HashMap<String, String>,
+}
+
+impl ReplayDraw {
+    pub fn new(signals: &[(&str, &str)]) -> ReplayDraw {
+        ReplayDraw {
+            shapes: signals
+                .iter()
+                .map(|(id, shape)| (id.to_string(), shape.to_string()))
+                .collect(),
+        }
+    }
+
+    /// The told signals of `intention`, as (position, shape).
+    fn signals_of(&self, intention: &str) -> Vec<(usize, &str)> {
+        self.shapes
+            .iter()
+            .filter_map(|(id, shape)| {
+                let (owner, position) = id.rsplit_once('_')?;
+                (owner == intention).then_some((position.parse().ok()?, shape.as_str()))
+            })
+            .collect()
+    }
+}
+
+fn has_shape(item: &SignalItem, name: &str) -> bool {
+    item.shapes
+        .iter()
+        .any(|shape| same_ignoring_case(&shape.name, name))
+}
+
+impl Draw for ReplayDraw {
+    fn keep(&mut self, _probability: f64) -> bool {
+        true
+    }
+
+    fn combination(&mut self, intention: &str, options: &[&[usize]], set: &BehaviorSet) -> usize {
+        let told = self.signals_of(intention);
+        if told.is_empty() {
+            panic!("ReplayDraw: no recorded signal for intention {intention}");
+        }
+        let matching: Vec<usize> = (0..options.len())
+            .filter(|&o| {
+                told.iter().all(|&(position, shape)| {
+                    options[o]
+                        .get(position)
+                        .is_some_and(|&item| has_shape(&set.signals[item], shape))
+                })
+            })
+            .collect();
+        match matching.as_slice() {
+            [one] => *one,
+            _ => panic!(
+                "ReplayDraw: {} options match {told:?} for {intention} among {options:?}",
+                matching.len()
+            ),
+        }
+    }
+
+    fn shape(&mut self, signal: &str, item: &SignalItem, _max_hole: f64) -> Option<usize> {
+        let Some(told) = self.shapes.get(signal) else {
+            panic!("ReplayDraw: no recorded shape for signal {signal}");
+        };
+        match item
+            .shapes
+            .iter()
+            .position(|shape| same_ignoring_case(&shape.name, told))
+        {
+            Some(index) => Some(index),
+            None => panic!("ReplayDraw: signal {signal} has no shape {told}"),
+        }
+    }
+}
