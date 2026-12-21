@@ -243,3 +243,32 @@ fn head_keyframes_match_java() {
 fn torso_keyframes_match_java() {
     assert_eq!(same_extent("TorsoKeyframe", &[Modality::Torso], true), 3);
 }
+
+/// Everything but gestures (`GazeKeyframeGenerator` for a gaze without target, FRONT, angle 0, as the planner makes
+/// them): the gaze adds two head direction shifts, two torso signals and, at its end, the eyes' AU keyframes; all
+/// 48 requests, 07 and 15 included.
+#[test]
+fn gaze_keyframes_match_java() {
+    let all = [
+        Modality::Speech,
+        Modality::Laugh,
+        Modality::Face,
+        Modality::Head,
+        Modality::Torso,
+        Modality::Gaze,
+    ];
+    assert_eq!(same_extent("HeadKeyframe", &all, false), 32);
+    assert_eq!(same_extent("TorsoKeyframe", &all, false), 9);
+    assert_eq!(same_extent("AUKeyFrame", &all, false), 37);
+}
+
+/// A gaze aimed at something needs the scene's geometry, not ported in stage 1: refused, not guessed.
+#[test]
+fn a_gaze_with_a_target_is_refused() {
+    let mut gaze = speech("d1_0", 0.5, 1.5, 1.5);
+    gaze.modality = Modality::Gaze;
+    gaze.audio = None;
+    gaze.target = Some("Bob".to_string());
+    let error = keyframes(&[gaze]).unwrap_err();
+    assert!(error.contains("target"), "{error}");
+}
