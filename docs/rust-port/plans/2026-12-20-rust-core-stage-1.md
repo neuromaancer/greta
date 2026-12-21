@@ -263,24 +263,28 @@ and because the selector needs the combinations in Java's order.)
 
 ### Task 8: The service
 
-**Files:** Create `src/service.rs`, `src/bin/greta-core.rs`; Modify `rust/crates/greta-bus/src/messages.rs`
-(encoders); Tests `rust/crates/greta-bus/tests/fixtures.rs` (round-trip), `greta-core/tests/service.rs`,
+**Files:** Create `src/callbacks.rs`, `src/service.rs`, `src/bin/greta-core.rs`; Modify
+`rust/crates/greta-bus/src/messages.rs` (encoders); Tests `rust/crates/greta-bus/tests/fixtures.rs` (round-trip), `greta-core/tests/service.rs`,
 `greta-core/tests/live.rs` (`#[ignore]`).
 
 **Interfaces:**
-- Produces in `greta-bus`: `pub fn encode_audio(topics: &Topics, audio: &Audio) -> Outgoing` and
+- Produces in `greta-bus`: `pub fn encode_audio(topics: &Topics, audio: &Audio, number: u64) -> Outgoing` (`number`:
+  what Java's `IDProvider` appends to the request id in `content-id`) and
   `pub fn encode_feedback(topics: &Topics, feedback: &Feedback) -> Outgoing`, byte-identical to the captured
   `audio.stomp`, `feedback-start.stomp`, `feedback-end.stomp` apart from destination and time;
-  `Topics::shadow()` (prefix `greta.shadow.`).
+  `Topics::shadow()` (prefix `greta.shadow.` on everything sent; the request topics `fml` and `cancel` unchanged).
 - Produces in `greta-core`: binary `greta-core [--greta <dir>] [--host h] [--port p]`; one request at a time in
   arrival order; clock = seconds since start; publishes audio at realization and `start`/`end` feedback when the
-  clock passes `absolute_start` and `last_keyframe` (the zero-length rule of `behavior-realizer-callbacks.md`).
+  clock passes `absolute_start` and `last_keyframe` (the zero-length rule of `behavior-realizer-callbacks.md`);
+  `Callbacks` with `register`, `poll`, `next_due`; `Service::new(topics, character, voice, tts, draw, now)`, `handle`,
+  `poll`, `next_due`; `service::run(bus, service, clock)`; `fml::root`. Planning, TTS included, runs inside the service's
+  loop: milliseconds with replayed sentences; a real synthesizer will need its own thread.
 
-- [ ] **Step 1:** Tests: `encoders_round_trip_captured_frames`; `request_without_audio_ends`;
+- [x] **Step 1:** Tests: `encoders_round_trip_captured_frames`; `request_without_audio_ends`;
   `cancel_is_ignored_in_stage_1`; live `shadow_01_has_java_audio_and_ends` (Greta running: the shadow audio of 01
   has Java's bytes, feedback `start` then `end`).
-- [ ] **Step 2–4:** fail, implement, pass; commit (`feat(greta-bus): audio and feedback encoders`, then
-  `feat(greta-core): service on shadow topics`).
+- [x] **Step 2–4:** fail, implement, pass; commit (`feat(greta-bus): audio and feedback encoders`, then
+  `feat(greta-core): service on shadow topics`): `3b157eb1`, `d2c61ae2`.
 
 ### Task 9: Acceptance
 
