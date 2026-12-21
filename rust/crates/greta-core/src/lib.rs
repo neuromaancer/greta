@@ -6,6 +6,7 @@ pub mod character;
 pub mod draw;
 pub mod expressivity;
 pub mod fml;
+pub mod gesture;
 pub mod lexicon;
 pub mod planner;
 pub mod realizer;

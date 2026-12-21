@@ -235,10 +235,15 @@ and because the selector needs the combinations in Java's order.)
 
 **Interfaces:**
 - Consumes: `Signal` (Task 6).
-- Produces: `pub struct Realizer { last_keyframe: f64 }`;
-  `pub struct Realized { pub absolute_start: f64, pub last_keyframe: f64, pub audio: Option<(f64, Vec<u8>)> }`
-  (audio = start in seconds on the core clock, WAV bytes);
-  `pub fn Realizer::realize(&mut self, signals: &[Signal], now: f64) -> Realized` (blend mode).
+- Produces: `pub struct Realizer` with `Realizer::new(now: f64, gestuary: Gestuary)` (`Character` gained
+  `gestuary`, Task 7);
+  `pub struct Realized { pub absolute_start: f64, pub last_keyframe: f64, pub audio: Vec<(f64, Vec<u8>)> }`
+  (each audio: start in seconds on the core clock, WAV bytes; 12 has two);
+  `pub fn Realizer::realize(&mut self, signals: &[Signal], now: f64) -> Result<Realized, String>` (blend mode; an
+  error for what stage 1 refuses: a gaze with a target, coarticulated or rest gestures);
+  `pub fn keyframes(signals, gestuary) -> Result<Vec<Keyframe>, String>` (class, modality, signal, offset, duration),
+  and `Spoken.phonemes`. Reference: Greta's own realizer on the 48 recorded BML (`tests/fixtures/realizer/`,
+  `RealizerProbe.java`, added in Task 7).
 - Extents per modality are those of Java's keyframe generators (`Realizer.java:87-216` and the generators it calls;
   the gesture one depends on TMP). Implement modality by modality, each with its test, in the order the fixtures
   need: speech/audio, face, head, torso, gaze, gesture, laugh.

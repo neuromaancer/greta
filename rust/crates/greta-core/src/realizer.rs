@@ -5,6 +5,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
+use crate::gesture::{Gestuary, span};
 use crate::signals::{Modality, Signal};
 
 /// One keyframe: Java's class and modality, the signal it comes from, its offset in seconds from the request's
@@ -33,19 +34,23 @@ pub struct Realized {
 #[derive(Debug, Clone)]
 pub struct Realizer {
     last_keyframe: f64,
+    gestuary: Gestuary,
 }
 
 impl Realizer {
     /// Java sets the last keyframe time to the clock when the realizer is made (`Realizer.java:86`).
-    pub fn new(now: f64) -> Realizer {
-        Realizer { last_keyframe: now }
+    pub fn new(now: f64, gestuary: Gestuary) -> Realizer {
+        Realizer {
+            last_keyframe: now,
+            gestuary,
+        }
     }
 
     /// Realizes `signals` in blend mode at `now` (`Realizer.java:184-218`): the keyframes sorted by offset; the
     /// request starts at `now`, later by the first offset if it is negative; the last keyframe time is only raised,
     /// to each keyframe's time and to the end of each audio and phoneme sequence.
     pub fn realize(&mut self, signals: &[Signal], now: f64) -> Result<Realized, String> {
-        let mut keyframes = keyframes(signals)?;
+        let mut keyframes = keyframes(signals, &self.gestuary)?;
         // Java's comparator, `(int) Math.signum(a - b)`, in a stable sort.
         keyframes.sort_by(|a, b| a.offset.partial_cmp(&b.offset).unwrap_or(Ordering::Equal));
         let first = keyframes.first().map_or(0.0, |k| k.offset);
@@ -79,12 +84,13 @@ impl Realizer {
 }
 
 /// The keyframes of `signals`, modality by modality.
-pub fn keyframes(signals: &[Signal]) -> Result<Vec<Keyframe>, String> {
+pub fn keyframes(signals: &[Signal], gestuary: &Gestuary) -> Result<Vec<Keyframe>, String> {
     let mut keyframes = Vec::new();
     let mut face_frames = BTreeSet::new();
     let mut heads: Vec<&Signal> = Vec::new();
     let mut head_shifts: Vec<Keyframe> = Vec::new();
     let mut gaze_ends: Vec<f64> = Vec::new();
+    let mut gestures: Vec<(&Signal, f64, f64)> = Vec::new();
     for signal in signals {
         match signal.modality {
             Modality::Speech => speech(signal, &mut keyframes),
@@ -93,6 +99,12 @@ pub fn keyframes(signals: &[Signal]) -> Result<Vec<Keyframe>, String> {
             Modality::Head => heads.push(signal),
             Modality::Torso => torso(signal, &mut keyframes),
             Modality::Gaze => gaze(signal, &mut head_shifts, &mut keyframes, &mut gaze_ends)?,
+            Modality::Gesture => {
+                let (start, end, filled) = span(signal, gestuary)?;
+                if filled {
+                    gestures.push((signal, start, end));
+                }
+            }
             other => {
                 return Err(format!(
                     "realizer: {} signals are not ported yet",
@@ -101,6 +113,7 @@ pub fn keyframes(signals: &[Signal]) -> Result<Vec<Keyframe>, String> {
             }
         }
     }
+    gesture(&mut gestures, &mut keyframes)?;
     // The gaze's head shifts are keyframes of the head generator; the other heads add their start and end where they
     // extend them (`HeadKeyframeGenerator`), which the extent below does not need to tell apart.
     keyframes.extend(head_shifts);
@@ -169,6 +182,29 @@ fn torso(signal: &Signal, out: &mut Vec<Keyframe>) {
         signal,
         end_value(signal),
     ));
+}
+
+/// `GestureKeyframeGenerator.generateKeyframes` for gestures with a gestuary entry: each from its start to its end
+/// (its other phases lie between). Two gestures whose second starts less than 0.5 s after the first ends are
+/// coarticulated, with the rest poses' state: not ported in stage 1, refused.
+fn gesture(gestures: &mut [(&Signal, f64, f64)], out: &mut Vec<Keyframe>) -> Result<(), String> {
+    gestures.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
+    for (i, (first, _, first_end)) in gestures.iter().enumerate() {
+        if let Some((second, ..)) = gestures[i + 1..]
+            .iter()
+            .find(|(_, start, _)| *start < first_end + 0.5)
+        {
+            return Err(format!(
+                "realizer: gestures {} and {} would be coarticulated, not ported in stage 1",
+                first.id, second.id
+            ));
+        }
+    }
+    for (signal, start, end) in gestures.iter() {
+        out.push(keyframe("GestureKeyframe", "gesture", signal, *start));
+        out.push(keyframe("GestureKeyframe", "gesture", signal, *end));
+    }
+    Ok(())
 }
 
 /// Java's `Math.toRadians` (`angdeg / 180.0 * PI`), kept for its rounding.

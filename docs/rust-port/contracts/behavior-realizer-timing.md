@@ -44,9 +44,32 @@ audio, Audio Sender), and registers the request for its callbacks.
 - **Feedback**: `start` when the clock passes absoluteStartTime, `end` when it passes lastKeyFrameTime (contract
   `behavior-realizer-callbacks.md`).
 
-Speech time markers come from the TTS bookmarks by **position**, not by name: the n-th bookmark sets the n-th marker
-of `[start, tm1…, end]`; the recordings never hold the last `tm` or `end`, so both equal start + audio duration
-(`AzureTTS.java:354-368`, `:596-633`).
+Speech time markers come from the TTS bookmarks by **position**, not by name: the bookmarks, sorted, with one more
+at the audio's duration, set `[start, tm1…, end]` after `start` (`AzureTTS.java:340-368`, `:554-648`; contract
+`azuretts.md`).
+
+## Keyframe times per modality (read for the Rust core, 2026-12-21)
+
+Checked against Greta's own realizer run on the 48 recorded BML (`rust/crates/greta-core/tests/fixtures/realizer/`,
+`RealizerProbe.java`): max(its `last`, the audio duration) equals Java's measured end within 0-2 ms for all 45 requests
+with audio. Ported in `rust/crates/greta-core/src/{realizer,gesture}.rs` (tests `tests/realizer.rs`, each modality's
+extent against the probe's, and the end of each request within 2 ms):
+- **Speech**: keyframe, phoneme sequence (viseme to viseme, pauses of `0.1f` below 3 phonemes) and audio, all at the
+  speech's start; the end waits for the audio and the phonemes.
+- **Laugh**: phonemes and an audio keyframe without audio at its start: a laugh ends where it starts.
+- **Face**: AU keyframes on 40 ms frames, `(int)(t · 25)`, from the start frame to the end frame
+  (`FaceKeyframeGenerator`); so a face boundary ends on the frame before its end, the 17-23 ms of
+  "Where the spread comes from".
+- **Head**: from the earliest start to the latest end of the heads (`HeadKeyframeGenerator`).
+- **Torso**: from start to end, the last phase at the end (`SpineSignal.schedulePhases`).
+- **Gaze** (the planner's: no target, FRONT, angle 0): ready and relax at the thirds; in the test scene Java finds a
+  yaw of 90° and shoulder angles 0, so it adds two head shifts (`start + 0.05` to `+ 0.5655`, `relax` to `+ 0.5655`),
+  two torso signals (the second ends at `relax + end − 0.2`: 07's end) and the eyes' AU keyframes at its end. A
+  gaze with a target needs the scene's geometry: refused in stage 1.
+- **Gesture** (the planner's: ready and relax given): `GestureSignal.schedule` with `FittsLaw` from the gestuary's
+  poses (scaled by SPC) to the default rest pose: start = ready − preparation (0 if negative), end = relax +
+  retraction (05's end). A gesture missing from the gestuary (07's `dispersed`) has no keyframe. Two gestures less
+  than 0.5 s apart (coarticulation), rest gestures and gestures timed by start/end: refused in stage 1.
 
 ## Randomness
 
