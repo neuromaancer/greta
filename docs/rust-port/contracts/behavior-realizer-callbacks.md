@@ -54,5 +54,10 @@ request must get exactly `start` then `end`), failing before the change and pass
 
 ## Port (step 7)
 
-The Rust Realizer keeps the rule as changed: a zero-length request gets `start` then `end`, never `dead` for being
-late.
+The Rust core keeps the rule as changed: a zero-length request gets `start` then `end`, never `dead` for being
+late. Ported in `rust/crates/greta-core/src/callbacks.rs` (tests `tests/callbacks.rs`): the table above without its two
+"stopped" rows, and the silent ids (compared with case, anywhere in the id: `forest` is silent too). Instead of a 1 ms
+loop, the service sleeps until 1 ms after the next time due; the clock has whole milliseconds, as Java's
+(`DefaultTimeController`), and feedback goes out once the clock is strictly past its time.
+Not ported in stage 1: cancel (ignored with a log line), and ids containing `stop` or `renew`, which Java plays without
+any feedback (`Realizer.java:220-227`): the core drops the request with a log line.

@@ -8,7 +8,7 @@ use greta_core::character::Character;
 use greta_tts::worker::Replay;
 use roxmltree::{Document, Node};
 
-pub const VOICE: &str = "en-GB-AdaMultilingualNeural";
+pub const VOICE: &str = greta_core::speech::DEFAULT_VOICE;
 
 pub fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")

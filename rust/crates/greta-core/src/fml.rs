@@ -122,6 +122,36 @@ impl fmt::Display for FmlError {
 
 impl std::error::Error for FmlError {}
 
+/// What the FML receiver reads on the root element (`CancelableFMLReceiver.java:97-118`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Root {
+    /// The request id, when the root gives one.
+    pub id: Option<String>,
+    /// The other attributes (`name="value"`), except a `composition` that Java reads as `blend`, the only mode of
+    /// stage 1.
+    pub ignored: Vec<String>,
+}
+
+/// Reads the root element of an FML document.
+pub fn root(xml: &str) -> Result<Root, FmlError> {
+    let document = Document::parse(xml).map_err(|e| FmlError::Xml(e.to_string()))?;
+    let root = document.root_element();
+    let ignored = root
+        .attributes()
+        .filter(|a| match a.name() {
+            "id" => false,
+            // `CompositionType.interpret`: exact names, anything else is `blend`.
+            "composition" => matches!(a.value(), "replace" | "append"),
+            _ => true,
+        })
+        .map(|a| format!("{}={:?}", a.name(), a.value()))
+        .collect();
+    Ok(Root {
+        id: root.attribute("id").map(str::to_string),
+        ignored,
+    })
+}
+
 /// Reads an FML document into its intentions: for each `<speech>` of `<bml>`, the speech then its boundaries; then
 /// each function of `<fml>`. The root's name is not checked.
 pub fn parse(xml: &str) -> Result<Vec<Intention>, FmlError> {

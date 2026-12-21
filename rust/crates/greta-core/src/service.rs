@@ -1,0 +1,206 @@
+//! The core as a service on Greta's bus: FML requests in; audio and `start`/`end` feedback out.
+//!
+//! [`Service`] decides what to publish, on the clock it is given; [`run`] connects it to a [`BusClient`]. One request
+//! is planned at a time, in arrival order, as in Java (`CancelableFMLReceiver`: planning runs in the listener), and
+//! requests may overlap once planned (blend). Stage 1 ignores cancels, and drops with a log line the requests it cannot
+//! play.
+//!
+//! Planning runs inside [`run`]'s loop, TTS included: with replayed sentences it takes milliseconds. A synthesizer that
+//! takes longer must leave this loop, since Java's callbacks have their own thread and do not wait for it.
+
+use std::time::Duration;
+
+use greta_bus::client::{BusClient, BusError};
+use greta_bus::messages::{Audio, AudioFormat, BusMessage, Topics, encode_audio, encode_feedback};
+use greta_bus::requests::Outgoing;
+use greta_tts::worker::Synthesizer;
+
+use crate::callbacks::Callbacks;
+use crate::character::Character;
+use crate::draw::Draw;
+use crate::fml;
+use crate::planner::plan;
+use crate::realizer::Realizer;
+
+/// The core's state across requests.
+pub struct Service {
+    topics: Topics,
+    character: Character,
+    voice: String,
+    tts: Box<dyn Synthesizer>,
+    draw: Box<dyn Draw>,
+    realizer: Realizer,
+    callbacks: Callbacks,
+    requests: u64,
+}
+
+impl Service {
+    /// A service that publishes on `topics`; `now` is the clock's time.
+    pub fn new(
+        topics: Topics,
+        character: Character,
+        voice: &str,
+        tts: Box<dyn Synthesizer>,
+        draw: Box<dyn Draw>,
+        now: f64,
+    ) -> Service {
+        let realizer = Realizer::new(now, character.gestuary.clone());
+        Service {
+            topics,
+            character,
+            voice: voice.to_string(),
+            tts,
+            draw,
+            realizer,
+            callbacks: Callbacks::default(),
+            requests: 0,
+        }
+    }
+
+    /// What to publish for a message received. `clock` gives the time in seconds; it is read once the request is
+    /// planned, which is when it starts.
+    pub fn handle(&mut self, message: &BusMessage, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
+        match message {
+            BusMessage::Fml { content_id, fml } => self
+                .play(content_id.as_deref(), fml, clock)
+                .unwrap_or_else(|why| {
+                    let id = content_id.as_deref().unwrap_or("without content-id");
+                    eprintln!("greta-core: request {id} dropped: {why}");
+                    Vec::new()
+                }),
+            BusMessage::Cancel { request_id } => {
+                eprintln!("greta-core: cancel of {request_id} ignored (stage 1)");
+                Vec::new()
+            }
+            // The core subscribes to nothing else.
+            _ => Vec::new(),
+        }
+    }
+
+    /// The feedback due at `now`.
+    pub fn poll(&mut self, now: f64) -> Vec<Outgoing> {
+        self.callbacks
+            .poll(now)
+            .iter()
+            .map(|feedback| encode_feedback(&self.topics, feedback))
+            .collect()
+    }
+
+    /// The time after which [`Service::poll`] has something to publish.
+    pub fn next_due(&self) -> Option<f64> {
+        self.callbacks.next_due()
+    }
+
+    /// Plans and realizes one request (`CancelableFMLReceiver.onMessage`, `Realizer.performSignals`): its audio, then
+    /// its `start` if the clock is already past it.
+    fn play(
+        &mut self,
+        content_id: Option<&str>,
+        xml: &str,
+        clock: &dyn Fn() -> f64,
+    ) -> Result<Vec<Outgoing>, String> {
+        let root = fml::root(xml).map_err(|e| e.to_string())?;
+        let id = root.id.as_deref().or(content_id).unwrap_or("FMLReceiver");
+        if id.contains("stop") || id.contains("renew") {
+            return Err(format!(
+                "id {id:?} is one of the Realizer's special cases, not ported in stage 1"
+            ));
+        }
+        for attribute in &root.ignored {
+            eprintln!("greta-core: request {id}: {attribute} ignored (stage 1)");
+        }
+        let intentions = fml::parse(xml).map_err(|e| e.to_string())?;
+        let signals = plan(
+            intentions,
+            &self.character,
+            &self.voice,
+            self.tts.as_mut(),
+            self.draw.as_mut(),
+        )?;
+        let realized = self.realizer.realize(&signals, clock())?;
+        let (start, end) = (realized.absolute_start, realized.last_keyframe);
+        println!("request {id}: start {start:.3}, end {end:.3}");
+
+        let number = self.requests;
+        self.requests += 1;
+        let mut published: Vec<Outgoing> = realized
+            .audio
+            .into_iter()
+            .map(|(start_s, wav)| {
+                let audio = Audio {
+                    request_id: id.to_string(),
+                    start_s,
+                    format: tts_format(),
+                    pcm: wav,
+                };
+                encode_audio(&self.topics, &audio, number)
+            })
+            .collect();
+        published.extend(
+            self.callbacks
+                .register(id, start, end, clock())
+                .map(|feedback| encode_feedback(&self.topics, &feedback)),
+        );
+        Ok(published)
+    }
+}
+
+/// The format Greta gives the TTS's audio (contract `activemq-audio-sender.md`): 16 kHz, 16-bit, mono.
+fn tts_format() -> AudioFormat {
+    AudioFormat {
+        encoding: "PCM_SIGNED".into(),
+        sample_rate: 16000.0,
+        sample_size_bits: 16,
+        channels: 1,
+        frame_size: 2,
+        frame_rate: 16000.0,
+        big_endian: false,
+    }
+}
+
+/// Runs `service` on `bus` until the broker closes the connection.
+pub async fn run(
+    bus: &mut BusClient,
+    service: &mut Service,
+    clock: &dyn Fn() -> f64,
+) -> Result<(), BusError> {
+    loop {
+        let due = service.next_due();
+        let published = tokio::select! {
+            message = bus.next() => match message {
+                None => return Ok(()),
+                Some(Ok(message)) => service.handle(&message, clock),
+                Some(Err(BusError::Message(why))) => {
+                    eprintln!("greta-core: message skipped: {why}");
+                    continue;
+                }
+                Some(Err(e)) => return Err(e),
+            },
+            () = tokio::time::sleep(wait(due, clock())) => service.poll(clock()),
+        };
+        for out in published {
+            bus.send(out).await?;
+        }
+    }
+}
+
+/// How long to sleep before polling: until a millisecond after `due`, since feedback goes out once the clock is past
+/// its time; an hour at most, and when nothing is due (polling then does nothing).
+fn wait(due: Option<f64>, now: f64) -> Duration {
+    const HOUR: f64 = 3600.0;
+    let seconds = due.map_or(HOUR, |due| (due - now + 0.001).clamp(0.0, HOUR));
+    Duration::from_secs_f64(seconds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waits_until_just_after_the_next_feedback() {
+        assert_eq!(wait(Some(12.0), 10.0), Duration::from_millis(2001));
+        assert_eq!(wait(Some(10.0), 10.5), Duration::ZERO);
+        assert_eq!(wait(None, 10.0), Duration::from_secs(3600));
+        assert_eq!(wait(Some(f64::INFINITY), 10.0), Duration::from_secs(3600));
+    }
+}

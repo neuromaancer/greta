@@ -326,10 +326,12 @@ dependencies = [
 name = "greta-core"
 version = "0.0.0"
 dependencies = [
+ "greta-bus",
  "greta-tts",
  "roxmltree",
  "serde_json",
  "sha2",
+ "tokio",
 ]
 
 [[package]]

@@ -7,6 +7,9 @@ use greta_tts::worker::Synthesizer;
 
 use crate::fml::{Speech, SpeechPart};
 
+/// The voice of the test configurations: `AzureTTSFrame.DEFAULT_VOICE` (contract `azuretts.md`).
+pub const DEFAULT_VOICE: &str = "en-GB-AdaMultilingualNeural";
+
 /// A speech once spoken.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spoken {

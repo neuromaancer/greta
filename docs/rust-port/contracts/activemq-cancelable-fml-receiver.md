@@ -76,3 +76,11 @@ only observation of Greta's side.
 
 1. Mode attributes (`composition`, `reaction_*`, `social_attitude`) are not exercised by `tests/fml/`.
 2. Cancel of a request that is still planning: code path read, not captured.
+
+## Port
+
+Stage 1 of the Rust core (`rust/crates/greta-core/src/service.rs`, tests `tests/service.rs`, `tests/live.rs`): same
+request id rule; FML planned one at a time, in arrival order. Only `blend` is ported: a `composition` of `replace` or
+`append` (exact names; Java reads anything else as `blend`, `CompositionType.interpret`) and the other root attributes
+are logged and ignored. A document that is not XML, or that stage 1 cannot play, is dropped with a log line and no
+feedback; Java drops the first the same way. No reconnection: the core stops when the broker closes the connection.

@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use greta_core::fml::{Body, BoundaryKind, FmlError, Intention, SpeechPart, parse};
+use greta_core::fml::{Body, BoundaryKind, FmlError, Intention, SpeechPart, parse, root};
 use greta_core::time::TimeRef;
 
 fn test_fml(file: &str) -> Vec<Intention> {
@@ -435,4 +435,20 @@ fn parse_offsets() {
             "{constrained}"
         );
     }
+}
+
+#[test]
+fn root_gives_the_request_id_and_what_stage_1_ignores() {
+    let read =
+        root("<fml-apml id=\"r1\" composition=\"Blend\" social_attitude=\"polite\"/>").unwrap();
+    assert_eq!(read.id.as_deref(), Some("r1"));
+    assert_eq!(read.ignored, ["social_attitude=\"polite\""]);
+    let read = root("<fml-apml composition=\"replace\"><bml id=\"b1\"/></fml-apml>").unwrap();
+    assert_eq!(read.id, None);
+    assert_eq!(read.ignored, ["composition=\"replace\""]);
+    assert_eq!(
+        root("<fml-apml composition=\"REPLACE\"/>").unwrap().ignored,
+        [""; 0]
+    );
+    assert!(matches!(root("<fml-apml>"), Err(FmlError::Xml(_))));
 }
