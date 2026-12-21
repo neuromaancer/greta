@@ -251,11 +251,15 @@ and because the selector needs the combinations in Java's order.)
   loopback BML lost a signal that changes the end (see Task 1's `README.md`) is listed there with the evidence,
   left out of this test, and covered by Task 9.
 
-- [ ] **Step 1:** Tests: `end_after_audio_matches_java`: for each Task 1 fixture with audio, Rust
+- [x] **Step 1:** Tests: `end_after_audio_matches_java`: for each Task 1 fixture with audio, Rust
   `last_keyframe − (absolute_start + speech start)`, in ms, is within **±2 ms** of `end_after_audio_ms`, one test
   case per fixture; `laugh_has_zero_length` (`10-rire`); `blend_keeps_the_latest_end`.
-- [ ] **Step 2–4:** fail, implement per modality until all pass; commit per modality
-  (`feat(greta-core): realizer timing, <modality>`).
+- [x] **Step 2–4:** fail, implement per modality until all pass; commit per modality
+  (`feat(greta-core): realizer timing, <modality>`): `77aa8427` (Greta's own realizer on the 48 BML, the per-modality
+  reference), `7b22b75b` (shared test helpers), `1e8f0cd8` speech and audio, `081fb1c3` face, `d9413874` head,
+  `c65764e0` torso, `e1ccdb9a` gaze without target, `6f6ad673` gesture; 14 tests. Result: all 45 requests with audio
+  end within 2 ms of Java's measured end (Rust 0–2 ms earlier: the end callback's polling); every modality's keyframe
+  extent equals Greta's realizer's. No fixture had to be left out.
 
 ### Task 8: The service
 
