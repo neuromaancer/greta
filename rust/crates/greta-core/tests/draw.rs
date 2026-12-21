@@ -136,6 +136,14 @@ fn replay_draw_takes_the_only_shape_when_not_told() {
     assert_eq!(ReplayDraw::new(&[]).shape("e1_2", &item, 1.0), Some(0));
 }
 
+/// One option is no choice: an intention whose recorded signals all lost their shape (15's gaze) needs no telling.
+#[test]
+fn replay_draw_takes_the_only_combination_when_not_told() {
+    let set = boundary();
+    let only: Vec<&[usize]> = vec![&[1]];
+    assert_eq!(ReplayDraw::new(&[]).combination("p1", &only, &set), 0);
+}
+
 #[test]
 #[should_panic(expected = "no recorded signal for intention p1")]
 fn replay_draw_panics_on_a_choice_it_was_not_told() {

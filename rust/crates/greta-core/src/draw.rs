@@ -126,8 +126,8 @@ impl Draw for RandomDraw {
 /// `MultimodalSignalSelector`'s ids). It keeps an item Java cannot drop (probability 1); one Java can drop only in
 /// the recorded combination (the one whose items carry the told shapes at the told positions), so that the
 /// candidates are those Java always had plus the recorded one. It takes that combination and the told shapes; a
-/// signal it was not told (a gaze, whose shape the BML loses) gets its item's only shape. It panics on a choice it
-/// cannot make from what it was told.
+/// signal it was not told (a gaze, whose shape the BML loses) gets its item's only shape, an intention it was not
+/// told its only combination. It panics on a choice it cannot make from what it was told.
 #[derive(Debug, Clone)]
 pub struct ReplayDraw {
     shapes: HashMap<String, String>,
@@ -185,6 +185,9 @@ impl Draw for ReplayDraw {
 
     fn combination(&mut self, intention: &str, options: &[&[usize]], set: &BehaviorSet) -> usize {
         if self.signals_of(intention).is_empty() {
+            if options.len() == 1 {
+                return 0;
+            }
             panic!("ReplayDraw: no recorded signal for intention {intention}");
         }
         let matching: Vec<usize> = (0..options.len())
