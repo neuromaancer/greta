@@ -10,8 +10,15 @@ use crate::lexicon::{BehaviorSet, SignalItem};
 
 /// The three choices of `MultimodalSignalSelector`.
 pub trait Draw {
-    /// Is this item of this candidate combination kept, given its modality's OAC (`:157`)?
-    fn keep(&mut self, probability: f64) -> bool;
+    /// Is an item of `combination` (indices into `set.signals`), a candidate for `intention`, kept, given its
+    /// modality's OAC (`:157`)?
+    fn keep(
+        &mut self,
+        intention: &str,
+        combination: &[usize],
+        set: &BehaviorSet,
+        probability: f64,
+    ) -> bool;
     /// Which of `options` (the combinations whose preference is within 0.1 of the best, `:230-253`) is taken: an
     /// index into `options`.
     fn combination(&mut self, intention: &str, options: &[&[usize]], set: &BehaviorSet) -> usize;
@@ -96,7 +103,13 @@ pub fn seed_from(value: Option<&OsStr>, clock: impl FnOnce() -> u64) -> Result<u
 }
 
 impl Draw for RandomDraw {
-    fn keep(&mut self, probability: f64) -> bool {
+    fn keep(
+        &mut self,
+        _intention: &str,
+        _combination: &[usize],
+        _set: &BehaviorSet,
+        probability: f64,
+    ) -> bool {
         keeps(self.next_uniform(), probability)
     }
 
@@ -110,9 +123,11 @@ impl Draw for RandomDraw {
 }
 
 /// For the fixture tests: told the shape of each signal a Java run produced, by signal id (`<intention>_<position>`,
-/// `MultimodalSignalSelector`'s ids), it keeps every item, takes the one combination whose items carry those shapes
-/// at those positions, and the told shapes. Keeping every item is exact when OAC is 1; otherwise the recorded
-/// combination must still be among the options. It panics on a choice it cannot make from what it was told.
+/// `MultimodalSignalSelector`'s ids). It keeps an item Java cannot drop (probability 1); one Java can drop only in
+/// the recorded combination (the one whose items carry the told shapes at the told positions), so that the
+/// candidates are those Java always had plus the recorded one. It takes that combination and the told shapes; a
+/// signal it was not told (a gaze, whose shape the BML loses) gets its item's only shape. It panics on a choice it
+/// cannot make from what it was told.
 #[derive(Debug, Clone)]
 pub struct ReplayDraw {
     shapes: HashMap<String, String>,
@@ -140,6 +155,17 @@ impl ReplayDraw {
     }
 }
 
+impl ReplayDraw {
+    /// Does `combination` carry every told shape of `intention` at its position?
+    fn recorded(&self, intention: &str, combination: &[usize], set: &BehaviorSet) -> bool {
+        self.signals_of(intention).iter().all(|&(position, shape)| {
+            combination
+                .get(position)
+                .is_some_and(|&item| has_shape(&set.signals[item], shape))
+        })
+    }
+}
+
 fn has_shape(item: &SignalItem, name: &str) -> bool {
     item.shapes
         .iter()
@@ -147,24 +173,24 @@ fn has_shape(item: &SignalItem, name: &str) -> bool {
 }
 
 impl Draw for ReplayDraw {
-    fn keep(&mut self, _probability: f64) -> bool {
-        true
+    fn keep(
+        &mut self,
+        intention: &str,
+        combination: &[usize],
+        set: &BehaviorSet,
+        probability: f64,
+    ) -> bool {
+        probability >= 1.0 || self.recorded(intention, combination, set)
     }
 
     fn combination(&mut self, intention: &str, options: &[&[usize]], set: &BehaviorSet) -> usize {
-        let told = self.signals_of(intention);
-        if told.is_empty() {
+        if self.signals_of(intention).is_empty() {
             panic!("ReplayDraw: no recorded signal for intention {intention}");
         }
         let matching: Vec<usize> = (0..options.len())
-            .filter(|&o| {
-                told.iter().all(|&(position, shape)| {
-                    options[o]
-                        .get(position)
-                        .is_some_and(|&item| has_shape(&set.signals[item], shape))
-                })
-            })
+            .filter(|&o| self.recorded(intention, options[o], set))
             .collect();
+        let told = self.signals_of(intention);
         match matching.as_slice() {
             [one] => *one,
             _ => panic!(
@@ -174,8 +200,11 @@ impl Draw for ReplayDraw {
         }
     }
 
-    fn shape(&mut self, signal: &str, item: &SignalItem, _max_hole: f64) -> Option<usize> {
+    fn shape(&mut self, signal: &str, item: &SignalItem, max_hole: f64) -> Option<usize> {
         let Some(told) = self.shapes.get(signal) else {
+            if item.shapes.len() == 1 {
+                return shape_at(0.0, item, max_hole);
+            }
             panic!("ReplayDraw: no recorded shape for signal {signal}");
         };
         match item

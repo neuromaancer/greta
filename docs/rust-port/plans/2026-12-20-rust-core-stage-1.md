@@ -185,12 +185,15 @@ and because the selector needs the combinations in Java's order.)
   `Expressivity { modalities: Vec<(String, Vec<Parameter>)> }` with `parameter(modality, name) -> Option<&Parameter>`,
   `Parameter { name, value, min, max }` with `value_in(min, max)`;
   `Qualifiers::apply(&self, base: &Expressivity, name: &str, kind: &str, importance: f64) -> Expressivity`.
-- `pub trait Draw { fn keep(&mut self, probability: f64) -> bool; fn combination(&mut self, intention: &str, options:
+- `pub trait Draw { fn keep(&mut self, intention: &str, combination: &[usize], set: &BehaviorSet, probability: f64) ->
+  bool; fn combination(&mut self, intention: &str, options:
   &[&[usize]], set: &BehaviorSet) -> usize; fn shape(&mut self, signal: &str, item: &SignalItem, max_hole: f64) ->
   Option<usize>; }`; Java's formulas as `keeps(u, p)`, `picks(u, n)`, `shape_at(u, item, max_hole)`;
   `pub struct RandomDraw` (SplitMix64; `from_env()` seeds from `GRETA_CORE_SEED` or the clock, `seed_from`; no new
-  dependency); `pub struct ReplayDraw::new(&[(signal id, shape name)])` (for tests: keeps every item, takes the
-  combination carrying the told shapes at the told positions, panics on a choice it was not told).
+  dependency); `pub struct ReplayDraw::new(&[(signal id, shape name)])` (for tests: keeps an item of probability 1,
+  and one of lower probability only in the recorded combination, the one carrying the told shapes at the told
+  positions; takes that combination and the told shapes, an untold item's only shape; panics on a choice it was not
+  told. `keep` got its combination in Task 6, for 07's third pass, where Java's draws dropped a combination).
 
 - [x] **Step 1:** Tests: `boundary_ll_alternatives` (`lexicon_Camille.xml:1544-1557` as data); `sadness_rules`
   (core 4, implications 2↔3); `deterministic_baseline_oac_is_one`; `sadness_lowers_gesture_oac_to_0_7`;

@@ -101,18 +101,39 @@ fn boundary() -> BehaviorSet {
     BehaviorSet::new("boundary-LL", vec![head(), face])
 }
 
-/// Told the shapes Java chose, by signal id (`<intention>_<position>`), the replay keeps every item, picks the
-/// combination whose items carry those shapes at those positions, and the told shape.
+/// Told the shapes Java chose, by signal id (`<intention>_<position>`), the replay picks the combination whose items
+/// carry those shapes at those positions, and the told shape.
 #[test]
 fn replay_draw_picks_the_recorded_choices() {
     let set = boundary();
     assert_eq!(set.combinations, [vec![0], vec![1], vec![0, 1]]);
     let mut replay = ReplayDraw::new(&[("s1b_0", "faceexp=frown"), ("d1_1", "DOWN_RIGHT")]);
-    assert!(replay.keep(0.3));
     let ties: Vec<&[usize]> = vec![&[0], &[1]];
     assert_eq!(replay.combination("s1b", &ties, &set), 1);
     assert_eq!(replay.shape("s1b_0", &set.signals[1], 1.0), Some(0));
     assert_eq!(replay.shape("d1_1", &set.signals[0], 1.0), Some(1));
+}
+
+/// An item Java cannot drop (probability 1) is kept; one it can drop is kept only in the recorded combination, so that
+/// a combination Java's draws removed (07, third pass: gesture OAC 0.7) is removed again.
+#[test]
+fn replay_draw_keeps_droppable_items_only_in_the_recorded_combination() {
+    let set = boundary();
+    let mut replay = ReplayDraw::new(&[("s1b_0", "faceexp=frown")]);
+    assert!(replay.keep("s1b", &[0], &set, 1.0));
+    assert!(replay.keep("s1b", &[1], &set, 0.3));
+    assert!(!replay.keep("s1b", &[0], &set, 0.3));
+    assert!(
+        !replay.keep("s1b", &[0, 1], &set, 0.3),
+        "the face is at position 1 here, not 0"
+    );
+}
+
+/// The BML of the loopback config loses the gaze's shape: an item with one shape needs no telling.
+#[test]
+fn replay_draw_takes_the_only_shape_when_not_told() {
+    let item = SignalItem::new("3", "gaze", shape("gaze=look_down", 0.0));
+    assert_eq!(ReplayDraw::new(&[]).shape("e1_2", &item, 1.0), Some(0));
 }
 
 #[test]
