@@ -192,7 +192,8 @@ and because the selector needs the combinations in Java's order.)
   `pub struct RandomDraw` (SplitMix64; `from_env()` seeds from `GRETA_CORE_SEED` or the clock, `seed_from`; no new
   dependency); `pub struct ReplayDraw::new(&[(signal id, shape name)])` (for tests: keeps an item of probability 1,
   and one of lower probability only in the recorded combination, the one carrying the told shapes at the told
-  positions; takes that combination and the told shapes, an untold item's only shape; panics on a choice it was not
+  positions; takes that combination and the told shapes, an untold item's only shape, an untold intention's only
+  combination; panics on a choice it was not
   told. `keep` got its combination in Task 6, for 07's third pass, where Java's draws dropped a combination).
 
 - [x] **Step 1:** Tests: `boundary_ll_alternatives` (`lexicon_Camille.xml:1544-1557` as data); `sadness_rules`
@@ -209,10 +210,13 @@ and because the selector needs the combinations in Java's order.)
 
 **Interfaces:**
 - Consumes: Tasks 2–5.
-- Produces: `pub enum Modality { Speech, Head, Face, Gaze, Gesture, Torso, Laugh, Shoulder }`;
+- Produces: `pub enum Modality { Speech, Head, Face, Gaze, Gesture, Torso, Laugh, Shoulder }` with `of_item(&str)`
+  (`SignalProvider.create`) and `name()`;
   `pub struct Signal { pub id: String, pub modality: Modality, pub lexeme: String, pub start: Option<f64>,
-  pub end: Option<f64>, pub ready: Option<f64>, pub relax: Option<f64>, pub expressivity: Expressivity,
-  pub audio: Option<Spoken> }`;
+  pub end: Option<f64>, pub ready: Option<f64>, pub relax: Option<f64>, pub expressive: Expressive,
+  pub target: Option<String>, pub audio: Option<Spoken> }` with `start_value()`/`end_value()` (0 without value),
+  `Expressive { intensity, spc, tmp, fld, pwr, rep }` (what the selector sets, in place of the whole `Expressivity`
+  of the first draft; `target` for the deictic gaze);
   `pub fn plan(fml: Vec<Intention>, character: &Character, voice: &str, tts: &mut dyn Synthesizer, draw: &mut dyn Draw) -> Result<Vec<Signal>, String>`.
 - Order and rules: `behavior-planner.md` steps 1–7 (temporize, sort `Planner.java:174-213`, expressivity,
   `MultimodalSignalSelector` only, deictic-gaze rule as decided, timing by value, signal order as sent).

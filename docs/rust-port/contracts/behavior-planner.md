@@ -101,8 +101,9 @@ be compared with Java frame for frame, only through the reference comparison.
 ## Output signals for the tests (survey and one observed run; to be confirmed by the port's own traces)
 
 Observed in one run (loopback BML, 2026-12-20), boundary `s1b_0` in brackets: 01 face greet, gesture GreetNew_Ges_R,
-head NOD [face frown]; 02 [face frown]; 03 gesture YouPoint_Ges_L, head NOD, face neutral [face frown] (the torso
-`d1_2` the Planner selected is missing from the BML: one more loss of that path); 04 gesture Beat_Pos_B_Social,
+head NOD [face frown]; 02 [face frown]; 03 gesture YouPoint_Ges_L, head NOD, torso You, face neutral [face frown]
+(corrected 2026-12-21: the torso `d1_2` is in the BML as `<greta:torso>`, which the first check missed); 04 gesture
+Beat_Pos_B_Social,
 face joy [head Down_Left]; 05 gesture HandWave_Ges_R [face frown]; 06 faces smile_big_open, joy [face neutral];
 07 head Down, gesture dispersed, gaze, face sadness [face frown]; 08, 09 one face [face frown]; 10 nothing (laugh
 dropped by the BML); 11 as 04 [face frown]; 12 [head NeutralPosition], s2 [head Down_Left]; 13 [face frown];
@@ -113,6 +114,33 @@ All speech tests: `SpeechSignal` (s1; s1 and s2 in 12) and the boundary (head or
 `Beat_Pos_B_Social`, face `joy`; 05 gesture `HandWave_Ges_R`; 06 faces `smile_big_open` and `joy`; 07 head `DOWN`,
 gesture `adjectival=dispersed`, gaze `look_down`, face `sadness` (subset drawn, see above); 08, 09 one face; 10
 `LaughSignal` 0–3 s, intensity 0.8; 15 gaze `look_left`; 16 head `nod`.
+
+## Rust core, stage 1 (`rust/crates/greta-core/src/{planner,select,signals}.rs`, test `tests/planner.rs`)
+
+Checked against the 48 recorded requests (3 passes of the 16 files, Task 1 fixtures), Java's choices replayed: the
+same signals in the same order, with the same modality, shape, times to 1 ms, and intensity, SPC, TMP, FLD, PWR, REP
+to 0.0006. Details confirmed in the code on the way:
+- Existing signals (`Planner.java:313-325`): those already selected whose start and end values overlap the
+  intention; a marker without value reads 0, so a gesture (timed by ready/relax) overlaps nothing and never cuts a
+  hole.
+- Holes (`MultimodalSignalSelector`): an existing signal of the item's modality cuts the hole (`findHoles`), a face
+  never does (`hasSameModality`); each item of a candidate needs a hole as long as its shortest shape; a signal
+  starts at its modality's largest hole and ends at the hole's end, or earlier at its shape's `max`. The test files
+  never have two signals of one modality at once; `a_head_waits_for_an_earlier_head` and `faces_never_wait` cover it
+  from the code.
+- Gestures are timed by ready/relax when their reference has a category before `=` other than `ADJECTIVALS`; the
+  lexicon writes `adjectival=`, so every gesture of the tests is (`SignalProvider.getBegining`).
+- Order sent to the realizer (`:519-537`): a new signal with a start value goes before the first signal, from the
+  first overlapping one, that starts later; any other is appended. So 03 sends its gesture, then the speech.
+- A deictic with a target that is not empty also gets a gaze, from a one-item set whose shape is named `gaze`, aimed
+  at what follows the `:` (`:306-311`, `:487-511`). Only `WorldIntention` is targetable (`:517`), so nothing else
+  sets a target.
+- Where Java throws or does not return, the Rust core returns an error and the request is dropped: a modality missing
+  from the baseline (`NullPointerException`; the lexicon's `pointing` item); a multiplicity outside the candidates'
+  sizes, i.e. an importance outside [0, 1] (Java loops forever); a first combination whose preference is at most 0.1
+  (Java draws among more combinations than it kept and may throw). No test file reaches them.
+- The NVBG treatment (`:336-484`) is off (`CharacterManager.use_NVBG` is false) and not ported; strokes are filled by
+  `EmptyStrokeFiller` (`:136`), which adds none.
 
 ## Timing and threads
 

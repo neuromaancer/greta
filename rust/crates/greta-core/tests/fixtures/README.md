@@ -21,9 +21,12 @@ carry.
 
 | Lost | Where | Effect on timing |
 |---|---|---|
-| Torso signals | 03 (`d1_2`, selected by the Planner, absent from the BML) | none seen: it ends with the speech |
 | Laugh signals | 10 (`<bml>` is empty) | none: zero-length request either way (`start`, `end`) |
 | Gaze target and lexicon reference | 07 (`e1_2`), 15 (`p1_0`): `offsetDirection="FRONT"`, `target=""` | none seen (below) |
+
+Not lost, corrected 2026-12-21: 03's torso `d1_2` is in the BML of every pass, as `<greta:torso>` in the namespace
+`GretaNameSpace`; the first version of this table said it was absent (the check looked for `<torso`). The planner
+test (`tests/planner.rs`) compares it like the other signals.
 
 **Timing is the same as without the loopback**, checked when recorded (2026-12-20). For each FML and boundary modality
 (head or face) that both runs have, `end_after_audio_ms` here and in
