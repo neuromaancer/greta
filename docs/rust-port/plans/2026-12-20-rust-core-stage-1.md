@@ -192,11 +192,13 @@ and because the selector needs the combinations in Java's order.)
   dependency); `pub struct ReplayDraw::new(&[(signal id, shape name)])` (for tests: keeps every item, takes the
   combination carrying the told shapes at the told positions, panics on a choice it was not told).
 
-- [ ] **Step 1:** Tests: `boundary_ll_alternatives` (`lexicon_Camille.xml:1544-1557` as data); `sadness_rules`
+- [x] **Step 1:** Tests: `boundary_ll_alternatives` (`lexicon_Camille.xml:1544-1557` as data); `sadness_rules`
   (core 4, implications 2↔3); `deterministic_baseline_oac_is_one`; `sadness_lowers_gesture_oac_to_0_7`;
   `random_draw_follows_java_formulas` (`u <= p` keeps; `(int)(u·n)`; alternatives by cumulative probability,
   `SignalItem.java:160-183`).
-- [ ] **Step 2–4:** fail, implement, pass; commit (`feat(greta-core): character data and draws`).
+- [x] **Step 2–4:** fail, implement, pass; commit (`feat(greta-core): character data and draws`): `ba8c5a11`;
+  14 tests (the five above, plus the lexicon fallbacks, the boundary qualifier, no qualifier, holes too short for a
+  shape, SplitMix64 against its reference, same seed same draws, the replay and its panic, the seed source).
 
 ### Task 6: Signal selection and the planner
 
