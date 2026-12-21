@@ -266,3 +266,38 @@ fn faces_never_wait() {
     assert_eq!(span(&signals, "e1_0"), (Some(0.5), Some(2.0)));
     assert_eq!(span(&signals, "e2_0"), (Some(1.0), Some(3.0)));
 }
+
+/// Sadness keeps its gesture with probability 0.7 in each of the two combinations that have it (OAC 1 lowered by its
+/// qualifier), and its gaze comes with the gesture: all four signals in 0.7 of the requests, no head in 0.3 · 0.7, and
+/// head and face only, the short variant of 07, in 0.3 · 0.3.
+#[test]
+fn sadness_leaves_its_gesture_out_as_often_as_java() {
+    let character = camille();
+    let intentions = parse(&fml("07-emotion-tristesse")).unwrap();
+    let mut draw = RandomDraw::new(7);
+    let mut seen = std::collections::BTreeMap::<Vec<&str>, usize>::new();
+    const REQUESTS: usize = 4000;
+    for _ in 0..REQUESTS {
+        let signals = plan(intentions.clone(), &character, VOICE, &mut tts(), &mut draw).unwrap();
+        let drawn = signals
+            .iter()
+            .filter(|s| s.id.starts_with("e1_"))
+            .map(|s| s.modality.name())
+            .collect();
+        *seen.entry(drawn).or_default() += 1;
+    }
+    let expected = [
+        (vec!["head", "face"], 0.09),
+        (vec!["gesture", "gaze", "face"], 0.21),
+        (vec!["head", "gesture", "gaze", "face"], 0.7),
+    ];
+    assert_eq!(seen.len(), expected.len(), "{seen:?}");
+    for (drawn, probability) in expected {
+        let share = seen[&drawn] as f64 / REQUESTS as f64;
+        // More than four standard deviations of 4000 requests.
+        assert!(
+            (share - probability).abs() < 0.03,
+            "{drawn:?}: {share}, expected {probability}"
+        );
+    }
+}
