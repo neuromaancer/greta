@@ -221,11 +221,13 @@ and because the selector needs the combinations in Java's order.)
 - Order and rules: `behavior-planner.md` steps 1–7 (temporize, sort `Planner.java:174-213`, expressivity,
   `MultimodalSignalSelector` only, deictic-gaze rule as decided, timing by value, signal order as sent).
 
-- [ ] **Step 1:** Tests: `signals_match_java_bml`: for each Task 1 fixture, with `ReplayDraw` from its BML, the
+- [x] **Step 1:** Tests: `signals_match_java_bml`: for each Task 1 fixture, with `ReplayDraw` from its BML, the
   signals the BML carries (id, modality, lexeme, start/end/ready/relax to 1 ms) equal Rust's, skipping the
   documented losses; `test_03_has_no_deictic_gaze`; `unknown_function_selects_nothing`; `laugh_is_one_signal_0_to_3`.
-- [ ] **Step 2–4:** fail, implement, pass; commit (`feat(greta-core): signal selection and planner`); a large diff
-  may be split into select then planner, each with its tests.
+- [x] **Step 2–4:** fail, implement, pass; commit (`feat(greta-core): signal selection and planner`): `92a7e785`
+  and the commit before `129688ed` (`ReplayDraw` for 07's third pass and 15's gaze), `129688ed`; 8 tests (the four above on all 48
+  fixtures, plus the deictic gaze with a target, a speech without recording, a head waiting for a head, faces never
+  waiting).
 
 ### Task 7: Realizer timing
 
