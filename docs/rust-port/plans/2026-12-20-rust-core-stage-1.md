@@ -225,7 +225,7 @@ and because the selector needs the combinations in Java's order.)
   signals the BML carries (id, modality, lexeme, start/end/ready/relax to 1 ms) equal Rust's, skipping the
   documented losses; `test_03_has_no_deictic_gaze`; `unknown_function_selects_nothing`; `laugh_is_one_signal_0_to_3`.
 - [x] **Step 2–4:** fail, implement, pass; commit (`feat(greta-core): signal selection and planner`): `92a7e785`
-  and the commit before `129688ed` (`ReplayDraw` for 07's third pass and 15's gaze), `129688ed`; 8 tests (the four above on all 48
+  and `4221ea57` (`ReplayDraw` for 07's third pass and 15's gaze), then `129688ed`; 8 tests (the four above on all 48
   fixtures, plus the deictic gaze with a target, a speech without recording, a head waiting for a head, faces never
   waiting).
 
