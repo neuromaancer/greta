@@ -134,10 +134,12 @@ Record, for each test FML, what Java's Planner chose (with times) and what its R
 - The resolution order is `Temporizer.java` (the whole file is the spec); after every visit, queued items included,
   start ≤ 0, NaN or ∞ → 0, end ≤ 0, NaN or ∞ → start (`:143-148`), so a forward reference gives start 0 (known bug).
 
-- [ ] **Step 1:** Tests (a test `Scheduler` sets fixed values): `references_resolve_in_dependency_order`
+- [x] **Step 1:** Tests (a test `Scheduler` sets fixed values): `references_resolve_in_dependency_order`
   (s2 start `s1:end+0.3` after s1); `boundary_starts_at_its_tm` (start = tm4, end = tm4 + 0.5, as observed);
   `nonpositive_start_becomes_zero`.
-- [ ] **Step 2–4:** fail, implement, pass; commit (`feat(greta-core): time references and temporizer`).
+- [x] **Step 2–4:** fail, implement, pass; commit (`feat(greta-core): time references and temporizer`):
+  `be67c3a5`, 9 tests (the three above, plus the clamp of an unset end, the forward-reference bug, a stalled loop, a
+  target without item, marker name case, a scheduler error).
 
 ### Task 4: Speech through the TTS
 
