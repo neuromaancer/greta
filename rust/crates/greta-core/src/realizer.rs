@@ -89,6 +89,7 @@ pub fn keyframes(signals: &[Signal]) -> Result<Vec<Keyframe>, String> {
             Modality::Laugh => laugh(signal, &mut keyframes),
             Modality::Face => face(signal, &mut face_frames),
             Modality::Head => heads.push(signal),
+            Modality::Torso => torso(signal, &mut keyframes),
             other => {
                 return Err(format!(
                     "realizer: {} signals are not ported yet",
@@ -127,6 +128,23 @@ fn head(heads: &[&Signal], out: &mut Vec<Keyframe>) {
         .unwrap_or(first);
     out.push(keyframe("HeadKeyframe", "head", first, first.start_value()));
     out.push(keyframe("HeadKeyframe", "head", last, end_value(last)));
+}
+
+/// `TorsoKeyframeGenerator.generateKeyframes`: per torso, a keyframe at its start and one at its last phase, which
+/// `SpineSignal.schedulePhases` sets at its end; the phases between come with the torso's values.
+fn torso(signal: &Signal, out: &mut Vec<Keyframe>) {
+    out.push(keyframe(
+        "TorsoKeyframe",
+        "torso",
+        signal,
+        signal.start_value(),
+    ));
+    out.push(keyframe(
+        "TorsoKeyframe",
+        "torso",
+        signal,
+        end_value(signal),
+    ));
 }
 
 /// A signal's end after the realizer's temporizer: an end without value, or ≤ 0, is the start

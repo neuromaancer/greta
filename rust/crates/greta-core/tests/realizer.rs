@@ -236,3 +236,10 @@ fn face_frames_match_java() {
 fn head_keyframes_match_java() {
     assert_eq!(same_extent("HeadKeyframe", &[Modality::Head], true), 26);
 }
+
+/// `TorsoKeyframeGenerator`: per torso, a keyframe at its start and one at its last phase, which
+/// `SpineSignal.schedulePhases` puts at its end (03's `You`).
+#[test]
+fn torso_keyframes_match_java() {
+    assert_eq!(same_extent("TorsoKeyframe", &[Modality::Torso], true), 3);
+}
