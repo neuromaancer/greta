@@ -7,4 +7,9 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+greta-tts = { path = "../greta-tts" }
 roxmltree.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+sha2.workspace = true

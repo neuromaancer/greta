@@ -37,3 +37,15 @@ run comes from that run's Java log, which is not tracked.
 Head or face in most FML; only head in 02, 06, 16; only face in 14. A head boundary ends about 20 ms later than a face
 one in 03, 04, 08, 09, 13, 15; 7 ms later in 16 (against the direct run's face), 6 ms in 11, 5 ms in 01; no
 difference in 05 and 07.
+
+## `ssml/`: the SSML Java builds for text the test files do not have
+
+`special.ssml` is what AzureTTS sends to its worker for the speech of `special.xml` (an ampersand, quotes, escaped
+brackets, `#!`/`!#`, a carriage return, an `L` boundary without end), produced by Greta's own `Speech.toSSML` through
+`SsmlProbe.java` (`AzureTTS.java:275-287`). Record again, never by hand:
+
+    JAVA_HOME=<JDK 8> rust/crates/greta-core/tests/fixtures/ssml/record.sh
+
+Recorded 2026-12-21 with Corretto 1.8.0_514 and the `Util.jar` built on 2026-12-20 (`core/Util` has not changed
+since). It shows that `&` becomes `&amp;`, quotes stay as they are, and `<`, `>` (as well as `#!`, `!#`) reach the TTS
+as raw brackets.

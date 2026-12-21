@@ -40,7 +40,8 @@ the Rust core makes Java's choices; then the acceptance measurement on shadow to
 ## Review Focus
 
 1. **A sentence missing from `tests/tts/`**: Java logs the replay error and realizes the request without audio
-   (**unverified**); the core must not hang or crash: it logs the error, publishes no audio, and still sends `start`
+   (read in the code in Task 4, not observed: `AzureTTS.java:266-271`, `:327-329`, the speech keeps no audio, its end
+   = its start, its `tm` markers no value); the core must not hang or crash: it logs the error, publishes no audio, and still sends `start`
    then `end`. Test in Task 4 (`missing_recording_is_an_error_not_a_panic`) and Task 8 (`request_without_audio_ends`).
 2. **A function whose `name-type` and `name-*` are both missing from the lexicon**: no signal for it, the rest of the
    request is planned. Test in Task 6 (`unknown_function_selects_nothing`).
@@ -147,12 +148,16 @@ Record, for each test FML, what Java's Planner chose (with times) and what its R
 **Files:** Create `src/speech.rs`; Test `tests/speech.rs`.
 
 **Interfaces:**
-- Consumes: `greta_tts::worker::{Synthesizer, Replay, Synthesis}`, `greta_tts::ssml::adapt`.
+- Consumes: `greta_tts::worker::{Synthesizer, Replay, Synthesis}`, `greta_tts::ssml::{adapt, python_strip}`,
+  `greta_tts::protocol::Event`.
 - Produces: `pub fn ssml_of(speech: &Speech) -> String` (exactly the SSML Java's AzureTTS client sends,
-  `azuretts.md`); `pub struct Spoken { pub wav: Vec<u8>, pub duration: f64, pub marks: Vec<(String, f64)> }`;
+  `azuretts.md`); `pub struct Spoken { pub wav: Vec<u8>, pub duration: f64, pub marks: Vec<(String, f64)> }` (marks
+  in seconds from the speech's start, `end` always last);
   `pub fn speak(speech: &Speech, voice: &str, tts: &mut dyn Synthesizer) -> Result<Spoken, String>`.
-- Duration = `floor(wav.len() / 32)` ms, header included (`Audio.java:193-198`); bookmarks set marks **by position**
-  over `[start, tm…, end]`, missing ones = start + duration (`AzureTTS.java:354-368`, `:596-633`).
+- Duration = `floor(wav.len() / 32)` ms, header included (`Audio.java:193-198`); bookmarks, sorted by time with one
+  more at the duration, set marks **by position** over `[start, tm…, end]` after `start`; with too few, the extra one
+  fills the next marker, the later ones keep no value and `end` is the latest time (`AzureTTS.java:340-368`,
+  `:554-648`; corrected in Task 4: "missing ones = start + duration" was wrong).
 
 - [ ] **Step 1:** Tests: `ssml_matches_java_traffic`: for every request of
   `rust/crates/greta-tts/tests/fixtures/requests.bin`, the SSML built from the matching test FML equals the recorded

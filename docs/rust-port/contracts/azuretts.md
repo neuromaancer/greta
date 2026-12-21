@@ -32,6 +32,23 @@ Temporizer schedules a speech (`Speech.schedule` → `cm.getTTS().setSpeech` and
 | The `Speech` being scheduled (later read by the Realizer) | `getAudio()`, `getPhonemes()` | `Audio`: the **whole WAV file, header included**, as PCM signed 16 kHz 16-bit mono little-endian (`:319-320`, `:649-666`); phonemes from the visemes (`:535-640`); time markers from the bookmarks (`:357-363`) | |
 | Furhat topics | ActiveMQ, `localhost:61616` hard-coded (`AzureTTSFrame.java:224-225`) | | contract of the Embedded Broker, "Furhat" |
 
+## SSML and timing of one speech (read for the Rust core, 2026-12-21)
+
+- **SSML** (`AzureTTS.java:275-287`, `Speech.toSSML`, `Speech.java:379-470`): the JDK 8 serializer's output without
+  its XML declaration, so it starts with a line break; `<speak version xml:lang xmlns xmlns:xsi xsi:schemaLocation>`
+  then `<prosody pitch="0.0%" rate="0.0%">` (attributes in alphabetical order; rate and pitch are fixed at 0.0);
+  every speech part except the start marker, the `end` marker included (`<mark name="end"/>`); a boundary is
+  `<break time="(int)(duration·1000)ms"/>`. Text goes in with `<`, `>` turned into `#!`, `!#`; `&` is escaped,
+  quotes are not; then `#!`, `!#` become `<`, `>` in the whole document, so brackets in the text reach the TTS as
+  markup. Checked with Greta's own classes (`rust/crates/greta-core/tests/fixtures/ssml/`) and against the 17
+  requests of a recorded run (`rust/crates/greta-tts/tests/fixtures/requests.bin`).
+- **Timing** (`:266-271`, `:340-368`, `trimUnprocessedEventsBuffer` `:554-648`): start = its value or 0, end = start;
+  bookmark names are ignored; the bookmarks, sorted by time with one more added at the audio's duration, set the
+  markers `[start, tm…, end]` by position after `start`; extra bookmarks are dropped; end is its own bookmark or else
+  the latest time set. Duration = `(long)(bytes / 32.0)` ms, WAV header included (`Audio.java:193-198`).
+- **Worker error** (`:327-329`): "no audio for this speech" is logged and `compute` returns: the speech keeps no
+  audio, its end equals its start and its `tm` markers no value (not observed).
+
 ## Worker lifecycle (what step 3 touches)
 
 - **Start**: once when the module is built (`AzureTTSFrame.java:200-204`, error only logged), and again before any

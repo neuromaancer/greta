@@ -17,6 +17,7 @@ bytes = "1.12.2"
 futures = "0.3.34"
 libc = "0.2.192"  # newest stable; cargo search shows the 1.0.0-alpha pre-release
 roxmltree = "0.21.3"  # checked 2026-12-21: released 2026-12-11, MIT OR Apache-2.0
+serde_json = "1.0.157"  # checked 2026-12-21: released 2026-12-07, MIT OR Apache-2.0
 sha2 = "0.11.3"
 tokio = { version = "1.54.2", features = ["macros", "net", "process", "rt-multi-thread", "signal", "time"] }
 tokio-util = { version = "0.7.20", features = ["codec"] }
