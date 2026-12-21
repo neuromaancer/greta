@@ -8,7 +8,7 @@ use common::{Recorded, VOICE, camille, fml, recorded, tts};
 use greta_core::draw::ReplayDraw;
 use greta_core::fml::parse;
 use greta_core::planner::plan;
-use greta_core::realizer::Realizer;
+use greta_core::realizer::{Realizer, keyframes};
 use greta_core::signals::{Expressive, Modality, Signal};
 use greta_core::speech::Spoken;
 
@@ -135,4 +135,97 @@ fn two_speeches_send_two_audios_in_time_order() {
     let starts: Vec<f64> = realized.audio.iter().map(|(at, _)| *at).collect();
     assert_eq!(starts, [100.0, 100.0 + second_start]);
     assert!(second_start > 2.0);
+}
+
+/// What Greta's own realizer computed for a Task 1 request (`tests/fixtures/realizer/`).
+struct Java {
+    name: String,
+    signals: Vec<String>,
+    /// (class, modality, offset).
+    keyframes: Vec<(String, String, f64)>,
+}
+
+fn java_realizer() -> Vec<Java> {
+    let dir = format!("{}/tests/fixtures/realizer", env!("CARGO_MANIFEST_DIR"));
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    files.retain(|p| p.extension().is_some_and(|e| e == "json"));
+    files.sort();
+    files
+        .iter()
+        .map(|path| {
+            let record: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            let text = |v: &serde_json::Value| v.as_str().unwrap().to_string();
+            Java {
+                name: path.file_stem().unwrap().to_string_lossy().to_string(),
+                signals: record["signals"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|s| text(&s[0]))
+                    .collect(),
+                keyframes: record["keyframes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|k| (text(&k[0]), text(&k[1]), k[4].as_f64().unwrap()))
+                    .collect(),
+            }
+        })
+        .collect()
+}
+
+/// The earliest and latest offsets of the keyframes of `class`, if any.
+fn extent(offsets: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
+    offsets.fold(None, |range, at| match range {
+        None => Some((at, at)),
+        Some((lo, hi)) => Some((f64::min(lo, at), f64::max(hi, at))),
+    })
+}
+
+/// Compares, for every request, the extent of Java's keyframes of `class` with the Rust core's from the planned
+/// signals of `modalities`; requests with a gaze are skipped when `without_gaze` (its keyframes come with the gaze).
+fn same_extent(class: &str, modalities: &[Modality], without_gaze: bool) -> usize {
+    let mut compared = 0;
+    for java in java_realizer() {
+        if without_gaze && java.signals.iter().any(|s| s == "GazeSignal") {
+            continue;
+        }
+        let (signals, _) = planned(&java.name);
+        let ours: Vec<Signal> = signals
+            .into_iter()
+            .filter(|s| modalities.contains(&s.modality))
+            .collect();
+        let rust = extent(
+            keyframes(&ours)
+                .unwrap()
+                .into_iter()
+                .filter(|k| k.class == class)
+                .map(|k| k.offset),
+        );
+        let theirs = extent(java.keyframes.iter().filter(|k| k.0 == class).map(|k| k.2));
+        match (rust, theirs) {
+            (None, None) => {}
+            (Some(r), Some(j)) => {
+                assert!(
+                    (r.0 - j.0).abs() < 1e-6 && (r.1 - j.1).abs() < 1e-6,
+                    "{}: {class} {r:?} vs {j:?}",
+                    java.name
+                );
+                compared += 1;
+            }
+            _ => panic!("{}: {class} {rust:?} vs {theirs:?}", java.name),
+        }
+    }
+    compared
+}
+
+/// `FaceKeyframeGenerator`: a face's frames are at `(int)(t · 25)` frames of 40 ms, from its start to its end (its
+/// attack, decay and sustain frames lie between).
+#[test]
+fn face_frames_match_java() {
+    assert_eq!(same_extent("AUKeyFrame", &[Modality::Face], true), 31);
 }

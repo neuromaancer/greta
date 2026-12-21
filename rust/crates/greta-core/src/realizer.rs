@@ -3,6 +3,7 @@
 //! keyframes' values (frames) come in later stages; their times are those of Java's keyframe generators.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 use crate::signals::{Modality, Signal};
 
@@ -80,10 +81,12 @@ impl Realizer {
 /// The keyframes of `signals`, modality by modality.
 pub fn keyframes(signals: &[Signal]) -> Result<Vec<Keyframe>, String> {
     let mut keyframes = Vec::new();
+    let mut face_frames = BTreeSet::new();
     for signal in signals {
         match signal.modality {
             Modality::Speech => speech(signal, &mut keyframes),
             Modality::Laugh => laugh(signal, &mut keyframes),
+            Modality::Face => face(signal, &mut face_frames),
             other => {
                 return Err(format!(
                     "realizer: {} signals are not ported yet",
@@ -92,7 +95,37 @@ pub fn keyframes(signals: &[Signal]) -> Result<Vec<Keyframe>, String> {
             }
         }
     }
+    // `FaceKeyframeGenerator.generateKeyframes`: one AU keyframe per frame of the interpolator, at its time.
+    for frame in face_frames {
+        keyframes.push(Keyframe {
+            class: "AUKeyFrame",
+            modality: "face",
+            signal: String::new(),
+            offset: frame as f64 * FRAME_DURATION,
+            duration: None,
+        });
+    }
     Ok(keyframes)
+}
+
+/// `Constants.FRAME_DURATION_SECONDS`.
+const FRAME_DURATION: f64 = 1.0 / 25.0;
+
+/// `FaceKeyframeGenerator.generateAUAPFrameFromAUItems`: the frame of a time, `(int)(time · 25)`.
+fn frame_of(time: f64) -> i64 {
+    (time * 25.0) as i64
+}
+
+/// A face blends five frames into the AU interpolator, one frame per number: start, attack, decay, sustain, end
+/// (`FaceKeyframeGenerator`, `FaceSignal.schedule`). Attack, decay and sustain lie between start and end (checked on
+/// the 31 recorded requests without gaze), so stage 1 places only the two that bound the face; the others come
+/// with the face's values. Frames are kept with or without action units: empty ones are only cleaned before the
+/// faces are blended (`findExistingAU`).
+fn face(signal: &Signal, frames: &mut BTreeSet<i64>) {
+    let start = signal.start_value();
+    let end = signal.end.filter(|&end| end > 0.0).unwrap_or(start);
+    frames.insert(frame_of(start));
+    frames.insert(frame_of(end));
 }
 
 fn keyframe(class: &'static str, modality: &'static str, signal: &Signal, offset: f64) -> Keyframe {
