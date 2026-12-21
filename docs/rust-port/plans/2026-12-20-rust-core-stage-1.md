@@ -101,16 +101,17 @@ Record, for each test FML, what Java's Planner chose (with times) and what its R
   summed; the `before(`/`after(`/`around(`/`at(` forms and parentheses of `SynchPoint.java:207-279` give
   `Unsupported`, unused by the tests).
 
-- [ ] **Step 1:** Tests, one per behaviour of the contract's table, on the 16 test files: `test_01_order` (speech,
+- [x] **Step 1:** Tests, one per behaviour of the contract's table, on the 16 test files: `test_01_order` (speech,
   boundary, then `p1` performative `greet`, importance 1.0, start `s1:tm1`, end `s1:tm3`); `test_01_speech_parts`
   equals the contract's example list; `test_03_deictic_is_one_intention_with_empty_target`; `test_10_laugh`
   (start 0, end 3, intensity 0.8, importance 0.5); `test_12_two_speeches` (s2 start `s1:end+0.3`);
   `missing_type_is_an_error` (decision of 2026-12-20); `element_without_id_is_skipped`; `parse_offsets` (the
   three forms of `TimeRef::parse`).
-- [ ] **Step 2:** Run `cargo test -p greta-core --test fml`: fails (no `parse`).
-- [ ] **Step 3:** `cargo search roxmltree`, docs.rs; add it; implement `parse` (namespace-aware, document order,
+- [x] **Step 2:** Run `cargo test -p greta-core --test fml`: fails (no `parse`).
+- [x] **Step 3:** `cargo search roxmltree`, docs.rs; add it; implement `parse` (namespace-aware, document order,
   whitespace collapsed with `\s+` → `" "`).
-- [ ] **Step 4:** Tests pass; commit (`feat(greta-core): FML to intentions`, with the dependency check).
+- [x] **Step 4:** Tests pass; commit (`feat(greta-core): FML to intentions`, with the dependency check):
+  `901e0270`, 23 tests.
 
 ### Task 3: Time references and the temporizer
 
