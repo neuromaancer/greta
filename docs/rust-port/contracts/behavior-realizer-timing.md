@@ -114,6 +114,18 @@ No new golden file; the tolerance applies to this check only, not to `tests/tole
 measurement and its raw data are in the repository (done), with at least 5 passes (done); an FML where Java alone
 varies by more than 40 ms is reported to the maintainer, never silently tolerated (none on 2026-12-20: 31 ms at most).
 
+**Result, 2026-12-21** (macOS, replayed TTS, both cores on the same requests): accepted, 80 requests, 0 problems
+(`check_stage1.py` on the files of `docs/rust-port/data/`). `start` 1 to 3 ms after the audio (Java 4 to 18).
+
+**A gap in rule 2, found while measuring**: `07-emotion-tristesse` has a short variant that the reference of 2026-12-20
+does not contain. Sadness keeps its gesture with probability 0.7 in each of two combinations, and the gaze comes with the
+gesture, so 0.3 · 0.3 = 9 % of the requests have neither and end about 1.5 s earlier (known for the goldens, which have a
+`short/` reference: `docs/determinisme-headless.md`). Of 60 requests in the same session, Java drew it 6 times (3676 to
+3710 ms; otherwise 5163 to 5169) and Rust 4 times (3681 to 3716; otherwise 5171 to 5176). Rule 2 refuses it, so a correct
+core fails a run of 5 passes in about 38 % of the cases: Java's own passes of the acceptance run would have failed (pass 2:
+3709 ms). The accepted run met no short 07. The rule is unchanged: whether to accept 07's second range is the maintainer's
+decision.
+
 ## Open questions / unverified
 
 1. The Realizer's keyframes depend on random Planner choices (boundary): `lastKeyFrameTime` could differ between Java

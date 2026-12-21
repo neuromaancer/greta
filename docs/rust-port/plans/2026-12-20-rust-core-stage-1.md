@@ -288,16 +288,21 @@ and because the selector needs the combinations in Java's order.)
 
 ### Task 9: Acceptance
 
-**Files:** Modify `rust/crates/greta-bus/scripts/measure_timing.py` (`--topic-prefix`, default empty); Create
-`rust/crates/greta-core/scripts/check_stage1.py`; data `docs/rust-port/data/rust-stage1-timing-<date>.tsv`.
+**Files:** Modify `rust/crates/greta-bus/scripts/measure_timing.py` (`--shadow-out`, `--fml`, audio SHA-256; test
+`tests/test_measure_timing.py`); Create `rust/crates/greta-core/scripts/check_stage1.py` (test
+`tests/test_check_stage1.py`); data `docs/rust-port/data/{java,rust}-stage1-timing-2026-12-21.tsv`. Both tests also run in
+`uv run pytest`.
 
-- [ ] **Step 1:** `check_stage1.py <java.tsv> <rust.tsv>`: prints per FML Java [min, max], Rust values, and fails
-  unless every Rust pass is within [min − 40 ms, max + 40 ms], `start − audio start` ≤ 40 ms, audio sha256 equals
-  Java's, and `10-rire` is `start,end` without audio; a pytest in `tests/` runs it on two small made-up TSVs
-  (one passing, one failing).
-- [ ] **Step 2:** Run Greta (`minimal-headless-activemq`, replay) and `greta-core` side by side; measure 5 passes on
-  the shadow topics; run the check against `java-stage1-timing-2026-12-20.tsv`.
-- [ ] **Step 3:** Run the reference layer (`GRETA_REQUIRED=1 uv run pytest tests/`) with the core running: Java's
-  results unchanged (22 pass), so the core disturbs nothing.
-- [ ] **Step 4:** Record the result in `plan.md` §10 and commit data and scripts
-  (`test: stage-1 acceptance of the Rust core`); report to the maintainer before stage 2.
+(Instead of `--topic-prefix`: one run records both cores on the same requests, because the Java file of 2026-12-20 has no
+audio hash. It stays the reference of the range.)
+
+- [x] **Step 1:** `check_stage1.py <reference.tsv> <java.tsv> <rust.tsv>`: prints per FML Java's [min, max] of the
+  reference and the Rust values, and fails unless every Rust pass is within [min − 40 ms, max + 40 ms], `start − audio
+  start` ≤ 40 ms, audio SHA-256 equals Java's for the same request, the duration is the golden's, and `10-rire` is
+  `start,end` without audio; a pytest in `tests/` runs it on small made-up TSVs (one passing, the others failing).
+- [x] **Step 2:** Run Greta (`minimal-headless-activemq`, replay) and `greta-core` side by side; measure 5 passes; run the
+  check against `java-stage1-timing-2026-12-20.tsv`: accepted, 80 requests, 0 problems.
+- [x] **Step 3:** Run the reference layer (`GRETA_REQUIRED=1 uv run pytest tests/`) with the core running: Java's
+  results unchanged (16 reference, 6 config tests pass), so the core disturbs nothing.
+- [x] **Step 4:** Record the result in `plan.md` §10 and commit data and scripts; report to the maintainer before
+  stage 2. Added on the way: 60 passes of 07 for its two variants, and `sadness_leaves_its_gesture_out_as_often_as_java`.
