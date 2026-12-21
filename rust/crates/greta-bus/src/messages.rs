@@ -4,6 +4,7 @@
 use std::fmt;
 
 use crate::frames::{self, ParamFrame};
+use crate::requests::Outgoing;
 
 /// Topic names (without `/topic/`), defaulting to the values of `bin/Modular.xml` and the supported configs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +35,24 @@ impl Default for Topics {
             audio: "audio".into(),
             feedback: "greta.output.feedback.BML".into(),
             command: "semaine.data.synthesis.lowlevel.command".into(),
+        }
+    }
+}
+
+impl Topics {
+    /// Topics for a Rust module running next to its Java counterpart: it receives the same requests (`fml`,
+    /// `cancel`) and sends everything else under `greta.shadow.`, where no consumer of Greta listens.
+    pub fn shadow() -> Self {
+        let topics = Topics::default();
+        let shadow = |name: String| format!("greta.shadow.{name}");
+        Topics {
+            fml: topics.fml,
+            cancel: topics.cancel,
+            fap: shadow(topics.fap),
+            bap: shadow(topics.bap),
+            audio: shadow(topics.audio),
+            feedback: shadow(topics.feedback),
+            command: shadow(topics.command),
         }
     }
 }
@@ -97,6 +116,19 @@ pub enum FeedbackKind {
     Dead,
     /// Any other value, kept as it is.
     Other(String),
+}
+
+impl FeedbackKind {
+    /// The header's value.
+    pub fn as_str(&self) -> &str {
+        match self {
+            FeedbackKind::Start => "start",
+            FeedbackKind::End => "end",
+            FeedbackKind::Stopped => "stopped",
+            FeedbackKind::Dead => "dead",
+            FeedbackKind::Other(other) => other,
+        }
+    }
 }
 
 /// A feedback message of the BML Callbacks Sender.
@@ -297,6 +329,48 @@ pub fn decode(
         })
     } else {
         Err(unknown())
+    }
+}
+
+/// The message of the Audio Sender for `audio`. `number` is what Greta's `IDProvider` appends to the request id in
+/// `content-id` (`<id>_<number>`). `content-length` is always given, so that ActiveMQ delivers a JMS BytesMessage as
+/// Greta's own. Over STOMP every header is a string, where the Java sender sets typed JMS properties.
+pub fn encode_audio(topics: &Topics, audio: &Audio, number: u64) -> Outgoing {
+    let format = &audio.format;
+    // `{:?}` keeps the `.0` of a whole double, as Java prints it (`16000.0`).
+    let headers = [
+        ("content-id", format!("{}_{number}", audio.request_id)),
+        ("datatype", "AUDIO".to_string()),
+        ("start at", format!("{:?}", audio.start_s)),
+        ("encoding", format.encoding.clone()),
+        ("sample rate", format!("{:?}", format.sample_rate)),
+        ("sample size in bits", format.sample_size_bits.to_string()),
+        ("channels", format.channels.to_string()),
+        ("frame size", format.frame_size.to_string()),
+        ("frame rate", format!("{:?}", format.frame_rate)),
+        ("is big endian", format.big_endian.to_string()),
+        ("content-length", audio.pcm.len().to_string()),
+    ];
+    outgoing(&topics.audio, headers, audio.pcm.clone())
+}
+
+/// The message of the BML Callbacks Sender for `feedback`: headers only, an empty text body.
+pub fn encode_feedback(topics: &Topics, feedback: &Feedback) -> Outgoing {
+    let headers = [
+        ("feedback-type", feedback.kind.as_str().to_string()),
+        ("feedback-id", feedback.request_id.clone()),
+        ("feedback-time", feedback.time_ms.to_string()),
+    ];
+    outgoing(&topics.feedback, headers, Vec::new())
+}
+
+fn outgoing<const N: usize>(topic: &str, headers: [(&str, String); N], body: Vec<u8>) -> Outgoing {
+    Outgoing {
+        destination: format!("/topic/{topic}"),
+        headers: headers
+            .map(|(name, value)| (name.to_string(), value))
+            .into(),
+        body,
     }
 }
 

@@ -71,3 +71,10 @@ A cancelled request's audio message is not withdrawn (playback stop is up to the
 
 1. Can one request produce several audio keyframes (several messages)? The code allows it (`:71`); none in C1.
    The Python client sums durations over messages (`tests/reference.py`), so it supports both.
+
+## Port
+
+`greta_bus::messages::encode_audio` gives the captured message back, header for header and byte for byte
+(`encoders_round_trip_captured_frames`). One difference for JMS consumers only: a STOMP sender's headers arrive as
+String properties, where Java sets `start at`, `sample rate`... as numbers; STOMP clients see the same text. JMS converts
+a String property when it is read with `getDoubleProperty`; no consumer of the supported configs reads this topic.

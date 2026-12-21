@@ -39,7 +39,7 @@ pub struct Outgoing {
     pub destination: String,
     /// Headers besides `destination`.
     pub headers: Vec<(String, String)>,
-    /// Body. Sent without `content-length`, so that ActiveMQ delivers a JMS TextMessage.
+    /// Body. Unless `headers` holds a `content-length` (binary), ActiveMQ delivers it as a JMS TextMessage.
     pub body: Vec<u8>,
 }
 

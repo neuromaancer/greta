@@ -7,8 +7,10 @@ use async_stomp::client::ClientCodec;
 use async_stomp::{FromServer, Message};
 use bytes::BytesMut;
 use greta_bus::frames;
-use greta_bus::messages::{AudioFormat, BusMessage, Command, Feedback, FeedbackKind, Topics};
-use greta_bus::requests::{RequestId, fml_request};
+use greta_bus::messages::{
+    AudioFormat, BusMessage, Command, Feedback, FeedbackKind, Topics, encode_audio, encode_feedback,
+};
+use greta_bus::requests::{Outgoing, RequestId, fml_request};
 use greta_bus::stomp::{decode_frame, send_frame};
 use tokio_util::codec::{Decoder, Encoder};
 
@@ -272,4 +274,115 @@ fn recording_the_whole_request_keeps_its_own_frames_and_audio() {
     assert_eq!(frames::decode(&rec.faps_text()).unwrap().len(), 58);
     assert_eq!(frames::decode(&rec.baps_text()).unwrap().len(), 63);
     assert_eq!(rec.audio_text(), "13.671 2.0389375\n");
+}
+
+/// The headers and the body Greta itself gave a captured message: without those of the broker (the destination is
+/// compared apart).
+fn sent_by_greta(name: &str) -> (Vec<(String, String)>, Vec<u8>) {
+    const OF_THE_BROKER: [&str; 6] = [
+        "destination",
+        "expires",
+        "message-id",
+        "priority",
+        "subscription",
+        "timestamp",
+    ];
+    let bytes = std::fs::read(fixture_path(name)).unwrap();
+    let head = bytes.windows(2).position(|w| w == b"\n\n").unwrap();
+    let mut headers: Vec<(String, String)> = std::str::from_utf8(&bytes[..head])
+        .unwrap()
+        .lines()
+        .skip(1)
+        .map(|line| line.split_once(':').unwrap())
+        .filter(|(name, _)| !OF_THE_BROKER.contains(name))
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect();
+    headers.sort();
+    (headers, bytes[head + 2..bytes.len() - 1].to_vec())
+}
+
+fn sorted(out: Outgoing) -> (String, Vec<(String, String)>, Vec<u8>) {
+    let mut headers = out.headers;
+    headers.sort();
+    (out.destination, headers, out.body)
+}
+
+#[test]
+fn encoders_round_trip_captured_frames() {
+    let topics = Topics::default();
+    let BusMessage::Audio(audio) = message("audio.stomp") else {
+        panic!("not audio")
+    };
+    let (headers, body) = sent_by_greta("audio.stomp");
+    assert_eq!(headers.len(), 11, "{headers:?}");
+    // 2: the number Greta's IDProvider had given request fx03 (`content-id:fx03_2`).
+    assert_eq!(
+        sorted(encode_audio(&topics, &audio, 2)),
+        ("/topic/audio".to_string(), headers, body)
+    );
+
+    for name in [
+        "feedback-start.stomp",
+        "feedback-end.stomp",
+        "feedback-stopped.stomp",
+    ] {
+        let BusMessage::Feedback(feedback) = message(name) else {
+            panic!("{name}: not feedback")
+        };
+        let (headers, body) = sent_by_greta(name);
+        assert_eq!(headers.len(), 3, "{name}: {headers:?}");
+        assert_eq!(
+            sorted(encode_feedback(&topics, &feedback)),
+            (
+                "/topic/greta.output.feedback.BML".to_string(),
+                headers,
+                body
+            ),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn audio_is_sent_as_bytes_even_without_a_nul_and_feedback_as_text() {
+    let BusMessage::Audio(mut audio) = message("audio.stomp") else {
+        panic!("not audio")
+    };
+    audio.pcm = vec![1; 8];
+    let feedback = Feedback {
+        request_id: "r1".into(),
+        kind: FeedbackKind::End,
+        time_ms: 5,
+    };
+    let wire = |out: Outgoing| {
+        let mut bytes = BytesMut::new();
+        ClientCodec::new()
+            .encode(send_frame(out), &mut bytes)
+            .unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    };
+    // ActiveMQ makes a BytesMessage of a frame with content-length and a TextMessage of one without.
+    let audio = wire(encode_audio(&Topics::default(), &audio, 1));
+    assert_eq!(audio.matches("content-length:8\n").count(), 1, "{audio:?}");
+    let feedback = wire(encode_feedback(&Topics::default(), &feedback));
+    assert!(!feedback.contains("content-length"), "{feedback:?}");
+}
+
+#[test]
+fn shadow_topics_rename_what_greta_sends_and_keep_what_it_receives() {
+    let shadow = Topics::shadow();
+    assert_eq!(shadow.audio, "greta.shadow.audio");
+    assert_eq!(shadow.feedback, "greta.shadow.greta.output.feedback.BML");
+    assert_eq!(shadow.bap, "greta.shadow.BAP");
+    assert_eq!(
+        shadow.fap,
+        "greta.shadow.semaine.data.synthesis.lowlevel.video.FAP"
+    );
+    assert_eq!(
+        shadow.command,
+        "greta.shadow.semaine.data.synthesis.lowlevel.command"
+    );
+    // Both cores read the same requests.
+    assert_eq!(shadow.fml, Topics::default().fml);
+    assert_eq!(shadow.cancel, Topics::default().cancel);
 }
