@@ -167,7 +167,7 @@ The BAP streams, through the performer: see "Observed by" of `animation-keyframe
 see. The keyframes themselves are in no golden. The stage-1 fixtures
 (`rust/crates/greta-core/tests/fixtures/realizer/`) have each modality's first and last offset, not the values.
 
-## Known bugs (kept by the port)
+## Known bugs (kept by the port, except 8)
 
 1. **The gaze turns the torso the wrong way**: its torsion has no direction (`:586-587`) and the performer takes
    anything that is not LEFTWARD as right. In goldens 07 and 15 the neck peaks at +12337 (`vc1_torsion`) while
@@ -183,8 +183,10 @@ see. The keyframes themselves are in no golden. The stage-1 fixtures
 8. **A torso that is not in the library stops the realizer for good.** It has no phase, and `TorsoKeyframeGenerator:83`
    asks for its last one (`get(-1)`): `ArrayIndexOutOfBoundsException`, the request gives nothing. The signals are cleared
    only after a success (`KeyframeGenerator.generateKeyframes`), so the bad torso comes back in **every later request**,
-   which fails too. Observed on 2026-12-22 with the probe: 03 with the torso `anger`, then 04 and 02, all three fail (not
-   tried in a running Greta). 18 torso shapes of `lexicon_Camille.xml` are in this case, among others for the intentions
+   which fails too. Observed on 2026-12-22 with the probe (03 with the torso `anger`, then 04 and 02: all three fail) and in
+   a running Greta (`minimal-headless-activemq`: 06 and 02 play, 06 with the emotion `relief` gives nothing, and 06 and 02
+   give nothing after it: no audio, no frame, no `end`, one exception in the log per request). Only a restart helps.
+   18 torso shapes of `lexicon_Camille.xml` are in this case, among others for the intentions
    `emotion-relief`, `emotion-panic_fear`, `emotion-embarrassment` and `turntaking-takethefloor`; no test FML draws one.
    An unknown head has no phase either, but only gets its start and end keyframes at the default position (read).
 
@@ -198,6 +200,6 @@ see. The keyframes themselves are in no golden. The stage-1 fixtures
 3. The feedback from the emitted neck to the gaze means the port needs the current BAP frame inside the core. Its
    only effect on this path is `headLatency` (without a target the influence is EYES, `:345-358`).
 4. `ShoulderKeyframeGenerator.java` after line 420 and `TrajectoryDescription.compute` were not read.
-5. **Known bug 8**: the Rust core must not stop for good. **Proposed** (2026-12-22, with the stage-2 plan): it leaves the
-   unknown torso out with a log line and plays the rest, as Java does for an unknown gesture. A deliberate difference from
-   Java, to be approved.
+5. **Known bug 8**: the Rust core must not stop for good. **Decided 2026-12-22** (once the bug was confirmed in a running
+   Greta): the port fixes it. It leaves the unknown torso out with a log line and plays the rest, as Java does for an
+   unknown gesture. A deliberate difference from Java, whose code is not changed.

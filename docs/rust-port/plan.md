@@ -382,7 +382,8 @@ of at least 5 Java passes for the request duration, same audio, start within one
 Inside a stage, intermediate Java values may be recorded by temporary instrumentation (never committed) to localise a
 mismatch; acceptance is always the unchanged reference comparison.
 
-**Rust core, stage 1 (intentions, planning, timing, audio), accepted 2026-12-21 on macOS only** (on `rust-port`; plan `plans/2026-12-20-rust-core-stage-1.md`):
+**Rust core, stage 1 (intentions, planning, timing, audio), accepted 2026-12-21 on macOS only** (on `rust-port`;
+plan `plans/2026-12-20-rust-core-stage-1.md`):
 - `greta-core` reads the FML requests next to Java and publishes audio and `start`/`end` feedback on the
   `greta.shadow.` topics. Its planner makes the same signals as Java's on the 48 recorded requests, its realizer the same
   keyframe extents as Greta's own, given the same draws.
@@ -397,5 +398,5 @@ mismatch; acceptance is always the unchanged reference comparison.
 - **Not verified**: the core next to a running Greta on Windows and Linux (its unit tests pass there); a real synthesizer
   (replay only; it will need its own thread).
 
-**Rust core, stage 2 (body)**: contracts reviewed on 2026-12-22; plan `plans/2026-12-22-rust-core-stage-2.md`, submitted
-to the maintainer, no code yet.
+**Rust core, stage 2 (body)**: contracts reviewed on 2026-12-22; plan `plans/2026-12-22-rust-core-stage-2.md`, approved
+the same day; task 1 (recordings from Java) under way.

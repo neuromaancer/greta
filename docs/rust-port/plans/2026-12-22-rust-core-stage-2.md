@@ -15,7 +15,7 @@ comparison on the bus comes last.
 checking.
 
 **Spec:** `docs/rust-port/contracts/behavior-realizer-body.md`, `animation-keyframe-performer.md`,
-`mpeg4-animatable-bap.md` (reviewed 2026-12-22, with the decisions), `activemq-bap-sender.md` (wire format),
+`mpeg4-animatable-bap.md` (reviewed 2026-12-22, with the decisions; this plan approved the same day), `activemq-bap-sender.md` (wire format),
 `behavior-realizer-timing.md` (stage 1). The contracts cite the Java lines; read those lines before porting a part.
 
 ## Global Constraints
@@ -27,8 +27,8 @@ checking.
   `uv run pytest` (repo root).
 - A commit never mixes moving code with changing behaviour.
 - Exactness: frame numbers and masks equal, values within ±1 unit, keyframe times and values within 1e-9.
-- Java's known bugs are reproduced (both contracts, "Known bugs"), the half-frame bug included. **One exception, to be
-  approved with this plan**: an unknown torso is left out with a log line, instead of stopping the core for good.
+- Java's known bugs are reproduced (both contracts, "Known bugs"), the half-frame bug included. **One exception
+  (maintainer, 2026-12-22)**: an unknown torso is left out with a log line, instead of stopping the core for good.
 - Refused with an error that names the signal, as in stage 1: gazes with a target, pointing, coarticulated and `rest`
   gestures, trajectories, touch positions, shoulders. `replace`, `append`, interruption, cancel: stage 4.
 - Arithmetic as Java does it: `f32` where Java has `float` (constants `0.3f`, `0.1f`, `0.01f`, `0.2f`, `0.25f`,
@@ -296,7 +296,7 @@ added to `testpaths` of `pyproject.toml`), `docs/rust-port/data/stage2-2026-*.ts
   every frame.
 - `check_stage2.py DIR`: one line per request, exit status 1 on a problem.
 
-**Acceptance (proposed; the maintainer approves it with this plan):** at least 5 passes of the 16 FML, both cores on the
+**Acceptance (approved 2026-12-22 with this plan):** at least 5 passes of the 16 FML, both cores on the
 same requests, replayed TTS:
 1. **Goldens**: every Rust request passes `reference.compare` on BAP, audio and end against `tests/golden/` (a variant
    counts, as in `tests/test_reference.py`) with the unchanged tolerances;
