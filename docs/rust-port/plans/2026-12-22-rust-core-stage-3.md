@@ -43,9 +43,9 @@ the Java lines; read those lines before porting a part.
 
 ## Review Focus
 
-1. **Expressions the 16 FML never show.** They use 10 of the 128 face and gaze names of `lexicon_Camille.xml`, two of
+1. **Expressions the 16 FML never show.** They use 10 of the 127 face and gaze names of `lexicon_Camille.xml`, two of
    which move nothing, and the reference check does not see the face in 12 of 15 FML. Any other FML must make Java's
-   face, and a name without an entry (53 of them) must leave the face still, not stop the request. Test in Tasks 4 and
+   face, and a name without an entry (52 of them) must leave the face still, not stop the request. Test in Tasks 4 and
    5: session `names`.
 2. **Sounds in an order never met.** The test sentences have 156 of the 256 ordered pairs of phonemes; another sentence
    has others, and may have two visemes at the same time or fewer than three. Test in Task 6: session `phonemes`.
@@ -88,11 +88,12 @@ the Java lines; read those lines before porting a part.
 
 **Interfaces:**
 - Produces, per session, text files of blocks that begin with `request <name> <clock> <start>` (seconds, as in
-  `../body/`); a request that makes Java throw has `throws <exception>` instead of data:
-  - `.keys`: `set <signal> <reference|tmp> <value>` for what the BML cannot carry and the probe sets on the signal (the
-    name of a gaze, the TMP of a face); `phonemes <offset> <type>:<seconds> …` per speech, as the Realizer gives them,
-    before the Lip Model pads them; `au <offset> <unit><r|l>=<value> …` per AU keyframe, in Java's order, nothing after
-    the offset if it is empty. Numbers as `Double.toString`;
+  `../body/`); no request makes Java throw, and the probe stops if one does:
+  - `.keys`: `set <signal> <reference|tmp|start> <value>` for what the BML cannot carry and the probe sets on the signal
+    (the name of a gaze, the TMP of a face, the start of 12's second speech, which is `s1:end+0.3` in the BML);
+    `phonemes <offset> <type>:<seconds> …` per speech, as the Realizer gives them, before the Lip Model pads them; `au
+    <offset> <unit><r|l>=<value> …` per AU keyframe, in Java's order, nothing after the offset if it is empty. Numbers
+    as `Double.toString`;
   - `.fap`: `face`, then Java's face frames (Simple AU Performer); `lips`, then its lip frames, one part per speech. In
     each, a line `channels <c1> <c2> …` when the set of channels changes, and `<number> <v1> <v2> …` per frame, Java's
     absolute number;
@@ -103,7 +104,7 @@ the Java lines; read those lines before porting a part.
 |---|---|---|
 | `pass1`, `pass2`, `pass3` | the 45 recorded requests with audio; 07 and 15 get back the gazes that the loopback loses (`gaze=look_down`, `gaze=look_left`) | 13 ms into a frame |
 | `whole` | pass 2 again (known bug 1 of the performer) | on a whole frame |
-| `names` | the 128 face and gaze names of the lexicon, one per request; length, intensity and TMP go through fixed lists that reach both rows of the contract's table of times, attack = decay, and intensities of 0 and above 1 | 13 ms |
+| `names` | the 127 face and gaze names of the lexicon, one per request, `faceexp=neutral` as a face and as a gaze; length, intensity and TMP go through fixed lists that reach both rows of the contract's table of times, attack = decay, and intensities of 0 and above 1 | 13 ms |
 | `faces` | hand-made: two faces that overlap; one inside another; two on the same frames; one that lasts no time; a face with a gaze, with and without an entry; two gazes | 13 ms |
 | `phonemes` | no BML: one walk through all 256 ordered pairs of the 16 types, cut in 8, and 8 seeded random ones; lengths from a fixed list with 0 and 0.4 s in it; then `d a`, a single vowel, a list without a pause at either end, one that ends in two pauses | 13 ms |
 | `tension` | `phonemes` with the lip tension of `default.ini` (upper 50, lower 70) | 13 ms |
@@ -114,28 +115,32 @@ the Java lines; read those lines before porting a part.
 - `timeline.tsv`: 40 seeded scripts on Java's `AUAPFrameInterpolator`: `script <n>`, then `blend <request>
   <frame>:<units> …` and `read <frame> <clock> <request or -> <units>` in the order they were made; the reads go up by
   one frame, and blends come between them, at, before and after existing keys.
-- Reader: `pub fn session(name: &str) -> Vec<Request>`, `pub fn stream() -> Vec<(Option<String>, ParamFrame)>`, `pub
-  type Units = Vec<(usize, char, i32)>` (AU, `r` or `l`, value); `pub struct Request { pub name: String, pub clock: f64,
-  pub start: f64, pub signals: Vec<Signal>, pub throws: bool, pub phonemes: Vec<(f64, Vec<(String, f64)>)>, pub keys:
-  Vec<(f64, Units)>, pub face: Vec<ParamFrame>, pub lips: Vec<Vec<ParamFrame>> }`. `signals` come from `common::body`'s
-  `signals`, made public, with the `set` lines applied.
+- Reader: `pub fn session(name: &str) -> Vec<Request>`, `pub fn stream() -> (Vec<Request>, Vec<(Option<String>,
+  ParamFrame)>)` (its requests, without frames of their own, and what the blender gave out), `pub type Units =
+  Vec<(usize, char, i32)>` (AU, `r` or `l`, value); `pub struct Request { pub name: String, pub clock: f64, pub start:
+  f64, pub signals: Vec<Signal>, pub phonemes: Vec<(f64, Vec<(String, f64)>)>, pub keys: Vec<(f64, Units)>, pub face:
+  Vec<ParamFrame>, pub lips: Vec<Vec<ParamFrame>> }`. `signals` come from `common::body`'s `signals`, made public, with
+  the `set` lines applied.
 
-- [ ] **Step 1:** Commit the probe from its scratch version with the formats and sessions above, and `record.py`
+- [x] **Step 1:** Commit the probe from its scratch version with the formats and sessions above, and `record.py`
   modelled on `tests/fixtures/body/record.py`. Two threads must be stopped before anything is computed, because they
   read the same keys and clear units in them: the performer's (`stopInterpolate`) and the blender's (`Blender.end`),
   both by reflection. In `stream`, after each step of the clock, wait until the Lip Model's thread has read the clock
-  twice, read the timeline 4 frames ahead as the performer's thread does, then `tick()`; the first request comes before
-  the tick of its frame, the others after it. Phoneme types come from Java's own `AzureTTSConstants.visemeId2IPAPhoneme`
-  and `ClientPhoneme`, not from a copy of the table.
-- [ ] **Step 2:** Run `JAVA_HOME=<JDK 8> uv run python tests/fixtures/face/record.py` twice; expected: identical files.
-  Expected too, and written in the README: 45 + 15 requests of the recorded BML; 128 in `names`, 53 of them with empty
-  keyframes only, plus those of the two empty entries (`neutral`, `embarrassment_signal_9`).
-- [ ] **Step 3:** `record.py --check-golden`: the rule of `lip-blender.md`, "Evidence", on the recorded frames;
+  once more and let go of its lock, read the timeline 4 frames ahead as the performer's thread does, then `tick()`; the
+  first request comes before the tick of its frame, the others after it. Phoneme types come from Java's own
+  `AzureTTSConstants.visemeId2IPAPhoneme` and `ClientPhoneme`, not from a copy of the table.
+- [x] **Step 2:** Run `JAVA_HOME=<JDK 8> uv run python tests/fixtures/face/record.py` twice; expected: identical files.
+  Expected too, and written in the README: 45 + 15 requests of the recorded BML; 128 in `names`, 44 of them with empty
+  keyframes only: the 41 faces without an entry, and the two empty entries (`neutral`, as a face and as a gaze, and
+  `embarrassment_signal_9`).
+- [x] **Step 3:** `record.py --check-golden`: the rule of `lip-blender.md`, "Evidence", on the recorded frames;
   expected: 1,630 golden frames, 9 not explained (frames 0 to 2 of 01, 04, 08, 09, 11, 15), and FAP 23/24 of 16.
-- [ ] **Step 4:** The reader, with the tests `face_fixtures_are_complete` (every request of `../java/` with audio is in
+- [x] **Step 4:** The reader, with the tests `face_fixtures_are_complete` (every request of `../java/` with audio is in
   its pass; every frame has as many values as channels) and `keys_end_where_the_timing_says` (stage 1's realizer gives
-  Java's last AU keyframe, which may end the request, for every request of `names` and `faces`).
-- [ ] **Step 5:** Commit `test(greta-core): face and lip fixtures recorded from Java`, push.
+  Java's last AU keyframe, which may end the request, for every request of `names` and `faces`; found when recording: a
+  gaze alone whose name has an entry ends on a frame in Java, up to 40 ms before stage 1's, for 7 of the 128; the test
+  names them, Task 5 makes it exact).
+- [x] **Step 5:** Commit `test(greta-core): face and lip fixtures recorded from Java`, push.
 
 ### Task 2: Phonemes of a sentence
 
@@ -217,7 +222,9 @@ test `tests/face_units.rs`.
   from 0 s to 3.212 s ends with AU64 at 1606, both sides). They fail: no values.
 - [ ] **Step 2:** Implement: the times of a face (contract's table), its 5 keys, the 4 of a gaze with an entry and the 2
   of one without, `findExistingAU`; they take the place of `face_frames`, `face()` and `frame_of` in `src/realizer.rs`.
-- [ ] **Step 3:** Tests pass, those of `tests/realizer.rs` unchanged (times and ends as before); commit
+- [ ] **Step 3:** Tests pass, those of `tests/realizer.rs` unchanged (times and ends as before; their BML has no gaze
+  with a name), and `keys_end_where_the_timing_says` without its `on_a_frame`: the 4 keys of a gaze with an entry are on
+  frames; commit
   `feat(greta-core): values of the face and eyes keyframes`, push.
 
 ### Task 6: Lip frames

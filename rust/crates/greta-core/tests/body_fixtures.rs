@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::body::{Request, session};
+use common::body::{Request, recorded_requests, session};
 use common::camille;
 use greta_core::realizer::Realizer;
 use greta_core::signals::Modality;
@@ -20,25 +20,6 @@ const ALONE: [&str; 10] = [
     "unknown-head",
     "overlap-gestures",
 ];
-
-/// The requests of `../java/` of one pass, e.g. `01-2` … `16-2`.
-fn recorded_requests(pass: &str) -> Vec<String> {
-    let dir = format!("{}/tests/fixtures/java", env!("CARGO_MANIFEST_DIR"));
-    let mut names: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .map(|e| {
-            e.unwrap()
-                .path()
-                .file_stem()
-                .unwrap()
-                .to_string_lossy()
-                .to_string()
-        })
-        .filter(|name| name.ends_with(&format!("-{pass}")))
-        .collect();
-    names.sort();
-    names
-}
 
 fn names(requests: &[Request]) -> Vec<String> {
     requests.iter().map(|r| r.name.clone()).collect()

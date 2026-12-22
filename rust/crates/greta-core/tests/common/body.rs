@@ -78,16 +78,16 @@ pub fn session(name: &str) -> Vec<Request> {
         .collect()
 }
 
-fn path(file: &str) -> String {
+pub fn path(file: &str) -> String {
     format!("{}/tests/fixtures/{file}", env!("CARGO_MANIFEST_DIR"))
 }
 
-fn read(file: &str) -> String {
+pub fn read(file: &str) -> String {
     std::fs::read_to_string(path(file)).unwrap_or_else(|e| panic!("{file}: {e}"))
 }
 
 /// The words after `request` and the lines up to the next one.
-fn blocks(text: &str) -> Vec<(Vec<String>, Vec<String>)> {
+pub fn blocks(text: &str) -> Vec<(Vec<String>, Vec<String>)> {
     let mut blocks: Vec<(Vec<String>, Vec<String>)> = Vec::new();
     for line in text.lines() {
         match line.strip_prefix("request ") {
@@ -126,8 +126,27 @@ fn read_frames(lines: &[String], request: &mut Request) {
     }
 }
 
+/// The requests of `../java/` of one pass, e.g. `01-2` … `16-2`.
+pub fn recorded_requests(pass: &str) -> Vec<String> {
+    let dir = format!("{}/tests/fixtures/java", env!("CARGO_MANIFEST_DIR"));
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| {
+            e.unwrap()
+                .path()
+                .file_stem()
+                .unwrap()
+                .to_string_lossy()
+                .to_string()
+        })
+        .filter(|name| name.ends_with(&format!("-{pass}")))
+        .collect();
+    names.sort();
+    names
+}
+
 /// The BML of a stage-1 fixture (`../java/`); a laugh leaves none.
-fn recorded(request: &str) -> String {
+pub fn recorded(request: &str) -> String {
     let trace: serde_json::Value =
         serde_json::from_str(&read(&format!("java/{request}.json"))).unwrap();
     trace["bml"]
@@ -138,7 +157,7 @@ fn recorded(request: &str) -> String {
         .collect()
 }
 
-fn signals(bml: &str) -> Vec<Signal> {
+pub fn signals(bml: &str) -> Vec<Signal> {
     if bml.is_empty() {
         return Vec::new();
     }

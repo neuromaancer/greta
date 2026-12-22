@@ -64,8 +64,11 @@ extent against the probe's, and the end of each request within 2 ms):
 - **Torso**: from start to end, the last phase at the end (`SpineSignal.schedulePhases`).
 - **Gaze** (the planner's: no target, FRONT, angle 0): ready and relax at the thirds; in the test scene Java finds a
   yaw of 90° and shoulder angles 0, so it adds two head shifts (`start + 0.05` to `+ 0.5655`, `relax` to `+ 0.5655`),
-  two torso signals (the second ends at `relax + end − 0.2`: 07's end) and the eyes' AU keyframes at its end. A
-  gaze with a target needs the scene's geometry: refused in stage 1.
+  two torso signals (the second ends at `relax + end − 0.2`: 07's end) and the eyes' AU keyframes at its end. That
+  is a gaze whose name has no entry in the face library, as every gaze of the loopback BML; with an entry its last AU
+  keyframe is on the frame of its end, up to 40 ms before (`GazeKeyframeGenerator.java:850,984`; found 2026-12-22 with
+  the face fixtures, still to fix in the Rust core, task 5 of stage 3). A gaze with a target needs the
+  scene's geometry: refused in stage 1.
 - **Gesture** (the planner's: ready and relax given): `GestureSignal.schedule` with `FittsLaw` from the gestuary's
   poses (scaled by SPC) to the default rest pose: start = ready − preparation (0 if negative), end = relax +
   retraction (05's end). A gesture missing from the gestuary (07's `dispersed`) has no keyframe. Two gestures less

@@ -1,0 +1,177 @@
+//! Reader of the face and lip fixtures (`tests/fixtures/face/`, formats in its README.md).
+
+use greta_bus::frames::ParamFrame;
+use greta_core::signals::Signal;
+
+use super::body::{blocks, path, read, recorded, signals};
+use super::number;
+
+/// The FAPs a frame has, slot 0 aside.
+const CHANNELS: usize = 69;
+
+/// The marked action units of a keyframe: number, side (`r` or `l`), value.
+pub type Units = Vec<(usize, char, i32)>;
+
+/// One request of a session: what Java got and what it computed.
+#[derive(Debug)]
+pub struct Request {
+    pub name: String,
+    /// Greta's clock when the realizer got the signals, seconds.
+    pub clock: f64,
+    /// Java's `absoluteStartTime`.
+    pub start: f64,
+    /// From the BML, with what it cannot carry put back: the name of a gaze, the TMP of a face, the start of 12's
+    /// second speech. A speech has no audio.
+    pub signals: Vec<Signal>,
+    /// Per speech, its offset and its phonemes: type and seconds.
+    pub phonemes: Vec<(f64, Vec<(String, f64)>)>,
+    /// The keyframes of the action units, in Java's order.
+    pub keys: Vec<(f64, Units)>,
+    /// The frames of the Simple AU Performer; empty in `stream`.
+    pub face: Vec<ParamFrame>,
+    /// The frames of the Lip Model, per speech; empty in `stream`.
+    pub lips: Vec<Vec<ParamFrame>>,
+}
+
+/// The requests of a session, in the order Java got them.
+pub fn session(name: &str) -> Vec<Request> {
+    let mut requests = keys(name);
+    let frames = blocks(&read(&format!("face/{name}.fap")));
+    assert_eq!(requests.len(), frames.len(), "{name}");
+    for (request, (header, lines)) in requests.iter_mut().zip(&frames) {
+        assert_eq!(header[0], request.name, "{name}");
+        let mut reader = FrameReader::default();
+        for line in lines {
+            match line.as_str() {
+                "face" => reader = FrameReader::default(),
+                "lips" => {
+                    reader = FrameReader::default();
+                    request.lips.push(Vec::new());
+                }
+                line => {
+                    let part = request.lips.last_mut().unwrap_or(&mut request.face);
+                    part.extend(reader.read(line));
+                }
+            }
+        }
+    }
+    requests
+}
+
+/// The requests of `stream`, and what the lip blender gave out, each frame with the request it was sent for; `None`
+/// when Java made up an id.
+pub fn stream() -> (Vec<Request>, Vec<(Option<String>, ParamFrame)>) {
+    let mut reader = FrameReader::default();
+    let mut id = None;
+    let mut frames = Vec::new();
+    for line in read("face/stream.fap").lines() {
+        match line.strip_prefix("out ") {
+            Some(request) => id = (request != "-").then(|| request.to_string()),
+            None => frames.extend(reader.read(line).map(|frame| (id.clone(), frame))),
+        }
+    }
+    (keys("stream"), frames)
+}
+
+/// The requests of `<session>.keys`, still without frames.
+fn keys(name: &str) -> Vec<Request> {
+    // `phonemes` and `tension` have no BML at all.
+    let without_bml = ["phonemes", "tension"].contains(&name);
+    let own = std::fs::read_to_string(path(&format!("face/{name}.bml")));
+    let own = own.map(|text| blocks(&text)).unwrap_or_default();
+    blocks(&read(&format!("face/{name}.keys")))
+        .into_iter()
+        .map(|(header, lines)| {
+            let [request, clock, start] = header.as_slice() else {
+                panic!("{name}: {header:?}");
+            };
+            let bml = match own.iter().find(|(header, _)| header[0] == *request) {
+                Some((_, lines)) => lines.join("\n"),
+                None if without_bml => String::new(),
+                None => recorded(request),
+            };
+            let mut request = Request {
+                name: request.clone(),
+                clock: number(clock),
+                start: number(start),
+                signals: signals(&bml),
+                phonemes: Vec::new(),
+                keys: Vec::new(),
+                face: Vec::new(),
+                lips: Vec::new(),
+            };
+            for line in &lines {
+                let words: Vec<&str> = line.split(' ').collect();
+                match words[0] {
+                    "set" => set(&mut request.signals, &words[1..]),
+                    "phonemes" => request.phonemes.push((
+                        number(words[1]),
+                        words[2..].iter().map(|word| sound(word)).collect(),
+                    )),
+                    "au" => request.keys.push((
+                        number(words[1]),
+                        words[2..].iter().map(|word| unit(word)).collect(),
+                    )),
+                    _ => panic!("{name} {}: {line}", request.name),
+                }
+            }
+            request
+        })
+        .collect()
+}
+
+fn set(signals: &mut [Signal], words: &[&str]) {
+    let [id, what, value] = words else {
+        panic!("set {words:?}");
+    };
+    let signal = signals.iter_mut().find(|s| s.id == *id);
+    let signal = signal.unwrap_or_else(|| panic!("no signal {id}"));
+    match *what {
+        "reference" => signal.lexeme = value.to_string(),
+        "tmp" => signal.expressive.tmp = number(value),
+        "start" => signal.start = Some(number(value)),
+        _ => panic!("set {words:?}"),
+    }
+}
+
+/// `<type>:<seconds>`
+fn sound(word: &str) -> (String, f64) {
+    let (sound, seconds) = word.split_once(':').unwrap();
+    (sound.to_string(), number(seconds))
+}
+
+/// `<AU><r|l>=<value>`
+fn unit(word: &str) -> (usize, char, i32) {
+    let (unit, value) = word.split_once('=').unwrap();
+    let (unit, side) = unit.split_at(unit.len() - 1);
+    let side = side.chars().next().unwrap();
+    assert!(side == 'r' || side == 'l', "{word}");
+    (unit.parse().unwrap(), side, value.parse().unwrap())
+}
+
+/// Reads frame lines, which mean the channels of the last `channels` line.
+#[derive(Default)]
+struct FrameReader {
+    channels: Vec<usize>,
+}
+
+impl FrameReader {
+    fn read(&mut self, line: &str) -> Option<ParamFrame> {
+        let (first, rest) = line.split_once(' ').unwrap_or((line, ""));
+        let mut rest = rest.split_whitespace();
+        if first == "channels" {
+            self.channels = rest.map(|c| c.parse().unwrap()).collect();
+            return None;
+        }
+        let mut values = vec![None; CHANNELS];
+        for channel in &self.channels {
+            let value = rest.next().unwrap_or_else(|| panic!("too short: {line}"));
+            values[channel - 1] = Some(value.parse().unwrap());
+        }
+        assert!(rest.next().is_none(), "too long: {line}");
+        Some(ParamFrame {
+            number: first.parse().unwrap(),
+            values,
+        })
+    }
+}

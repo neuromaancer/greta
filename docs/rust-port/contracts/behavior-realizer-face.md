@@ -32,7 +32,9 @@ Turns face and gaze signals into `AUKeyFrame`s (one set of action units, AU, on 
 case alike (`Definition.java:80-85`), one AU item per entry. **No entry: a message on standard output, and the face
 keeps no AU but is still scheduled**, so its keyframes exist, are empty, and count for the end of the request.
 
-Of the 128 face and gaze names of `lexicon_Camille.xml`, **53 have no entry** (42 faces, 11 gazes; counted 2026-12-22).
+Of the 127 face and gaze names of `lexicon_Camille.xml`, **52 have no entry** (41 faces, 11 gazes; counted 2026-12-22
+from the parsed file; `faceexp=neutral` is given to a face and to a gaze, `faceexp=panic_fear_signal_6` to a gesture
+only, so it is not counted).
 Two matter for the tests:
 - `faceexp=frown`, the face boundary the Planner may draw at the end of each sentence: no entry (the library only has
   `Eyebrows_Frown`, `:289`); its alternative `faceexp=neutral` (`:400`) is an empty expression. So **neither face
@@ -122,7 +124,7 @@ FAP streams of `tests/golden/*/faps.npz`: only 07, 08 and 09 see the face at all
    more than one at the start; beyond 1 s, more than the maximum.
 2. The eyes are never brought back (`end` has the greatest value). They let go only when a later request has a face
    keyframe: 16-hochement, recorded after 15, looks to the left from its first frame to its last (golden).
-3. `faceexp=frown` and 52 other names of Camille's lexicon are missing from the face library.
+3. `faceexp=frown` and 51 other names of Camille's lexicon are missing from the face library.
 4. `AUItem` limits an intensity to 0..1, then overwrites it with the value it was given
    (`S/repositories/AUItem.java:93-98`, `:105-110`).
 

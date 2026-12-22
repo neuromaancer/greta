@@ -3,6 +3,7 @@
 #![allow(dead_code)] // each test binary uses its own part
 
 pub mod body;
+pub mod face;
 
 use std::path::PathBuf;
 
