@@ -1,7 +1,7 @@
 //! FML → intentions (`FMLTranslator.FMLToIntentions`, `Speech.readFromXML`).
 //!
 //! Contract: `docs/rust-port/contracts/fml-to-intentions.md`. Parsing only: no time is resolved, nothing is random.
-//! Stage 1 reads the subset the 16 files of `tests/fml/` use and answers [`FmlError::Unsupported`] for the rest.
+//! Reads what the files of `tests/fml/` and `bin/Examples/` use and answers [`FmlError::Unsupported`] for the rest.
 
 use std::fmt;
 
@@ -14,9 +14,11 @@ use crate::time::TimeRef;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Intention {
     pub id: String,
-    /// Java's `getName()`: `speech`, `boundary`, `laugh`, `emotion`, or the element name of any other function.
+    /// Java's `getName()`: `speech`, `boundary`, `pitchaccent`, `laugh`, `emotion`, or the element name of any other
+    /// function.
     pub name: String,
-    /// Java's `getType()`: `speech`, the boundary type (`LL`), `laugh`, or the function's `type` attribute.
+    /// Java's `getType()`: `speech`, the boundary type (`LL`), the accent type (`Hstar`), `laugh`, or the function's
+    /// `type` attribute.
     pub kind: String,
     pub start: TimeRef,
     pub end: TimeRef,
@@ -38,6 +40,9 @@ pub enum Body {
         intensity: f64,
     },
     Emotion {
+        intensity: f64,
+    },
+    Certainty {
         intensity: f64,
     },
     Basic,
@@ -81,11 +86,62 @@ impl BoundaryKind {
     }
 }
 
+/// The accent types of `PitchAccent.java`: the name the planner sees, and the other one `typeOf` reads.
+const ACCENTS: [(&str, &str); 6] = [
+    ("Lstar", "L*"),
+    ("LstarplusH", "L*+H"),
+    ("LplusHstar", "L+H*"),
+    ("HstarplusL", "H*+L"),
+    ("HplusLstar", "H+L*"),
+    ("Hstar", "H*"),
+];
+
+/// `PitchAccent.typeOf`: case ignored; anything else is `Hstar`.
+fn accent_type(text: &str) -> &'static str {
+    ACCENTS
+        .into_iter()
+        .find(|(name, short)| name.eq_ignore_ascii_case(text) || short.eq_ignore_ascii_case(text))
+        .map_or("Hstar", |(name, _)| name)
+}
+
+/// How strongly a pitch accent is spoken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    None,
+    Reduced,
+    Moderate,
+    Strong,
+}
+
+impl Level {
+    /// `PitchAccent.levelOf`: case ignored; anything else is `Moderate`.
+    pub fn of(text: &str) -> Level {
+        match text.to_ascii_lowercase().as_str() {
+            "none" => Level::None,
+            "weak" | "reduced" => Level::Reduced,
+            "strong" => Level::Strong,
+            _ => Level::Moderate,
+        }
+    }
+
+    /// The `level` of the SSML `<emphasis>` (`PitchAccent.java`, `stringsOfLevels`), with Java's space (known bug,
+    /// kept).
+    pub fn as_ssml(self) -> &'static str {
+        match self {
+            Level::None => "none",
+            Level::Reduced => " reduced",
+            Level::Moderate => "moderate",
+            Level::Strong => "strong",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Speech {
     pub id: String,
     pub language: String,
-    /// Text, time markers and boundaries in speaking order, without Java's implicit `start` and `end` markers.
+    /// Text, time markers, boundaries and pitch accents in speaking order, without Java's implicit `start` and `end`
+    /// markers.
     pub parts: Vec<SpeechPart>,
 }
 
@@ -98,6 +154,9 @@ pub enum SpeechPart {
     /// The boundary of this id, placed right after the marker its start names, with the duration in seconds that
     /// the SSML `<break>` gets.
     Boundary { id: String, duration: f64 },
+    /// A pitch accent, placed right after the marker its start names: what follows is emphasized, up to the next
+    /// accent or the marker `until`.
+    Accent { level: Level, until: String },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -153,8 +212,8 @@ pub fn root(xml: &str) -> Result<Root, FmlError> {
     })
 }
 
-/// Reads an FML document into its intentions: for each `<speech>` of `<bml>`, the speech then its boundaries; then
-/// each function of `<fml>`. The root's name is not checked.
+/// Reads an FML document into its intentions: for each `<speech>` of `<bml>`, the speech, its boundaries, then its
+/// pitch accents; then each function of `<fml>`. The root's name is not checked.
 pub fn parse(xml: &str) -> Result<Vec<Intention>, FmlError> {
     let document = Document::parse(xml).map_err(|e| FmlError::Xml(e.to_string()))?;
     let mut intentions = Vec::new();
@@ -223,7 +282,7 @@ fn read_function(function: Node) -> Result<Option<Intention>, FmlError> {
         eprintln!("greta-core: FML function {element} has no id, it is ignored");
         return Ok(None);
     };
-    for name in ["certainty", "world", "ideationalunit"] {
+    for name in ["world", "ideationalunit"] {
         if named(function, name) {
             return Err(FmlError::Unsupported(format!(
                 "function <{element}> ({id})"
@@ -260,6 +319,11 @@ fn read_function(function: Node) -> Result<Option<Intention>, FmlError> {
         intention.body = Body::Emotion {
             intensity: number(function, "intensity")?.unwrap_or(1.0),
         };
+    } else if named(function, "certainty") {
+        intention.name = "certainty".to_string();
+        intention.body = Body::Certainty {
+            intensity: number(function, "intensity")?.unwrap_or(1.0),
+        };
     } else if named(function, "laugh") {
         intention.name = "laugh".to_string();
         intention.kind = "laugh".to_string();
@@ -276,7 +340,7 @@ fn read_function(function: Node) -> Result<Option<Intention>, FmlError> {
 }
 
 /// `Speech.readFromXML` (`Speech.java:528-749`) and `FMLTranslator.java:75-91`: pushes the speech, then its
-/// boundaries in document order.
+/// boundaries, then its pitch accents, each in document order.
 fn read_speech(node: Node, intentions: &mut Vec<Intention>) -> Result<(), FmlError> {
     let id = node.attribute("id").unwrap_or("").to_string();
     if id.is_empty() {
@@ -291,6 +355,7 @@ fn read_speech(node: Node, intentions: &mut Vec<Intention>) -> Result<(), FmlErr
 
     let mut parts = Vec::new();
     let mut boundaries = Vec::new();
+    let mut accents = Vec::new();
     for child in node.children() {
         if child.is_text() {
             add_text(&mut parts, child.text().unwrap_or(""));
@@ -301,6 +366,10 @@ fn read_speech(node: Node, intentions: &mut Vec<Intention>) -> Result<(), FmlErr
         } else if named(child, "boundary") {
             if let Some(boundary) = read_boundary(child, &id)? {
                 boundaries.push(boundary);
+            }
+        } else if named(child, "pitchaccent") {
+            if let Some(accent) = read_accent(child, &id)? {
+                accents.push(accent);
             }
         } else if named(child, "tm") {
             let Some(mark) = non_empty(child, "id") else {
@@ -320,13 +389,15 @@ fn read_speech(node: Node, intentions: &mut Vec<Intention>) -> Result<(), FmlErr
             )));
         }
     }
+    // `Speech.java:734-741`: the accents first, then the boundaries, each right after its marker.
+    for (accent, level) in &accents {
+        let part = SpeechPart::Accent {
+            level: *level,
+            until: accent_until(accent, &id)?,
+        };
+        parts.insert(place(accent, &parts, &id)?, part);
+    }
     for boundary in &boundaries {
-        let after = mark_index(&parts, &id, &boundary.start).ok_or_else(|| {
-            FmlError::Unsupported(format!(
-                "boundary {} does not start at a marker of speech {id}",
-                boundary.id
-            ))
-        })?;
         let Body::Boundary { kind, .. } = boundary.body else {
             unreachable!("read_boundary makes boundaries")
         };
@@ -335,7 +406,7 @@ fn read_speech(node: Node, intentions: &mut Vec<Intention>) -> Result<(), FmlErr
             id: boundary.id.clone(),
             duration,
         };
-        parts.insert(after + 1, part);
+        parts.insert(place(boundary, &parts, &id)?, part);
     }
 
     intentions.push(Intention {
@@ -353,7 +424,40 @@ fn read_speech(node: Node, intentions: &mut Vec<Intention>) -> Result<(), FmlErr
         }),
     });
     intentions.extend(boundaries);
+    intentions.extend(accents.into_iter().map(|(accent, _)| accent));
     Ok(())
+}
+
+/// Where a boundary or an accent of `speech` goes (`Speech.addSpeechElement`, `:894-918`): right after the marker it
+/// starts at; last if it starts at a time or at no marker of this speech. Java throws when the name has no `:`.
+fn place(intention: &Intention, parts: &[SpeechPart], speech: &str) -> Result<usize, FmlError> {
+    let TimeRef::Sync { target, .. } = &intention.start else {
+        return Ok(parts.len());
+    };
+    let Some((source, name)) = target.split_once(':') else {
+        return Err(FmlError::Unsupported(format!(
+            "{} {} starts at {target:?}, which names no speech",
+            intention.name, intention.id
+        )));
+    };
+    let marker = parts
+        .iter()
+        .position(|part| matches!(part, SpeechPart::Mark(mark) if same_ignoring_case(mark, name)))
+        .filter(|_| same_ignoring_case(source, speech));
+    Ok(marker.map_or(parts.len(), |marker| marker + 1))
+}
+
+/// The name of the marker that ends the emphasis (`Speech.java:449-461`): the one the end names, if it names this
+/// speech, case included; else `end`. An end that is a time names nothing, and Java throws.
+fn accent_until(accent: &Intention, speech: &str) -> Result<String, FmlError> {
+    let TimeRef::Sync { target, .. } = &accent.end else {
+        return Err(FmlError::Unsupported(format!(
+            "pitch accent {} ends at a time, not at a marker",
+            accent.id
+        )));
+    };
+    let marker = target.strip_prefix(&format!("{speech}:"));
+    Ok(marker.unwrap_or("end").to_string())
 }
 
 /// `Speech.addSpeechElement` for a string: joined with `" "` to a text right before it, then whitespace collapsed.
@@ -409,22 +513,6 @@ fn boundary_duration(id: &str, kind: BoundaryKind, start: &TimeRef, end: &TimeRe
     }
 }
 
-/// `Speech.indexOfTimeMarkerCorrespondingToStartOf`: the marker named by a start `"<speech>:<marker>"`, case ignored.
-/// Java appends a boundary whose start names no marker of this speech, and throws when the name has no `:`; stage 1
-/// refuses both (`None`).
-fn mark_index(parts: &[SpeechPart], speech: &str, start: &TimeRef) -> Option<usize> {
-    let TimeRef::Sync { target, .. } = start else {
-        return None;
-    };
-    let (source, marker) = target.split_once(':')?;
-    if !same_ignoring_case(source, speech) {
-        return None;
-    }
-    parts
-        .iter()
-        .position(|part| matches!(part, SpeechPart::Mark(name) if same_ignoring_case(name, marker)))
-}
-
 /// `Speech.java:613-648`: a boundary without `id` or `start` is skipped with an error log.
 fn read_boundary(node: Node, speech: &str) -> Result<Option<Intention>, FmlError> {
     let Some(id) = non_empty(node, "id") else {
@@ -459,4 +547,37 @@ fn read_boundary(node: Node, speech: &str) -> Result<Option<Intention>, FmlError
             speech: speech.to_string(),
         },
     }))
+}
+
+/// `Speech.java:613-648`: a pitch accent without `id` or `start` is skipped with an error log. Without `end`, it ends
+/// after the default duration of its type (`PitchAccent.java:44`).
+fn read_accent(node: Node, speech: &str) -> Result<Option<(Intention, Level)>, FmlError> {
+    let Some(id) = non_empty(node, "id") else {
+        eprintln!("greta-core: a pitch accent of speech {speech} has no id, it is ignored");
+        return Ok(None);
+    };
+    let Some(start) = non_empty(node, "start") else {
+        eprintln!("greta-core: pitch accent {id} has no start, it is ignored");
+        return Ok(None);
+    };
+    let kind = accent_type(node.attribute("type").unwrap_or(""));
+    let end = match non_empty(node, "end") {
+        Some(end) => TimeRef::parse(end)?,
+        None => TimeRef::Sync {
+            target: format!("{id}:start"),
+            offset: if kind == "Lstar" { 0.6 } else { 1.0 },
+        },
+    };
+    let accent = Intention {
+        id: id.to_string(),
+        name: "pitchaccent".to_string(),
+        kind: kind.to_string(),
+        start: TimeRef::parse(start)?,
+        end,
+        importance: number(node, "importance")?.unwrap_or(1.0),
+        target: None,
+        body: Body::Basic,
+    };
+    let level = Level::of(node.attribute("level").unwrap_or(""));
+    Ok(Some((accent, level)))
 }

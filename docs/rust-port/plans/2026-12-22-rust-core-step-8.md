@@ -106,7 +106,7 @@ and `io-util`.
 **Interfaces:**
 - Produces: `enum Level { None, Reduced, Moderate, Strong }` with `Level::of(text: &str) -> Level` and
   `as_ssml(self) -> &'static str`; `SpeechPart::Accent { level: Level, until: String }`, `until` being the marker that
-  ends the emphasis; `Body::Accent { duration: f64 }`, the default length of its type.
+  ends the emphasis. No `Body` of its own: its start and end always have references, so nothing schedules it.
 - Java: `Speech.java:399-475`, `:606-640`, `:894-937`, `PitchAccent.java`, `FMLTranslator.java:85-89`. To keep:
   - intentions come after the speech's boundaries: name `pitchaccent`, type `Lstar`, `LstarplusH`, `LplusHstar`,
     `HstarplusL`, `HplusLstar` or `Hstar` (also written `L*`, `L*+H`, …; anything else is `Hstar`), importance 1 by
@@ -115,7 +115,8 @@ and `io-util`.
     marker; if the end does not begin with `<speech id>:`, it lasts to the end of the speech, the `end` marker outside;
     if it names no marker, the `end` marker is inside too. A second accent closes the first;
   - `weak` and `reduced` give `level=" reduced"`, with the space (known bug, kept).
-- Refused as a boundary is: an accent that does not start at a marker of its speech.
+- Changed on the way: what starts at no marker goes to the end of the speech, as in Java, boundaries too, and
+  `certainty` is read, since two documents of `bin/Examples` need them (contract). Accents do have sets in the lexicon.
 
 - [ ] **Step 1:** Write `accents.xml`, one speech per case: `strong` from marker to marker; `medium` over a marker in
   between; `weak`; `none`; no level; no `end`; an `end` that names no marker; an empty emphasis; an accent and a
@@ -125,13 +126,13 @@ and `io-util`.
   `git diff` shows `special.ssml` unchanged.
 - [ ] **Step 2:** Tests, which fail with "not supported yet": `accents_reach_the_voice_as_in_java` (`ssml_of` of every
   speech, joined, equals `accents.ssml`); `accents_are_intentions_as_in_java` (`parse` gives the rows of `accents.tsv`);
-  `an_accent_outside_its_speech_is_refused`; in `tests/planner.rs` `an_accent_adds_no_signal` (01 with an accent on tm1
-  to tm2 gives the signals of 01, for 200 draws with the same seeds; the voice is asked for the accented SSML and
-  answers with the recording of 01).
-- [ ] **Step 3:** Implement. Unresolved times as `PitchAccent.schedule` (`:136-151`).
+  `an_accent_that_java_cannot_place_is_refused`; in `tests/planner.rs` `an_accent_moves_the_head_and_the_face` (01 with
+  an accent on tm1 to tm2, 200 draws: the heads and the face of the lexicon; the voice is asked for the accented SSML
+  and answers with the recording of 01).
+- [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Give the core the 45 documents of `bin/Examples` that it refused (contract, table): test
-  `the_examples_with_accents_are_read` parses every file of `bin/Examples` that holds `<pitchaccent` and no `<!DOCTYPE`,
-  45 of them, and expects no error.
+  `the_examples_are_read` parses every file of `bin/Examples` and `tests/fml` without a `<!DOCTYPE`, 281 of them, and
+  expects no error.
 - [ ] **Step 5:** Describe pitch accents in `fml-to-intentions.md`, known bug included; correct its list of what is
   refused. Commit `feat(greta-core): pitch accents`, push.
 

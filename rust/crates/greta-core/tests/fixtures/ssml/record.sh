@@ -1,13 +1,16 @@
 #!/bin/sh
-# Records special.ssml from special.xml with Greta's own Speech class: JDK 8 in JAVA_HOME and the compiled jars
-# (ant -f build-all.xml). Never edit special.ssml by hand.
+# Records special.ssml, accents.ssml and accents.tsv from special.xml and accents.xml with Greta's own classes: JDK 8
+# in JAVA_HOME and the compiled jars (ant -f build-all.xml). Never edit the recorded files by hand.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../../../.." && pwd)
 java_home=${JAVA_HOME:?set JAVA_HOME to a JDK 8}
-jar="$repo/bin/Common/Lib/Internal/Util.jar"
+jars="$repo/bin/Common/Lib/Internal/*:$repo/bin/Common/Lib/External/*"
 classes=$(mktemp -d)
 trap 'rm -rf "$classes"' EXIT
-"$java_home/bin/javac" -cp "$jar" -d "$classes" "$here/SsmlProbe.java"
+"$java_home/bin/javac" -cp "$jars" -d "$classes" "$here/SsmlProbe.java" "$here/IntentionProbe.java"
 cd "$repo/bin" # Greta.ini is read from the working directory
-"$java_home/bin/java" -cp "$classes:$jar" SsmlProbe "$here/special.xml" "$here/special.ssml"
+run() { "$java_home/bin/java" -Djava.awt.headless=true -cp "$classes:$jars" "$@"; }
+run SsmlProbe "$here/special.xml" "$here/special.ssml"
+run SsmlProbe "$here/accents.xml" "$here/accents.ssml"
+run IntentionProbe "$here/accents.xml" "$here/accents.tsv"

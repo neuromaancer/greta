@@ -114,7 +114,7 @@ pub(crate) fn select_from(
     // III) The signals (`:255-318`): ids by position, a shape fitting the largest hole, intensity and expressivity,
     // then the timing by value at the start of that hole.
     let intensity = match intention.body {
-        Body::Emotion { intensity } => intensity,
+        Body::Emotion { intensity } | Body::Certainty { intensity } => intensity,
         _ => 1.0,
     };
     let mut signals = Vec::new();

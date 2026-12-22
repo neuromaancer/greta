@@ -8,15 +8,16 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 
 /**
- * Writes the SSML that AzureTTS sends to its worker for the first speech of an FML file, with Greta's own classes:
- * Speech.readFromXML, Speech.toSSML(0.0, 0.0, true, "#!", "!#"), then AzureTTS.java:285-287 (brackets back, XML
- * declaration removed). Usage (see README.md): SsmlProbe <fml> <out>.
+ * Writes the SSML that AzureTTS sends to its worker for each speech of an FML file, one after the other, with Greta's
+ * own classes: Speech.readFromXML, Speech.toSSML(0.0, 0.0, true, "#!", "!#"), then AzureTTS.java:285-287 (brackets
+ * back, XML declaration removed). Usage (see README.md): SsmlProbe <fml> <out>.
  */
 public class SsmlProbe {
     public static void main(String[] args) throws Exception {
         String fml = new String(Files.readAllBytes(Paths.get(args[0])), StandardCharsets.UTF_8);
         XMLParser parser = XML.createParser();
         parser.setValidating(false);
+        StringBuilder all = new StringBuilder();
         for (XMLTree child : parser.parseBuffer(fml).getChildrenElement()) {
             if (!child.isNamed("bml")) {
                 continue;
@@ -26,11 +27,12 @@ public class SsmlProbe {
                 speech.readFromXML(speechNode, false);
                 String ssml = speech.toSSML(0.0, 0.0, true, "#!", "!#").toString(false);
                 ssml = ssml.replace("#!", "<").replace("!#", ">");
-                ssml = ssml.replace("<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "");
-                Files.write(Paths.get(args[1]), ssml.getBytes(StandardCharsets.UTF_8));
-                return;
+                all.append(ssml.replace("<?xml version=\"1.0\" encoding=\"UTF-8\"?>", ""));
             }
         }
-        throw new IllegalArgumentException("no speech in " + args[0]);
+        if (all.length() == 0) {
+            throw new IllegalArgumentException("no speech in " + args[0]);
+        }
+        Files.write(Paths.get(args[1]), all.toString().getBytes(StandardCharsets.UTF_8));
     }
 }

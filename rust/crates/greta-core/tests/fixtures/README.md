@@ -53,6 +53,11 @@ Recorded 2026-12-21 with Corretto 1.8.0_514 and the `Util.jar` built on 2026-12-
 since). It shows that `&` becomes `&amp;`, quotes stay as they are, and `<`, `>` (as well as `#!`, `!#`) reach the TTS
 as raw brackets.
 
+`accents.ssml` is the same for each speech of `accents.xml`, one after the other: pitch accents of every type and level,
+without an end, with an end that names no marker, empty, overlapping, two at one marker, at the marker of a boundary, at
+no marker. `accents.tsv` holds the intentions `FMLTranslator.FMLToIntentions` makes of it, by `IntentionProbe.java`.
+Recorded by the same script on 2026-12-22, with the jars of that day.
+
 ## `realizer/`: what Greta's own Behavior Realizer computes for each recorded BML
 
 `<NN>-<pass>.json` holds, for the BML of `java/<NN>-<pass>.json`, Greta's Realizer run outside Greta by

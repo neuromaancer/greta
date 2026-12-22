@@ -84,17 +84,32 @@ const SPEAK: &str = concat!(
 /// JDK 8 serializer writes after the XML declaration (a line break, then `<speak>`, attributes in alphabetical
 /// order), every part but the implicit start marker, the `end` marker included. Text is written with `<` and `>`
 /// turned into `#!` and `!#` and `&` escaped; then `#!` and `!#` become `<` and `>` in the whole document, so
-/// brackets in the text reach the TTS as markup. Rate and pitch are AzureTTS's fixed 0.0.
+/// brackets in the text reach the TTS as markup. Rate and pitch are AzureTTS's fixed 0.0. A pitch accent is an
+/// `<emphasis>` around what follows, up to the next accent or the marker that ends it, itself outside.
 pub fn ssml_of(speech: &Speech) -> String {
     let mut ssml = String::from("\n");
     ssml.push_str(SPEAK);
-    for part in &speech.parts {
+    let end = SpeechPart::Mark("end".to_string());
+    let mut emphasis: Option<(&str, usize)> = None; // the marker that ends the open one, and where its content starts
+    for part in speech.parts.iter().chain([&end]) {
         match part {
             SpeechPart::Text(text) => {
                 let text = text.replace('<', "#!").replace('>', "!#");
                 ssml.push_str(&text.replace('&', "&amp;"));
             }
-            SpeechPart::Mark(name) => push_mark(&mut ssml, name),
+            SpeechPart::Mark(name) => {
+                if let Some((_, content)) = emphasis.take_if(|(until, _)| name == until) {
+                    close_emphasis(&mut ssml, content);
+                }
+                push_mark(&mut ssml, name);
+            }
+            SpeechPart::Accent { level, until } => {
+                if let Some((_, content)) = emphasis {
+                    close_emphasis(&mut ssml, content);
+                }
+                ssml.push_str(&format!("<emphasis level=\"{}\">", level.as_ssml()));
+                emphasis = Some((until, ssml.len()));
+            }
             SpeechPart::Boundary { duration, .. } => {
                 // Java's `(int)(duration*1000)`: truncated, saturated like Rust's `as`.
                 ssml.push_str(&format!(
@@ -104,9 +119,21 @@ pub fn ssml_of(speech: &Speech) -> String {
             }
         }
     }
-    push_mark(&mut ssml, "end");
+    if let Some((_, content)) = emphasis {
+        close_emphasis(&mut ssml, content);
+    }
     ssml.push_str("</prosody></speak>");
     ssml.replace("#!", "<").replace("!#", ">")
+}
+
+/// An element without content is written `<emphasis …/>`.
+fn close_emphasis(ssml: &mut String, content: usize) {
+    if ssml.len() == content {
+        ssml.pop();
+        ssml.push_str("/>");
+    } else {
+        ssml.push_str("</emphasis>");
+    }
 }
 
 fn push_mark(ssml: &mut String, name: &str) {

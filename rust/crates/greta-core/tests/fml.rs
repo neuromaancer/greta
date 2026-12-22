@@ -190,6 +190,16 @@ fn emotion_reads_its_intensity_with_default_one() {
     assert_eq!(sadness.importance, 1.0);
 }
 
+/// `FMLTranslator.java:139-144`: as an emotion, without a regulation.
+#[test]
+fn certainty_reads_its_intensity_with_default_one() {
+    let xml = r#"<fml-apml><fml><certainty id="c1" type="uncertain" intensity="0.4" start="0" end="1"/>
+        <certainty id="c2" start="0" end="1"/></fml></fml-apml>"#;
+    let intentions = parse(xml).unwrap();
+    assert_eq!(intentions[0].body, Body::Certainty { intensity: 0.4 });
+    assert_eq!(intentions[1].body, Body::Certainty { intensity: 1.0 });
+}
+
 #[test]
 fn missing_type_is_an_error() {
     let xml = r#"<fml-apml><fml><performative id="p1" start="0" end="1"/></fml></fml-apml>"#;
@@ -385,6 +395,83 @@ fn importance_that_is_not_a_number_is_an_error() {
     assert!(matches!(parse(xml), Err(FmlError::Xml(_))));
 }
 
+/// Pitch accents and the rest of `accents.xml` as Greta's own `FMLTranslator` reads them.
+#[test]
+fn accents_are_intentions_as_in_java() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ssml");
+    let intentions = parse(&fs::read_to_string(dir.join("accents.xml")).unwrap()).unwrap();
+    let first = |time: &TimeRef| match time {
+        TimeRef::Sync { target, offset } => format!("{target} {offset:?}"),
+        TimeRef::Value(value) => format!("null {value:?}"),
+        TimeRef::Unset => "-".to_string(),
+    };
+    let ours: Vec<String> = intentions
+        .iter()
+        .map(|i| {
+            let (start, end) = (first(&i.start), first(&i.end));
+            format!(
+                "{}\t{}\t{}\t{:?}\t{start}\t{end}",
+                i.id, i.name, i.kind, i.importance
+            )
+        })
+        .collect();
+    let java = fs::read_to_string(dir.join("accents.tsv")).unwrap();
+    let java: Vec<&str> = java.lines().skip(1).collect();
+    assert_eq!(ours, java);
+}
+
+/// Java throws when the start has no `:`, or when the end is a time.
+#[test]
+fn an_accent_that_java_cannot_place_is_refused() {
+    let accent = |times: &str| {
+        let xml = format!(
+            r#"<fml-apml><bml><speech id="s1"><tm id="tm1"/>Hi<tm id="tm2"/><pitchaccent id="p1" {times}/></speech></bml></fml-apml>"#
+        );
+        parse(&xml)
+    };
+    assert!(accent(r#"start="s1:tm1" end="s1:tm2""#).is_ok());
+    for times in [r#"start="tm1""#, r#"start="s1:tm1" end="1.5""#] {
+        let refused = accent(times);
+        assert!(
+            matches!(refused, Err(FmlError::Unsupported(_))),
+            "{times}: {refused:?}"
+        );
+    }
+}
+
+/// Every FML document of the repository, but the 6 with a `<!DOCTYPE>`, which Java does not read either.
+#[test]
+fn the_examples_are_read() {
+    fn xml_files(dir: &std::path::Path, found: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                xml_files(&path, found);
+            } else if path.extension().is_some_and(|e| e == "xml") {
+                found.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for folder in ["bin/Examples", "tests/fml"] {
+        let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../..")
+            .join(folder);
+        xml_files(&folder, &mut files);
+    }
+    let (mut read, mut accented) = (0, 0);
+    for path in files {
+        let xml = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
+        if xml.contains("<!DOCTYPE") {
+            continue;
+        }
+        let intentions = parse(&xml).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        read += 1;
+        accented += usize::from(intentions.iter().any(|i| i.name == "pitchaccent"));
+    }
+    assert_eq!((read, accented), (281, 45));
+}
+
 /// Outside the subset the 16 test files use, the core refuses the request instead of guessing.
 #[test]
 fn unsupported_constructs_are_errors() {
@@ -395,17 +482,14 @@ fn unsupported_constructs_are_errors() {
     };
     let function = |f: &str| format!("<fml-apml><fml>{f}</fml></fml-apml>");
     let cases = [
-        speech(r#"<pitchaccent id="p1" start="s1:tm1"/>"#),
         speech(r#"<mark name="m1"/>"#),
         speech("<voice>x</voice>"),
         speech(r#"<tm id="tm3" time="0.2"/>"#),
         speech("<emphasis>x</emphasis>"),
         speech("<!-- note -->"),
-        speech(r#"<boundary type="LL" id="b1" start="s1:tm9" end="s1:tm9+0.5"/>"#),
         speech(r#"<boundary type="LL" id="b1" start="tm2" end="tm2+0.5"/>"#),
         speech(r#"<boundary type="LL" id="b1" start="s1:tm2" duration="400"/>"#),
         r#"<fml-apml><bml><speech id="s1" ref="a.wav">Hi</speech></bml></fml-apml>"#.to_string(),
-        function(r#"<certainty id="c1" type="certain" start="0" end="1"/>"#),
         function(r#"<world id="w1" start="0" end="1"/>"#),
         function(r#"<ideationalunit id="u1" start="0" end="1"/>"#),
         function(r#"<emotion id="e1" type="joy" regulation="fake" start="0" end="1"/>"#),

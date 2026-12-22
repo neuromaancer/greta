@@ -7,9 +7,12 @@ use std::path::PathBuf;
 
 use common::{Recorded, VOICE, camille, fml, recorded, tts};
 use greta_core::draw::{RandomDraw, ReplayDraw};
-use greta_core::fml::parse;
+use greta_core::fml::{Body, parse};
 use greta_core::planner::plan;
 use greta_core::signals::{Modality, Signal};
+use greta_core::speech::ssml_of;
+use greta_tts::ssml::{adapt, python_strip};
+use greta_tts::worker::{Synthesis, Synthesizer};
 
 fn time_of(signal: &Signal, name: &str) -> Option<f64> {
     match name {
@@ -218,6 +221,55 @@ fn a_speech_without_recording_has_no_audio_and_ends_at_its_start() {
         (speech.audio.is_none(), speech.start, speech.end),
         (true, Some(0.0), Some(0.0))
     );
+}
+
+/// Speaks 01's recording whatever it is asked, and keeps what it was asked.
+struct Instead(Vec<String>);
+
+impl Synthesizer for Instead {
+    fn synthesize(&mut self, ssml: &str, voice: &str) -> Result<Synthesis, String> {
+        self.0.push(ssml.to_string());
+        let intentions = parse(&fml("01-salutation")).unwrap();
+        let Body::Speech(speech) = &intentions[0].body else {
+            panic!("01 starts with a speech")
+        };
+        tts().synthesize(&adapt(python_strip(&ssml_of(speech)), voice), voice)
+    }
+}
+
+/// `lexicon_Camille.xml`, `pitchaccent-Hstar`: a head, one of three, and a face, while the voice emphasizes the words.
+/// Another head waits for the accent's.
+#[test]
+fn an_accent_moves_the_head_and_the_face() {
+    let accent = r#"<pitchaccent id="a1" type="Hstar" level="strong" start="s1:tm1" end="s1:tm2"/></speech>"#;
+    let accented = parse(&fml("01-salutation").replace("</speech>", accent)).unwrap();
+    let character = camille();
+    let mut heads = std::collections::BTreeSet::new();
+    for seed in 0..200 {
+        let mut voice = Instead(Vec::new());
+        let draw = &mut RandomDraw::new(seed);
+        let signals = plan(accented.clone(), &character, VOICE, &mut voice, draw).unwrap();
+        let emphasis = r#"<emphasis level="strong">Hello, </emphasis>"#;
+        assert!(voice.0[0].contains(emphasis), "{}", voice.0[0]);
+        let of = |modality| {
+            signals
+                .iter()
+                .find(|s| s.id.starts_with("a1_") && s.modality == modality)
+        };
+        let (head, face) = (of(Modality::Head).unwrap(), of(Modality::Face).unwrap());
+        assert_eq!(face.lexeme, "faceexp=Hstar");
+        for signal in [head, face] {
+            assert_eq!((signal.start, signal.end), (Some(0.025), Some(0.5625)));
+        }
+        heads.insert(head.lexeme.clone());
+        for nod in signals.iter().filter(|s| s.id.starts_with("p1_")) {
+            if nod.modality == Modality::Head {
+                assert_eq!(nod.start, Some(0.5625), "seed {seed}");
+            }
+        }
+    }
+    let heads: Vec<&str> = heads.iter().map(String::as_str).collect();
+    assert_eq!(heads, ["DOWN_ASIDE_LEFT", "DOWN_ASIDE_RIGHT", "nod_middle"]);
 }
 
 fn span(signals: &[Signal], id: &str) -> (Option<f64>, Option<f64>) {

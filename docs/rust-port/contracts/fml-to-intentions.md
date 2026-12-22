@@ -5,7 +5,7 @@ by the maintainer directly). Rust core, stage 1.
 Source: `core/Intentions/src/greta/core/intentions/FMLTranslator.java` (jar `Intentions.jar`), called by the
 Cancelable FML Receiver (`CancelableFMLReceiver.java:116`); speech parsing in
 `core/Util/src/greta/core/util/speech/Speech.java` (`readFromXML`, `:528-749`).
-Used by supported configs: all five.
+Used by supported configs: all five. Pitch accents and `certainty` added on 2026-12-22 (step 8).
 Facts below come from reading the code (verified lines are cited) and from the 16 test files; a code survey helped
 locate them.
 
@@ -52,13 +52,15 @@ by one with the empty type (`:174-181`), and an emotion takes the empty type.
 
 `getName()` / `getType()` / importance of the pseudo-intentions: speech `speech`/`speech`/0.5
 (`PseudoIntentionSpeech.java:39-50`), boundary `boundary`/its type (`LL`)/0.5 (`PseudoIntentionBoundary.java:38-49`),
-laugh `laugh`/`laugh`/0.5.
+laugh `laugh`/`laugh`/0.5, pitch accent `pitchaccent`/its type (`Hstar`)/its own importance
+(`PseudoIntentionPitchAccent.java`).
 
 **Speech** (`Speech.readFromXML`): attributes `id`, `language` (default `english`), `text`, `start`, `end`;
 `voice` and `type` are not read. Children, in order:
 - text: appended; joined with `" "` to a preceding text element; runs of whitespace collapsed to one space
   (`Speech.java:921-934`, regex `\s+`, `:77`);
-- `<tm id>`: a time marker, inserted before the speech's `end` marker; optional `time` sets its value (`:649-662`, `:918-919`);
+- `<tm id>`: a time marker, inserted before the speech's `end` marker; optional `time` sets its value (`:649-662`,
+  `:918-919`);
 - `<description>`: ignored (its `reference`, e.g. `tmp/from-fml-apml.pho`, is never opened);
 - `<boundary>`: added after the `tm` its start names (`:894-917`, `:939-956`); type `L` = 0.3 s, others 0.5 s by
   default (`Boundary.java:38`); the text before it is left unchanged (the rewrite at `:909` is commented out).
@@ -71,8 +73,21 @@ laugh `laugh`/`laugh`/0.5.
   offsets when start and end name the same marker (case ignored), else or when negative the default
   (`Boundary.java:102-126`); 500 ms in every test file.
 
-Example (test 01): `[start, " ", tm1, "Hello, ", tm2, "my name is Camille. ", tm3, "Welcome! ", tm4, boundary, " ", end]`,
-which matches its recorded SSML (`tests/tts/`: `Hello, … Welcome! <break time="500ms"/>`).
+- `<pitchaccent>` (`:614-640`): placed as a boundary is, but the accents of a speech are inserted before its boundaries
+  (`:734-741`), so that a boundary at the same marker comes first. Without `id` or `start` it is skipped with an error
+  log. `type` is `Lstar`, `LstarplusH`, `LplusHstar`, `HstarplusL`, `HplusLstar` or `Hstar`, or `L*`, `L*+H`, `L+H*`,
+  `H*+L`, `H+L*`, `H*`, case ignored; anything else reads as `Hstar`. `level` is `none`, `weak` or `reduced`, `medium`
+  or `moderate`, `strong`; anything else reads as `moderate`. `importance` defaults to 1. Without `end` it ends at
+  `<id>:start +` 0.6 s for `Lstar`, 1 s for the others (`PitchAccent.java:44`).
+  - **In the SSML** (`:399-475`) it is an `<emphasis level="…">` around what follows it, up to the marker its end names,
+    itself outside. An end that does not begin with `<speech id>:`, case included, means the speech's `end` marker; one
+    that names no marker of the speech is never reached, so the `end` marker is inside too. Another accent closes the
+    one that is open. A `reduced` level is written `" reduced"`, with a space (known bug, kept).
+  - **For the planner** it is an intention like any other. `lexicon_Camille.xml` has sets for `Hstar`, `LplusHstar` and
+    `Lstar`: a head movement and a face.
+
+Example (test 01): `[start, " ", tm1, "Hello, ", tm2, "my name is Camille. ", tm3, "Welcome! ", tm4, boundary, " ",
+end]`, which matches its recorded SSML (`tests/tts/`: `Hello, … Welcome! <break time="500ms"/>`).
 
 **Time references** are kept as strings parsed into target + summed offset (`"s1:tm1"`, `"s1:tm4+0.5"`,
 `"s1:end+0.3"`, numbers; `before(`/`after(`/`around(` constraints, `SynchPoint.java:207-279`), resolved later by the
@@ -101,20 +116,25 @@ All but `10` have one `<bml><speech>` (attributes id, start, language, voice, ty
 | 15 | performative `lookleft` |
 | 16 | performative `trigger-head_nod` tm1→tm2 |
 
-Never used by the tests: pitch accents, `mark`, regulation/intensity of emotions, `character`, `target`, certainty,
-world, ideational units. The Rust core supports the used subset first and fails loudly on the rest.
+Never used by the tests, but by `bin/Examples`: pitch accents (45 files), certainty (1). Never used by either: `mark`,
+regulation/intensity of emotions, `character`, `target`, world, ideational units. The Rust core supports what is used
+and fails loudly on the rest.
 
-## Rust core, stage 1 (`rust/crates/greta-core/src/fml.rs`)
+## Rust core (`rust/crates/greta-core/src/fml.rs`)
 
-Same intentions, in the same order, with Java's names, types and defaults; skips and logs the same elements (a
-function without `id`, a boundary without `id` or `start`, a `tm` without `id`). A function that Java turns into
+Same intentions, in the same order, with Java's names, types and defaults; skips and logs the same elements (a function
+without `id`, a boundary or an accent without `id` or `start`, a `tm` without `id`). A function that Java turns into
 `null` is `FmlError::MissingType` (decision of 2026-12-20). Refused with `FmlError::Unsupported` (the request is
-dropped) because no test file uses them: pitch accents, `<mark>`, `<voice>`, any other element, comment or processing
-instruction inside a speech, a `tm` with `time`, a speech `ref`, a boundary that does not start at a marker of its
-speech (Java appends it, or throws without `:`), a boundary `duration`, `certainty`, `world`, `ideationalunit`, an
-emotion regulation `fake` or `inhibited`, a `character` attribute, and time references with parentheses (`before(`,
-`after(`, `around(`, `at(`). An attribute that should be a number and is not is `FmlError::Xml` (Java throws). Text
-is collapsed with Java's `\s` (ASCII whitespace only).
+dropped) because no file uses them: `<mark>`, `<voice>`, any other element, comment or processing instruction inside a
+speech, a `tm` with `time`, a speech `ref`, a boundary or an accent whose start has no `:` (Java throws), an accent that
+ends at a time (Java throws when it writes the SSML), a boundary `duration`, `world`, `ideationalunit`, an emotion
+regulation `fake` or `inhibited`, a `character` attribute, and time references with parentheses (`before(`, `after(`,
+`around(`, `at(`). An attribute that should be a number and is not is `FmlError::Xml` (Java throws). Text is collapsed
+with Java's `\s` (ASCII whitespace only).
+
+Pitch accents, what starts at no marker, and `certainty` are compared with Greta's own classes: the SSML of the 16
+speeches of `tests/fixtures/ssml/accents.xml` and its 48 intentions are the same. `the_examples_are_read` reads all 281
+documents of the repository without a `<!DOCTYPE>`.
 
 ## State, side effects, randomness
 

@@ -94,7 +94,12 @@ made-up voice), and the refused ones then to the running Java Greta:
 To do in step 8: **pitch accents**. In Java they become `<emphasis level="…">` in the text sent to the TTS
 (`Speech.java:449-461`), and an intention of the planner (`FMLTranslator.java:87-88`). Their contract is added to
 `fml-to-intentions.md` with the fixtures. Nothing else that the core refuses (`fml-to-intentions.md`,
-`behavior-realizer-body.md`) occurs in the 287 documents.
+`behavior-realizer-body.md`) was seen in the 287 documents.
+
+**Done on 2026-12-22**, and corrected: the program above told only the first reason to refuse a document. Behind the
+pitch accents, one of the 45 also has a `<certainty>`, and one an accent that starts at a marker that does not exist
+(Java puts it at the end of the speech). Both are ported too. The core now reads the 281 documents without a
+`<!DOCTYPE>` (`tests/fml.rs`, `the_examples_are_read`).
 
 Accepted does not mean equal to Java: beyond the 16 references and the requests recorded for stages 1 to 4, nothing was
 compared. Acceptance rule 3 does it.

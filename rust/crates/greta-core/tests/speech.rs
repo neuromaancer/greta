@@ -87,6 +87,19 @@ fn ssml_escapes_like_java() {
     );
 }
 
+/// Pitch accents: the SSML of every speech of `accents.xml`, one after the other, as Greta's own classes write it.
+#[test]
+fn accents_reach_the_voice_as_in_java() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ssml");
+    let speeches = speeches_of_xml(&std::fs::read_to_string(dir.join("accents.xml")).unwrap());
+    let java = std::fs::read_to_string(dir.join("accents.ssml")).unwrap();
+    let java: Vec<&str> = java.lines().skip(1).collect();
+    assert_eq!(speeches.len(), java.len());
+    for (speech, java) in speeches.iter().zip(java) {
+        assert_eq!(ssml_of(speech), format!("\n{java}"), "{}", speech.id);
+    }
+}
+
 /// The Java fixture of the first pass of `file` (Task 1): audio size and SHA-256 of the whole request.
 fn java_audio(file: &str) -> (u64, String) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
