@@ -348,6 +348,7 @@ name = "greta-tts"
 version = "0.0.0"
 dependencies = [
  "greta-tts-cereproc-sys",
+ "libc",
  "sha2",
 ]
 

@@ -97,6 +97,24 @@ replay and record wrap any synthesizer with the same store format.
 an `error` line saying that no synthesizer is available yet (never silence); Greta keeps the Python worker unless told
 otherwise (contract `azuretts.md`).
 
+## Driven by the Rust core (step 8, 2026-12-22)
+
+`greta-tts/src/process.rs` is the other end of this protocol, in place of `AzureTTS.java` (`azuretts.md`, "Worker
+lifecycle"), for either worker. Same command, folder and environment, one request at a time, a worker that ends is
+started again once and asked again. Different from Java:
+
+- **Limits**: 120 s to be ready (the first start may install its packages), 30 s between two lines of an answer. Then
+  the worker is ended and the sentence fails; the next one starts it again. Java waits for ever.
+- **The audio file** is `output-core-<pid>.wav`, deleted once read: Java's `output0.wav` may be in use next to it.
+- **Its error output** is not merged into the answers; it goes where the core's goes. Lines that are no answer are
+  logged as `greta-core: worker: <line>`.
+- **Ending it** ends all of its process group on Unix, since `uv` starts Python as a program of its own. On Windows only
+  `uv` is ended, and Python ends when its input closes (**unverified**).
+- A voice name with a space is refused: it would break the header.
+
+Tests: `greta-tts/tests/process.rs`; the Python worker, replaying, gives the core the 17 recorded sentences unchanged
+(`the_python_worker_speaks_too`, macOS).
+
 ## Open questions / unverified
 
 1. Record mode and Azure mode were not observed (no Azure key here).

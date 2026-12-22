@@ -310,8 +310,9 @@ impl Program {
 }
 pub struct Limits { pub ready: Duration, pub answer: Duration }              // default: 120 s, 30 s
 impl Worker {
-    pub fn start(program: Program, limits: Limits) -> Result<Worker, String>;      // returns once it is `ready`
+    pub fn new(program: Program, limits: Limits) -> Worker;     // starts nothing, so that a stopper is there before
     pub fn stopper(&self) -> Stopper;
+    pub fn start(&mut self) -> Result<(), String>;              // returns once it is `ready`
 }
 /// Ends the worker for good, from any thread, also while it speaks: that sentence fails.
 #[derive(Clone)] pub struct Stopper;
@@ -322,18 +323,20 @@ impl Drop for Worker { /* closes its input, waits 2 s, then ends it */ }
 - Lines that are no answer go to the log as `greta-core: worker: <line>`; its error output goes to the core's.
 - On Unix the worker leads a process group, and ending it ends the group: `uv` starts Python as its own child. So Ctrl+C
   in a terminal reaches the core only.
+- Found by repeating the tests under load on macOS: a program that the worker is just starting can miss the signal to
+  the group. The group gets a second one once the worker itself is gone.
 - It died: started again once, and the sentence sent again. It is silent for longer than `answer`: ended, the sentence
   fails, the next one starts it again.
 
-- [ ] **Step 1:** Tests with `env!("CARGO_BIN_EXE_greta-tts-worker")` and `GRETA_TTS_REPLAY`, on every system:
+- [x] **Step 1:** Tests with `env!("CARGO_BIN_EXE_greta-tts-worker")` and `GRETA_TTS_REPLAY`, on every system:
   `it_speaks_as_the_replay_does` (the 16 sentences of `tests/tts`: equal `Synthesis`);
   `an_unknown_sentence_is_its_error`; `the_audio_file_is_gone_afterwards`; `the_program_comes_from_the_environment`;
   `a_worker_that_ends_before_ready_is_an_error` (the message says how to play recordings instead).
-- [ ] **Step 2:** Tests on Unix with `sh -c` workers and short limits: `a_dead_worker_is_started_again_once` (dies at
-  its first request only: answered; at every one: an error); `a_silent_worker_is_ended` (its child too: the PID that it
-  wrote is gone); `never_ready_is_an_error`; `stopping_ends_a_busy_worker` (the sentence fails, the PID is gone, nothing
+- [x] **Step 2:** Tests on Unix with `sh -c` workers and short limits: `a_dead_worker_is_started_again_once` (dies at
+  its first request only: answered; at every one: an error); `a_silent_worker_is_ended` (all of its
+  group is gone); `never_ready_is_an_error`; `stopping_ends_a_busy_worker` (the sentence fails, the PID is gone, nothing
   starts again).
-- [ ] **Step 3:** Implement. Commit `feat(greta-tts): the speech worker as a child process`, push.
+- [x] **Step 3:** Implement. Commit `feat(greta-tts): the speech worker as a child process`, push.
 
 ### Task 7: The program
 
