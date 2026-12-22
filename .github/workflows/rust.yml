@@ -4,7 +4,8 @@ name: rust
 
 on:
   push:
-    branches: ["master"]
+    # rust-port: the branch of the port, checked before it reaches master.
+    branches: ["master", "rust-port"]
   pull_request:
     branches: ["master"]
   workflow_dispatch:
