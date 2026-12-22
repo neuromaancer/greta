@@ -1,6 +1,6 @@
 # Contract: Face Keyframe Performer and Simple AU Performer
 
-Status: draft (2026-12-22), waiting for the maintainer's review. Rust core, stage 3.
+Status: reviewed (2026-12-22, by the maintainer; the proposed answers accepted). Rust core, stage 3.
 Source: `core/Signals/src/greta/core/keyframes/face/` (classes `FaceKeyframePerformer`, `AUAPFrameInterpolator`,
 `SimpleAUPerformer` of `greta.core.keyframes.face`), jar `Signals.jar`; Modular modules `bin/Modular.xml:715-721`.
 Used by supported configs: all five; described on the path of `minimal-headless-activemq` ("Face", "AU to FAP").
@@ -36,9 +36,11 @@ Mixing is `blendMax` (`:398-404`): an AU set in the new frame wins if it is grea
 **Reading frame n** (`:313-396`), after dropping all keys before the last one that is past (`:81-87`; one key at least
 stays):
 - before the first key: an empty frame; on a key: that key;
-- between two keys: an AU set in the **later** key is interpolated linearly and truncated, from 0 if the earlier key
-  does not set it. An AU set only in the earlier key keeps the earlier value for this one frame, **then is cleared in
-  the stored key** (`:388-392`): from the next frame on it is not set;
+- between two keys: an AU set in the **later** key is interpolated linearly and truncated, from the value stored in the
+  earlier key, whether set or not: 0 if it never was. An AU set only in the earlier key keeps the earlier value for this
+  one frame, **then is cleared in the stored key** (`:388-392`): from the next frame on it is not set. **Clearing takes
+  the mark away and keeps the value** (`AnimationParameter.setMask`), so a key that a later request puts between the two
+  starts from the old value, and mixing (`blendMax`) compares with it;
 - after the last key nothing is read (`:74-76`): the performer sends nothing.
 
 So a new request joins the last key of the previous one to its own first key: whatever the face held is let go at once,
@@ -94,8 +96,8 @@ See `lip-blender.md`.
 ## Open questions / unverified
 
 1. The Rust core computes and sends **every** face frame, without the skips of Java's clock (known bug 3 cannot happen).
-   **Proposed**: yes; the check allows Java's lead of 3 to 5 frames (`lip-blender.md`).
-2. Blinking: off in every reference capture, on in the visual configs. **Proposed**: not in stage 3; to add, as a
-   parameter, before the Rust core drives a visible character (step 5 or 8). `replace` and cancel: stage 4.
-3. Ids of frames between two requests: **proposed**: the previous request's id instead of a new `AU Interpolation` one.
-   None was seen on the topic (949 live messages).
+   **Decided 2026-12-22**: yes; the check allows Java's lead of 3 to 5 frames (`lip-blender.md`).
+2. Blinking: off in every reference capture, on in the visual configs. **Decided 2026-12-22**: not in stage 3; to add,
+   as a parameter, before the Rust core drives a visible character (step 5 or 8). `replace` and cancel: stage 4.
+3. Ids of frames between two requests: **decided 2026-12-22**: the previous request's id instead of a new `AU
+   Interpolation` one. None was seen on the topic (949 live messages).

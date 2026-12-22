@@ -426,6 +426,6 @@ Task 9 done: acceptance next to Java (5 passes of the 16 FML, `scripts/check_sta
 - **Not verified**: the core next to a running Greta on Windows and Linux (its tests pass there in CI); a real
   synthesizer; reconnection to the broker, which the core does not have.
 
-**Rust core, stage 3 (face and lips: FAP frames): contracts written 2026-12-22, waiting for the maintainer's review**
-(`contracts/behavior-realizer-face.md`, `face-keyframe-performer.md`, `lip-model.md`, `lip-blender.md`; the acceptance
-is proposed in the last one). The task plan follows the review; no code before both are approved.
+**Rust core, stage 3 (face and lips: FAP frames): contracts reviewed on 2026-12-22**, the proposed answers accepted
+(`contracts/behavior-realizer-face.md`, `face-keyframe-performer.md`, `lip-model.md`, `lip-blender.md`). Plan
+`plans/2026-12-22-rust-core-stage-3.md`, 9 tasks, **waiting for the maintainer's approval**; no code before it.

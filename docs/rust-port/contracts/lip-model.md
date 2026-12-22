@@ -1,6 +1,6 @@
 # Contract: Lip Model
 
-Status: draft (2026-12-22), waiting for the maintainer's review. Rust core, stage 3.
+Status: reviewed (2026-12-22, by the maintainer; the proposed answers accepted). Rust core, stage 3.
 Source: `core/LipModel/src/greta/core/animation/lipmodel/` (class `greta.core.animation.lipmodel.LipModel`), jar
 `LipModel.jar`; Modular module `bin/Modular.xml:707`, lib `greta_lip_model`.
 Used by supported configs: all five; described on the path of `minimal-headless-activemq` ("Lips").
@@ -156,9 +156,9 @@ ordered pairs of these.
 
 1. Check of the port: lip frames equal to Java's (same numbers, same FAPs set, values within 1 unit) on the 45 recorded
    requests, plus a sweep recorded from Java: all ordered pairs of the 16 types the Azure map gives, each between other
-   phonemes, and one run with the default tension (70, 50). **Proposed**.
-2. Bugs 1 to 4 shape every reference: **proposed**: reproduce them.
-3. `c`, `h`, `q`, or a type without data: Java would stop with a null pointer (read, not run). **Proposed**: refuse the
-   request with an error.
+   phonemes, and one run with the default tension (70, 50). **Decided 2026-12-22**.
+2. Bugs 1 to 4 shape every reference: **decided 2026-12-22**: reproduce them.
+3. `c`, `h`, `q`, or a type without data: Java would stop with a null pointer (read, not run). **Decided 2026-12-22**:
+   refuse the request with an error.
 4. **Unverified**: a speech whose phonemes last longer or shorter than the frames counted beforehand (`I:254-261`) could
    overflow Java's array; not met. The port must not panic on it.

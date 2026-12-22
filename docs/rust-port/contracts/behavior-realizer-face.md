@@ -1,6 +1,6 @@
 # Contract: Behavior Realizer, face, eyes and phonemes
 
-Status: draft (2026-12-22), waiting for the maintainer's review. Rust core, stage 3.
+Status: reviewed (2026-12-22, by the maintainer; the proposed answers accepted). Rust core, stage 3.
 Source: `core/BehaviorRealizer/src/greta/core/behaviorrealizer/` (class `greta.core.behaviorrealizer.Realizer`, jar
 `BehaviorRealizer.jar`) with the signals and libraries of `core/Signals/src/greta/core/` (`Signals.jar`); phonemes from
 `auxiliary/TTS/AzureTTS/src/greta/auxiliary/tts/azuretts/` (`AzureTTS.jar`).
@@ -28,11 +28,11 @@ Turns face and gaze signals into `AUKeyFrame`s (one set of action units, AU, on 
 
 ## From a reference to action units
 
-`S/repositories/SignalFiller.java:61-71`: the expression of the library named by the signal's reference, one AU item per
-entry. **No entry: a message on standard output, and the face keeps no AU but is still scheduled**, so its keyframes
-exist, are empty, and count for the end of the request.
+`S/repositories/SignalFiller.java:61-71`: the expression of the library named by the signal's reference, upper and lower
+case alike (`Definition.java:80-85`), one AU item per entry. **No entry: a message on standard output, and the face
+keeps no AU but is still scheduled**, so its keyframes exist, are empty, and count for the end of the request.
 
-Of the 128 face and gaze names of `lexicon_Camille.xml`, **52 have no entry** (41 faces, 11 gazes; counted 2026-12-22).
+Of the 128 face and gaze names of `lexicon_Camille.xml`, **53 have no entry** (42 faces, 11 gazes; counted 2026-12-22).
 Two matter for the tests:
 - `faceexp=frown`, the face boundary the Planner may draw at the end of each sentence: no entry (the library only has
   `Eyebrows_Frown`, `:289`); its alternative `faceexp=neutral` (`:400`) is an empty expression. So **neither face
@@ -122,17 +122,18 @@ FAP streams of `tests/golden/*/faps.npz`: only 07, 08 and 09 see the face at all
    more than one at the start; beyond 1 s, more than the maximum.
 2. The eyes are never brought back (`end` has the greatest value). They let go only when a later request has a face
    keyframe: 16-hochement, recorded after 15, looks to the left from its first frame to its last (golden).
-3. `faceexp=frown` and 51 other names of Camille's lexicon are missing from the face library.
+3. `faceexp=frown` and 52 other names of Camille's lexicon are missing from the face library.
 4. `AUItem` limits an intensity to 0..1, then overwrites it with the value it was given
    (`S/repositories/AUItem.java:93-98`, `:105-110`).
 
 ## Open questions / unverified
 
-1. Bugs 1 and 2 are visible. Reproduce or fix in Rust, as for the unknown torso in stage 2? **Proposed**: reproduce. The
-   golden of 07 has the eyelids of bug 1 (595; tolerance 150), so a fix fails the reference test until 07 is recorded
-   again, and that is the maintainer's decision. To fix once the Rust core has replaced Java, as its own change.
-2. Bug 3: **proposed**: same as Java (no AU), with one log line per request that names the missing expression.
+1. Bugs 1 and 2 are visible. Reproduce or fix in Rust, as for the unknown torso in stage 2? **Decided 2026-12-22**:
+   reproduce. The golden of 07 has the eyelids of bug 1 (595; tolerance 150), so a fix fails the reference test until 07
+   is recorded again, and that is the maintainer's decision. To fix once the Rust core has replaced Java, as its own
+   change.
+2. Bug 3: **decided 2026-12-22**: same as Java (no AU), with one log line per request that names the missing expression.
 3. Check of the port: AU keyframes (frame, AUs, values) equal to those of Greta's own realizer, on the 45 recorded
-   requests with audio, plus a sweep over every face and gaze entry that Camille's lexicon uses. **Proposed**.
+   requests with audio, plus a sweep over every face and gaze name of Camille's lexicon. **Decided 2026-12-22**.
 4. **Unverified**: BML with inner markers for a face (attack, decay…); the port refuses them, like the unused branches
    of the body.

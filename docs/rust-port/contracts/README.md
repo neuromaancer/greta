@@ -52,11 +52,11 @@ Rust core, stage 2 (body: BAP frames) — reviewed by the maintainer on 2026-12-
 | Animation Keyframe Performer | [animation-keyframe-performer.md](animation-keyframe-performer.md) (also the evidence, what the BAP check cannot see, Q13: AnimationDynamics, and the stage-2 result) |
 | MPEG4 Animatable (BAP side), the way of a frame | [mpeg4-animatable-bap.md](mpeg4-animatable-bap.md) |
 
-Rust core, stage 3 (face and lips: FAP frames) — draft, waiting for the maintainer's review:
+Rust core, stage 3 (face and lips: FAP frames) — reviewed by the maintainer on 2026-12-22:
 
 | Part | Contract |
 |---|---|
 | Behavior Realizer, face, eyes and phonemes | [behavior-realizer-face.md](behavior-realizer-face.md) |
 | Face Keyframe Performer, Simple AU Performer | [face-keyframe-performer.md](face-keyframe-performer.md) |
 | Lip Model | [lip-model.md](lip-model.md) |
-| Lip Blender, the way of a face frame | [lip-blender.md](lip-blender.md) (also the evidence, what the FAP check cannot see, and the proposed acceptance) |
+| Lip Blender, the way of a face frame | [lip-blender.md](lip-blender.md) (also the evidence, what the FAP check cannot see, and the acceptance) |
