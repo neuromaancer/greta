@@ -10,7 +10,8 @@ greta.shadow. ones. <folder>/<pass>/<fml>/ gets
 - the Rust core's answer as tests/reference.py captures it (the format of tests/golden/);
 - both.npz: for each core the body frames as they came (absolute number, mask, values, arrival in seconds on this
   program's clock), and on the core's own clock the start of its audio (nan without audio) and its end feedback;
-- java.txt: Java's frames again, as text for tests/live_draws.rs: the start of the audio, then the messages.
+- java.txt and rust.txt: each core's frames again, as text for tests/live_draws.rs: the start of the audio, then the
+  messages.
 """
 from __future__ import annotations
 
@@ -28,41 +29,31 @@ from greta_client import GretaClient, read_fml  # noqa: E402
 from greta_client.client import DEFAULT_TOPICS  # noqa: E402
 from greta_client.messages import parse_audio, parse_feedback, parse_frames, request_id_of  # noqa: E402
 
-from reference import capture, save  # noqa: E402
+from reference import Capture, capture, save  # noqa: E402
 
 PAUSE_S = 1.5  # tests/test_reference.py
 OUTPUTS = ("fap", "bap", "audio", "feedback")
 SHADOW = {kind: f"greta.shadow.{DEFAULT_TOPICS[kind]}" for kind in OUTPUTS}  # greta_bus::messages::Topics::shadow
+Message = tuple[float, str, dict, bytes]  # when it came, kind, headers, body
 
 
-class Recorder(GretaClient):
-    """A client that also keeps the body, the audio and the feedback of every request, with the time of each message."""
+class Kept:
+    """What a core sent, each message with its time."""
 
-    def __init__(self, **kwargs) -> None:
-        super().__init__(**kwargs)
-        self.came: list[tuple[float, str, dict, bytes]] = []
-        self.last = ""
+    def __init__(self, came: list[Message]) -> None:
+        self.came = came
 
-    def _from_thread(self, fn, *args) -> None:
-        now = time.monotonic()  # on the thread that reads the socket
-        if fn == self._handle:
-            kind = self._kind_by_dest.get(args[0].get("destination", ""), "")
-            if kind in ("bap", "audio", "feedback"):
-                self.came.append((now, kind, *args))
-        super()._from_thread(fn, *args)
+    def of(self, request_id: str, kind: str) -> list[Message]:
+        """The messages of a kind for a request."""
+        return [message for message in self.came if message[1] == kind and request_id_of(
+            message[2].get("content-id", message[2].get("feedback-id", ""))) == request_id]
 
-    async def speak(self, fml: str, request_id: str | None = None) -> str:
-        self.last = await super().speak(fml, request_id)
-        return self.last
-
-    def take(self, request_id: str) -> dict[str, np.ndarray]:
-        """What came for a request."""
-        mine = [(at, kind, headers, body) for at, kind, headers, body in self.came
-                if request_id_of(headers.get("content-id", headers.get("feedback-id", ""))) == request_id]
-        frames = [(at, frame) for at, kind, _, body in mine if kind == "bap"
-                  for frame in parse_frames("bap", body.decode("utf-8"), request_id)]
-        starts = [parse_audio(headers, body).start for _, kind, headers, body in mine if kind == "audio"]
-        ends = [event.t for event in (parse_feedback(headers) for _, kind, headers, _ in mine if kind == "feedback")
+    def arrays(self, request_id: str, kind: str) -> dict[str, np.ndarray]:
+        """Its frames of a kind, with the start of its audio and its end."""
+        frames = [(at, frame) for at, _, _, body in self.of(request_id, kind)
+                  for frame in parse_frames(kind, body.decode("utf-8"), request_id)]
+        starts = [parse_audio(headers, body).start for _, _, headers, body in self.of(request_id, "audio")]
+        ends = [event.t for event in (parse_feedback(headers) for _, _, headers, _ in self.of(request_id, "feedback"))
                 if event.type != "start"]
         width = frames[0][1].mask.size if frames else 0
         return {
@@ -74,10 +65,48 @@ class Recorder(GretaClient):
             "end": np.array(min(ends, default=np.nan)),
         }
 
-    def body_text(self, request_id: str) -> str:
-        """Its body messages, one after the other."""
-        return "".join(body.decode("utf-8") for _, kind, headers, body in self.came
-                       if kind == "bap" and request_id_of(headers.get("content-id", "")) == request_id)
+    def text(self, request_id: str, kind: str) -> str:
+        """Its messages of a kind, one after the other."""
+        return "".join(body.decode("utf-8") for _, _, _, body in self.of(request_id, kind))
+
+
+class Recorder(GretaClient):
+    """A client that also keeps every message of the frames, the audio and the feedback, with its time."""
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.came: list[Message] = []
+        self.last = ""
+
+    def _from_thread(self, fn, *args) -> None:
+        now = time.monotonic()  # on the thread that reads the socket
+        if fn == self._handle:
+            kind = self._kind_by_dest.get(args[0].get("destination", ""), "")
+            if kind in OUTPUTS:
+                self.came.append((now, kind, *args))
+        super()._from_thread(fn, *args)
+
+    async def speak(self, fml: str, request_id: str | None = None) -> str:
+        self.last = await super().speak(fml, request_id)
+        return self.last
+
+    def take(self) -> Kept:
+        """What came since the last call."""
+        # The list changes hands in one step: the other thread goes on adding.
+        kept, self.came = Kept(self.came), []
+        return kept
+
+
+def write(folder: Path, fml: Path, answer: Capture, sides: dict[str, Kept], request_id: str, kind: str) -> list[int]:
+    """Writes the files of a request; how many frames each side has."""
+    save(answer, folder, {"fml": fml.name})
+    arrays = {side: kept.arrays(request_id, kind) for side, kept in sides.items()}
+    np.savez_compressed(folder / "both.npz", **{f"{side}_{name}": array for side, each in arrays.items()
+                                                for name, array in each.items()})
+    for side, kept in sides.items():
+        text = f"{arrays[side]['start']}\n{kept.text(request_id, kind)}"
+        (folder / f"{side}.txt").write_text(text, encoding="utf-8")
+    return [len(each["frame"]) for each in arrays.values()]
 
 
 async def run(files: list[Path], passes: int, out: Path) -> None:
@@ -86,21 +115,14 @@ async def run(files: list[Path], passes: int, out: Path) -> None:
             for path in files:
                 answer = await capture(rust, read_fml(path))
                 await asyncio.sleep(PAUSE_S)
-                folder = out / str(p) / path.stem
-                save(answer, folder, {"fml": path.name})
-                sides = {"java": java.take(rust.last), "rust": rust.take(rust.last)}
-                np.savez_compressed(folder / "both.npz", **{f"{side}_{name}": array for side, arrays in sides.items()
-                                                            for name, array in arrays.items()})
-                text = f"{sides['java']['start']}\n{java.body_text(rust.last)}"
-                (folder / "java.txt").write_text(text, encoding="utf-8")
-                java.came.clear()
-                rust.came.clear()
-                counts = ", ".join(f"{side} {len(arrays['frame'])}" for side, arrays in sides.items())
-                print(f"pass {p} {path.stem:24} {answer.end:8} body frames: {counts}", flush=True)
+                sides = {"java": java.take(), "rust": rust.take()}
+                counts = write(out / str(p) / path.stem, path, answer, sides, rust.last, "bap")
+                print(f"pass {p} {path.stem:24} {answer.end:8} body frames (Java, Rust): {counts}", flush=True)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def arguments(doc: str) -> tuple[list[Path], int, Path]:
+    """The FML files, the number of passes and the folder to write."""
+    parser = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--passes", type=int, default=5)
     parser.add_argument("--out", type=Path, required=True, help="a folder that does not exist yet")
     parser.add_argument("--fml", nargs="+", metavar="NAME", help="only these files of tests/fml (without .xml)")
@@ -113,8 +135,8 @@ def main() -> None:
         files = [path for path in files if path.stem in args.fml]
     if args.out.exists():
         parser.error(f"{args.out} exists")
-    asyncio.run(run(files, args.passes, args.out))
+    return files, args.passes, args.out
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(run(*arguments(__doc__)))

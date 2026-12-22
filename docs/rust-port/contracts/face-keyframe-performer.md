@@ -91,7 +91,7 @@ See `lip-blender.md`.
    07 is matched only then.
 2. An AU that the next key does not set jumps to "not set" instead of fading.
 3. The last face frame may be skipped by the clock, and the Lip Blender then holds an earlier one: a trace of the
-   expression stays on the face until the next request (07's golden).
+   expression stays on the face until the next request (07's golden). Live on 2026-12-22: 5 of 75 requests.
 
 ## Open questions / unverified
 

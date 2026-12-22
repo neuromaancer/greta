@@ -120,6 +120,41 @@ cannot accept the port, as for the body.
    from the request before.
 4. **Clock**: the Rust frames have no gap and no number twice, and their delay spreads at most 10 ms more than Java's.
 
+## Rust core, stage 3: result
+
+Measured on 2026-12-22 on macOS only (replayed TTS, `minimal-headless-activemq`, both cores answering the same requests;
+data in `../data/stage3-2026-12-22.tsv`): 5 passes of the 16 FML, 80 requests, 75 of them with a face or lips.
+
+1. **Fixtures**: equal to Java's, no value off (`plan.md` §10, stage 3, tasks 2 to 7).
+2. **Goldens**: every Rust answer passes the unchanged tolerances for the face, the audio and the end
+   (`check_stage3.py`, 0 problems).
+3. **Java's frames made again** (`tests/live_faces.rs`): from Java's start, some draw of the Rust planner explains
+   **all 75 requests**: 11,119 frames, 261,321 values, **all equal**. Stricter than decided: no sentence is shifted, no
+   channel is left out (the face held from the request before is carried along, and 07 is drawn), and draw 10 is the
+   highest needed. One allowance was added while running it: in 5 requests Java's performer left out the last key of a
+   face, so that a trace of 2 or 3 units stays (known bug 3 of `face-keyframe-performer.md`); the comparison tries that
+   too, and counts it. The Rust core never does it.
+   The Rust core's own frames keep the same rule (12,319 frames, 287,559 values, all equal), and `Face` gives all
+   12,544 again exactly.
+4. **Clock**: 13,350 Rust frames from the first request to the last, no gap, no number twice. Their delay spreads over
+   4.0 to 5.7 ms a pass (Java 38.4 to 39.1: its number is the clock's, wherever the tick falls in it). Java sent 12,045
+   in the same time: its period was 43.6 to 45.4 ms.
+5. **Nothing broken**: on the same capture, `check_stage1.py` and `check_stage2.py` give 0 problems (209,300 values of
+   the body equal; 1 request started 20 ms into a frame), and `tests/live_draws.rs` gives Java's body for all 80
+   requests. With the core running, the reference layer passes (59 tests, among them the 16 reference and 6 config
+   tests).
+
+The checks can fail:
+- upper lip 2 % wider in the port: the comparison with Java's frames refuses 11 and 13 in all 5 passes, 01 in four and
+  05 in one; the other requests stay within the 1 unit allowed. The exact comparison of the core's own frames refuses
+  all 75;
+- a face 7 frames ahead instead of 4 (another greta-core next to Greta, one pass of 06 to 09): all 4 requests are
+  refused by `live_faces.rs`. The goldens accept them: only rule 3 sees this.
+
+**Not verified**: the core next to a running Greta on Windows and Linux (its tests pass there in CI, with the values
+recorded from Java on macOS); requests that overlap, next to a running Greta (compared with Java's classes in the
+fixture `stream`); a real synthesizer; phonemes c, h and q, which no recorded sentence has and the core refuses.
+
 ## Open questions / unverified
 
 1. The Rust blender's clock. **Decided 2026-12-22**: one frame every 40 ms without gaps (bug 3 not reproduced: a skipped
@@ -130,4 +165,4 @@ cannot accept the port, as for the body.
 3. Bugs 1 and 2 (lead of the face): **decided 2026-12-22**: reproduce; the goldens contain them.
 4. The current face of the MPEG4 Animatable, the Frame Recorder, the SEMAINE command messages and the dump on standard
    output: **decided 2026-12-22**: not ported, as in stage 2.
-5. **Unverified**: requests that overlap on face or lips; Windows and Linux.
+5. **Unverified**: Windows and Linux. Requests that overlap on face or lips: only with Java's classes (`stream`).

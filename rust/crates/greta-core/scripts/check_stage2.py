@@ -5,7 +5,7 @@
 
 <folder> comes from capture_stage2.py. For every request:
 1. the Rust core's answer passes tests/reference.py's comparison of the body, the audio and the end with tests/golden/
-   (or one of its variants), with the tolerances of tests/tolerances.toml; its face is stage 3;
+   (or one of its variants), with the tolerances of tests/tolerances.toml; its face is check_stage3.py;
 2. both cores' body frames, counted from the first one, are as many, with the same masks, and values at most 1 apart, on
    every channel that no draw of the planner moves: all but the neck (51-71), and 07-emotion-tristesse, whose gesture
    and gaze are drawn. A request that starts 20 ms into a frame, for either core, is counted and left out: Java loses
@@ -65,9 +65,10 @@ class Body:
         return float(np.percentile(delay, 95) - delay.min())
 
 
-def against_goldens(name: str, answer: Capture) -> list[str]:
+def against_goldens(name: str, answer: Capture, kind: str) -> list[str]:
+    """Problems of the frames of a kind ("bap", "fap"), of the audio and of the end."""
     tolerances = load_tolerances(REPO / "tests" / "tolerances.toml", name)
-    tolerances.streams = {"bap": tolerances.streams["bap"]}
+    tolerances.streams = {kind: tolerances.streams[kind]}
     results = [compare(load(ref), answer, tolerances) for ref in references(REPO / "tests" / "golden" / name)]
     best = min(results, key=len)
     return [f"golden: {problem}" for problem in best]
@@ -117,7 +118,7 @@ def main() -> int:
         passes[name] = passes.get(name, 0) + 1
         with np.load(path) as data:
             java, rust = Body.load(data, "java"), Body.load(data, "rust")
-        wrong = against_goldens(name, load(path.parent)) + sending(java, rust)
+        wrong = against_goldens(name, load(path.parent), "bap") + sending(java, rust)
         values = gap = 0
         note = ""
         if name == DRAWN:

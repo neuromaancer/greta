@@ -443,12 +443,17 @@ the 128 names of the lexicon and 11 made-up requests; names that the face librar
 Task 6 done: the lip frames (`src/face/lips.rs`, `src/face/coarticulation.rs`), equal to Java's: none of the 230,414 values
 of the recorded sentences, of every pair of phonemes and of the default tension is off. The longest sentence, 285 frames,
 takes 0.09 ms.
-Task 6 done: the lip frames (`src/face/lips.rs`, `src/face/coarticulation.rs`), equal to Java's: of the 230,414
-values of the recorded sentences, of every pair of phonemes and of the default tension, none is off. The longest
-sentence, 285 frames, takes 0.09 ms.
 Task 7 done: the face frame by frame (`src/face/mod.rs`): the 764 frames of 8 requests in a row equal Java's, all
 15,380 values and every request id; between requests the last frame is held, late frames leave in order, and after more
 than a second the stream goes on at the clock.
 Task 8 done: greta-core sends the face frames on the shadow topic, the message as Java's FAP Sender writes it; next to a
 running Greta (macOS, replayed TTS) 01 gives 121 frames without a gap where Java gives 109. A sentence with a phoneme
 that has no lip targets is refused as a whole.
+Task 9 done: acceptance next to Java (5 passes of the 16 FML, `scripts/capture_stage3.py`, `check_stage3.py`): 80
+requests, 0 problems; 13,350 Rust face frames without a gap. From Java's start, some draw of the planner explains every
+face frame of Java from the 4th of a request on: 11,119 frames, 261,321 values, all equal (`tests/live_faces.rs`). The
+checks of stages 1 and 2 on the same capture and the reference layer (59 tests) pass. Stage 3 is complete.
+- One allowance was added to rule 3 and is counted: Java's performer left out the last key of a face in 5 of 75 requests
+  (`contracts/lip-blender.md`, "Rust core, stage 3: result").
+- **Not verified**: the core next to a running Greta on Windows and Linux (its tests pass there in CI); a real
+  synthesizer; overlapping requests next to a running Greta; phonemes c, h and q, which the core refuses.

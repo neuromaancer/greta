@@ -29,6 +29,7 @@ const LATE: i32 = 25;
 
 /// The face of the agent: one frame every 40 ms from the first request on, whether something moves or not
 /// (`FaceKeyframePerformer`, `LipModel`, `LipBlender`).
+#[derive(Clone)]
 pub struct Face {
     units: AuLibrary,
     lips: LipModel,

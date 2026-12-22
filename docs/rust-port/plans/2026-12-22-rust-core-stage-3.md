@@ -309,11 +309,14 @@ tests `greta-bus/tests/fixtures.rs`, `tests/service.rs`, `tests/live.rs`.
 contracts, `plan.md` §10.
 
 **Interfaces:**
-- `capture_stage3.py --passes N --out DIR`: as `capture_stage2.py`, for the face: per request the Rust core's answer in
-  the format of `tests/golden/`, `both.npz` (number, mask, values and arrival of every face frame of each core),
-  `java.txt` and `rust.txt` (start of the audio, then the messages) for `live_faces.rs`; per pass `stream.npz`, the
-  number and arrival of every face frame of each core, those between requests included.
-- `check_stage3.py DIR`: rules 2 and 4; one line per request, exit status 1 on a problem. Rule 3 is `live_faces.rs`.
+- `capture_stage3.py --passes N --out DIR`: one capture for the checks of all three stages. `DIR/face/<pass>/<fml>/`:
+  the Rust core's answer in the format of `tests/golden/`, `both.npz` (number, mask, values and arrival of every face
+  frame of each core), `java.txt` and `rust.txt` (start of the audio, then the messages) for `live_faces.rs`;
+  `DIR/face/<pass>/stream.npz`: the number and arrival of every face frame of each core, those between requests
+  included; `DIR/body/`: the same as `capture_stage2.py`; `DIR/java-timing.tsv`, `rust-timing.tsv`: the table of
+  `measure_timing.py`, for `check_stage1.py`.
+- `check_stage3.py DIR/face`: rules 2 and 4; one line per request, exit status 1 on a problem. Rule 3 is
+  `live_faces.rs`.
 
 **Acceptance** (decided 2026-12-22, `lip-blender.md`): at least 5 passes of the 16 FML, both cores on the same requests,
 replayed TTS:
@@ -330,12 +333,12 @@ replayed TTS:
 5. **Nothing broken**: `check_stage1.py` and `check_stage2.py` give 0 problems on a capture with the face frames going
    out, and the reference layer passes with the core running.
 
-- [ ] **Step 1:** Tests of `check_stage3.py` on small made-up captures: `accepts_a_steady_stream`, `reports_a_gap`,
+- [x] **Step 1:** Tests of `check_stage3.py` on small made-up captures: `accepts_a_steady_stream`, `reports_a_gap`,
   `reports_a_number_twice`, `reports_late_frames`, `reports_a_golden_problem`. They fail, then pass.
-- [ ] **Step 2:** Show that the check can fail: a build whose upper lip is 2 % wider, and one with a lead of 7 frames,
+- [x] **Step 2:** Show that the check can fail: a build whose upper lip is 2 % wider, and one with a lead of 7 frames,
   both give problems under rule 3 (not committed).
-- [ ] **Step 3:** Run it: Greta with replayed TTS and `greta-core`, 5 passes; then the reference layer; stop both.
-- [ ] **Step 4:** Record the result, with what was **not** verified (Windows and Linux live, a real synthesizer), in the
+- [x] **Step 3:** Run it: Greta with replayed TTS and `greta-core`, 5 passes; then the reference layer; stop both.
+- [x] **Step 4:** Record the result, with what was **not** verified (Windows and Linux live, a real synthesizer), in the
   contracts and `plan.md`; commit the data and docs, push, follow the CI run.
 
 ## Not in this stage

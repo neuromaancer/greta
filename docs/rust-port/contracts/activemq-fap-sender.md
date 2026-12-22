@@ -89,6 +89,13 @@ consumer in the supported configs (**unverified** for external tools).
 (FAP 23–26) ignored (`tests/tolerances.toml`). Not observed: headers other than `content-id`, the command topic,
 idle frames between requests.
 
+## Rust core, stage 3: result
+
+`greta_bus::messages::encode_fap` writes the same headers and body; the core publishes on
+`greta.shadow.semaine.data.synthesis.lowlevel.video.FAP`. Channels and values were compared with Java's messages for 75
+requests on 2026-12-22 (`lip-blender.md`, "Rust core, stage 3: result"). The SEMAINE commands around the frames and the
+dump on standard output are not ported.
+
 ## Known bugs (kept by the port)
 
 The commander ignores the module's host/port; wall-clock `usertime` (the BAP Sender uses Greta's clock); the stdout

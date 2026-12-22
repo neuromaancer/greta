@@ -21,3 +21,11 @@
   of both cores) are not kept in the repository.
 - `java-stage2-timing-2026-12-22.tsv`, `rust-stage2-timing-2026-12-22.tsv`: right after, in the same session, 5 passes
   of `measure_timing.py` (columns of 2026-12-21), judged by `check_stage1.py`: the body frames do not change stage 1.
+- `stage3-2026-12-22.tsv`: the stage-3 acceptance run (face frames), 5 passes of the 16 FML, both cores answering the
+  same requests at the same time (macOS 27.3 arm64, `minimal-headless-activemq`, replayed TTS; `greta-core` of
+  `e9fc54a2`, release build, draws seeded with 1797956054185168000). Captured by
+  `rust/crates/greta-core/scripts/capture_stage3.py`, one row per request written by `check_stage3.py --tsv`: start of
+  the audio on each core's clock (s; `nan` for a laugh), face frames sent for the request, problems. The captures
+  themselves are not kept in the repository.
+- `java-stage3-timing-2026-12-22.tsv`, `rust-stage3-timing-2026-12-22.tsv`: the audio and the feedback of the same
+  requests, written by the same script (columns of 2026-12-21), judged by `check_stage1.py`.
