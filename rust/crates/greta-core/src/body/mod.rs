@@ -72,7 +72,7 @@ impl Body {
     /// When the next frame is due.
     pub fn next_due(&self) -> Option<f64> {
         let next = self.waiting.keys().next()?;
-        Some(f64::from(*next) / FRAMES_PER_SECOND)
+        Some(time_of(*next))
     }
 
     /// Where the head is turned at `now`, in radians, to the left if positive: a channel keeps its last value for good
@@ -89,8 +89,13 @@ impl Body {
 }
 
 /// `Timer.getCurrentFrameNumber`.
-fn current_frame(now: f64) -> i32 {
+pub(crate) fn current_frame(now: f64) -> i32 {
     (now * FRAMES_PER_SECOND) as i32
+}
+
+/// When a frame is due.
+pub(crate) fn time_of(number: i32) -> f64 {
+    f64::from(number) / FRAMES_PER_SECOND
 }
 
 /// The last value of each of the neck's BAP.

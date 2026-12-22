@@ -266,7 +266,7 @@ test `tests/face_units.rs`.
   - lips are taken up to `n + 2`, as the Lip Model's thread does: a later request cannot replace those two frames;
   - when `due` finds the last number more than 25 behind the clock, it goes on from the clock's number, with a log line.
 
-- [ ] **Step 1:** Tests: `the_stream_is_javas` (session `stream`, each request at its clock, in the probe's order:
+- [x] **Step 1:** Tests: `the_stream_is_javas` (session `stream`, each request at its clock, in the probe's order:
   numbers, channels, values, and the id wherever Java's is a request's); `nothing_goes_out_before_the_first_request`;
   `the_last_frame_is_held_between_requests` (10 s after 08: one frame per number, the same values, the same id);
   `a_laugh_changes_nothing` (as the first request: `next_due` stays `None`; later: values and id as before);
@@ -274,9 +274,9 @@ test `tests/face_units.rs`.
   `after_more_than_a_second_the_stream_starts_again_at_the_clock` (an hour late: one frame, the clock's number);
   `without_lips_the_face_is_sent_as_it_is`; `the_mouth_is_halved_while_she_speaks` (`blend`: FAP 5 at −7 with lips at 0
   gives −3, FAP 12 at 200 with lips at 0 and FAP 1 at 500 gives 100). They fail: no function.
-- [ ] **Step 2:** Implement `tick` (`LipBlender.java:126-177`) with the three holds: face until the next one, lips for 5
+- [x] **Step 2:** Implement `tick` (`LipBlender.java:126-177`) with the three holds: face until the next one, lips for 5
   frames after the last, id with them.
-- [ ] **Step 3:** Tests pass; commit `feat(greta-core): the face frame by frame`, push.
+- [x] **Step 3:** Tests pass; commit `feat(greta-core): the face frame by frame`, push.
 
 ### Task 8: Sending the frames
 

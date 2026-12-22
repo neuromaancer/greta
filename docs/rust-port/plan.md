@@ -446,3 +446,6 @@ takes 0.09 ms.
 Task 6 done: the lip frames (`src/face/lips.rs`, `src/face/coarticulation.rs`), equal to Java's: of the 230,414
 values of the recorded sentences, of every pair of phonemes and of the default tension, none is off. The longest
 sentence, 285 frames, takes 0.09 ms.
+Task 7 done: the face frame by frame (`src/face/mod.rs`): the 764 frames of 8 requests in a row equal Java's, all
+15,380 values and every request id; between requests the last frame is held, late frames leave in order, and after more
+than a second the stream goes on at the clock.

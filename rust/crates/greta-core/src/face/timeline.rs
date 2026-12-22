@@ -59,7 +59,7 @@ impl Timeline {
     /// none. Each frame is to be read once, in order (`getAUAPFramesWithIdAt`): a unit that the next key does not set
     /// is cleared after it was read, and the keys before the last one past at `now` are forgotten.
     pub fn read(&mut self, frame: i32, now: f64) -> Option<(Option<String>, ActionUnits)> {
-        if self.keys.last()?.frame < frame {
+        if self.is_over(frame) {
             return None;
         }
         let past = |key: &Key| f64::from(key.frame) < now * 25.0;
@@ -81,6 +81,11 @@ impl Timeline {
         first.units.keep(&second.units);
         let same = first.request == second.request;
         Some((first.request.clone().filter(|_| same), units))
+    }
+
+    /// Whether there is nothing at `frame` or later (`isEmptyAt`).
+    pub fn is_over(&self, frame: i32) -> bool {
+        self.keys.last().is_none_or(|key| key.frame < frame)
     }
 
     /// The units at `frame`: none before the first key and after the last one (`getAUAPFrameAt`).
