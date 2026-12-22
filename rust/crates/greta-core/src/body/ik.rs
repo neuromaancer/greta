@@ -1,6 +1,6 @@
-//! The inverse kinematics of an arm (`ArmIKsolver.java`): two springs from the shoulder, which is fixed, to the elbow and
-//! the wrist, which is drawn to its target until all is still or the loops run out. Only sums, products and square roots
-//! decide how many loops there are, so they are Java's on every platform.
+//! The inverse kinematics of an arm (`ArmIKsolver.java`): two springs from the shoulder, which is fixed, to the elbow
+//! and the wrist, which is drawn to its target until all is still or the loops run out. Only sums, products and square
+//! roots decide how many loops there are, so they are Java's on every platform.
 
 use super::data::Skeleton;
 use crate::math::{Quat, Vec3};

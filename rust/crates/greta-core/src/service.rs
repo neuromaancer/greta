@@ -1,4 +1,4 @@
-//! The core as a service on Greta's bus: FML requests in; audio and `start`/`end` feedback out.
+//! The core as a service on Greta's bus: FML requests in; audio, body frames and `start`/`end` feedback out.
 //!
 //! [`Service`] decides what to publish, on the clock it is given; [`run`] connects it to a [`BusClient`]. One request
 //! is planned at a time, in arrival order, as in Java (`CancelableFMLReceiver`: planning runs in the listener), and
@@ -8,13 +8,17 @@
 //! Planning runs inside [`run`]'s loop, TTS included: with replayed sentences it takes milliseconds. A synthesizer that
 //! takes longer must leave this loop, since Java's callbacks have their own thread and do not wait for it.
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use greta_bus::client::{BusClient, BusError};
-use greta_bus::messages::{Audio, AudioFormat, BusMessage, Topics, encode_audio, encode_feedback};
+use greta_bus::messages::{
+    Audio, AudioFormat, BusMessage, Topics, encode_audio, encode_bap, encode_feedback,
+};
 use greta_bus::requests::Outgoing;
 use greta_tts::worker::Synthesizer;
 
+use crate::body::Body;
+use crate::body::pose::Converter;
 use crate::callbacks::Callbacks;
 use crate::character::Character;
 use crate::draw::Draw;
@@ -30,12 +34,14 @@ pub struct Service {
     tts: Box<dyn Synthesizer>,
     draw: Box<dyn Draw>,
     realizer: Realizer,
+    body: Body,
     callbacks: Callbacks,
     requests: u64,
 }
 
 impl Service {
-    /// A service that publishes on `topics`; `now` is the clock's time.
+    /// A service that publishes on `topics`; `now` is the clock's time. An error if the character's skeleton has no
+    /// arms.
     pub fn new(
         topics: Topics,
         character: Character,
@@ -43,18 +49,20 @@ impl Service {
         tts: Box<dyn Synthesizer>,
         draw: Box<dyn Draw>,
         now: f64,
-    ) -> Service {
+    ) -> Result<Service, String> {
         let realizer = Realizer::new(now, character.libraries.clone());
-        Service {
+        let body = Body::new(Converter::new(character.body.clone())?);
+        Ok(Service {
             topics,
             character,
             voice: voice.to_string(),
             tts,
             draw,
             realizer,
+            body,
             callbacks: Callbacks::default(),
             requests: 0,
-        }
+        })
     }
 
     /// What to publish for a message received. `clock` gives the time in seconds; it is read once the request is
@@ -77,18 +85,26 @@ impl Service {
         }
     }
 
-    /// The feedback due at `now`.
+    /// The feedback and the body frames due at `now`.
     pub fn poll(&mut self, now: f64) -> Vec<Outgoing> {
-        self.callbacks
+        let mut published: Vec<Outgoing> = self
+            .callbacks
             .poll(now)
             .iter()
             .map(|feedback| encode_feedback(&self.topics, feedback))
-            .collect()
+            .collect();
+        let (clock_ms, wall_ms) = ((now * 1000.0) as u64, wall_ms());
+        for (request, frame) in self.body.due(now) {
+            let out = encode_bap(&self.topics, &request, &frame, clock_ms, wall_ms);
+            published.push(out);
+        }
+        published
     }
 
     /// The time after which [`Service::poll`] has something to publish.
     pub fn next_due(&self) -> Option<f64> {
-        self.callbacks.next_due()
+        let due = [self.callbacks.next_due(), self.body.next_due()];
+        due.into_iter().flatten().min_by(f64::total_cmp)
     }
 
     /// Plans and realizes one request (`CancelableFMLReceiver.onMessage`, `Realizer.performSignals`): its audio, then
@@ -117,12 +133,15 @@ impl Service {
             self.tts.as_mut(),
             self.draw.as_mut(),
         )?;
-        let realized = self.realizer.realize(&signals, 0.0, clock())?;
+        let now = clock();
+        let neck_yaw = self.body.neck_yaw(now);
+        let realized = self.realizer.realize(&signals, neck_yaw, now)?;
         let (start, end) = (realized.absolute_start, realized.last_keyframe);
         println!("request {id}: start {start:.3}, end {end:.3}");
 
         let number = self.requests;
         self.requests += 1;
+        self.body.perform(&format!("{id}_{number}"), &realized);
         let mut published: Vec<Outgoing> = realized
             .audio
             .into_iter()
@@ -143,6 +162,12 @@ impl Service {
         );
         Ok(published)
     }
+}
+
+/// The wall clock, which Java writes into its body messages.
+fn wall_ms() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.map_or(0, |now| now.as_millis() as u64)
 }
 
 /// The format Greta gives the TTS's audio (contract `activemq-audio-sender.md`): 16 kHz, 16-bit, mono.
@@ -185,7 +210,8 @@ pub async fn run(
 }
 
 /// How long to sleep before polling: until a millisecond after `due`, since feedback goes out once the clock is past
-/// its time; an hour at most, and when nothing is due (polling then does nothing).
+/// its time, and that brings a frame's number past the rounding of its time; an hour at most, and when nothing is due
+/// (polling then does nothing).
 fn wait(due: Option<f64>, now: f64) -> Duration {
     const HOUR: f64 = 3600.0;
     let seconds = due.map_or(HOUR, |due| (due - now + 0.001).clamp(0.0, HOUR));

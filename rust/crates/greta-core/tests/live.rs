@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::{fml, repo};
 use greta_bus::client::BusClient;
+use greta_bus::frames::ParamFrame;
 use greta_bus::messages::{Audio, BusMessage, Feedback, FeedbackKind, Topics};
 use greta_bus::requests::{RequestId, fml_request};
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -49,30 +50,45 @@ async fn core() -> Child {
 }
 
 async fn listen(topics: Topics) -> BusClient {
-    let subscribe = [topics.audio.clone(), topics.feedback.clone()];
+    let subscribe = [
+        topics.audio.clone(),
+        topics.bap.clone(),
+        topics.feedback.clone(),
+    ];
     BusClient::connect(BROKER, topics, &subscribe)
         .await
         .unwrap()
 }
 
-/// The audio and the feedback of request `id`, until its `end`.
-async fn until_end(bus: &mut BusClient, id: &RequestId) -> (Vec<Audio>, Vec<Feedback>) {
-    let (mut audio, mut feedback) = (Vec::new(), Vec::new());
+/// What a core answered to one request.
+#[derive(Default)]
+struct Answer {
+    audio: Vec<Audio>,
+    body: Vec<ParamFrame>,
+    feedback: Vec<Feedback>,
+}
+
+/// The answer to request `id`, until nothing came for half a second after its `end`: Java's last frame may follow it.
+async fn answer(bus: &mut BusClient, id: &RequestId) -> Answer {
+    let mut answer = Answer::default();
     loop {
-        let message = timeout(Duration::from_secs(30), bus.next())
-            .await
-            .expect("no message within 30 s")
-            .expect("connection closed")
-            .unwrap();
-        match message {
-            BusMessage::Audio(a) if a.request_id == id.as_str() => audio.push(a),
-            BusMessage::Feedback(f) if f.request_id == id.as_str() => {
-                let ended = f.kind != FeedbackKind::Start;
-                feedback.push(f);
-                if ended {
-                    return (audio, feedback);
-                }
+        let ended = answer
+            .feedback
+            .iter()
+            .any(|f| f.kind != FeedbackKind::Start);
+        let patience = Duration::from_millis(if ended { 500 } else { 30_000 });
+        let message = match timeout(patience, bus.next()).await {
+            Err(_) if ended => return answer,
+            message => message
+                .expect("no message within 30 s")
+                .expect("connection closed"),
+        };
+        match message.unwrap() {
+            BusMessage::Audio(a) if a.request_id == id.as_str() => answer.audio.push(a),
+            BusMessage::Bap { request_id, frames } if request_id == id.as_str() => {
+                answer.body.extend(frames);
             }
+            BusMessage::Feedback(f) if f.request_id == id.as_str() => answer.feedback.push(f),
             _ => {}
         }
     }
@@ -80,7 +96,7 @@ async fn until_end(bus: &mut BusClient, id: &RequestId) -> (Vec<Audio>, Vec<Feed
 
 #[tokio::test]
 #[ignore = "needs Greta running minimal-headless-activemq"]
-async fn shadow_01_has_java_audio_and_ends() {
+async fn shadow_01_has_java_audio_body_and_end() {
     let _core = core().await;
     let mut java = listen(Topics::default()).await;
     let mut rust = listen(Topics::shadow()).await;
@@ -91,12 +107,18 @@ async fn shadow_01_has_java_audio_and_ends() {
     let id = RequestId::new(&format!("rscore{nanos:x}")).unwrap();
     let request = fml_request(java.topics(), &id, &fml("01-salutation")).unwrap();
     java.send(request).await.unwrap();
-    let ((java_audio, java_feedback), (audio, feedback)) =
-        tokio::join!(until_end(&mut java, &id), until_end(&mut rust, &id));
+    let (java, rust) = tokio::join!(answer(&mut java, &id), answer(&mut rust, &id));
 
-    assert_eq!((java_audio.len(), audio.len()), (1, 1));
-    assert!(audio[0].pcm == java_audio[0].pcm, "not Java's audio bytes");
-    assert_eq!(audio[0].format, java_audio[0].format);
+    let (audio, feedback) = (rust.audio, rust.feedback);
+    assert_eq!((java.audio.len(), audio.len()), (1, 1));
+    assert!(audio[0].pcm == java.audio[0].pcm, "not Java's audio bytes");
+    assert_eq!(audio[0].format, java.audio[0].format);
+
+    // A start 20 ms into a frame loses some; the frames themselves are compared by scripts/check_stage2.py.
+    let (frames, java_frames) = (rust.body.len(), java.body.len());
+    println!("body frames: Rust {frames}, Java {java_frames}");
+    assert!(frames.abs_diff(java_frames) <= 2 && java_frames > 50);
+    assert!(rust.body.is_sorted_by_key(|frame| frame.number));
 
     let kinds: Vec<_> = feedback.iter().map(|f| &f.kind).collect();
     assert_eq!(kinds, [&FeedbackKind::Start, &FeedbackKind::End]);
@@ -105,7 +127,7 @@ async fn shadow_01_has_java_audio_and_ends() {
     println!(
         "end - start: Rust {} ms, Java {} ms; start {late:.0} ms after the audio",
         length(&feedback),
-        length(&java_feedback)
+        length(&java.feedback)
     );
     // Acceptance rule 3 of the timing contract; rule 2 (the length) is measured over several passes.
     assert!((0.0..=40.0).contains(&late), "start {late} ms after audio");

@@ -22,14 +22,20 @@ struct Bench {
 
 impl Bench {
     fn new(tts: Replay) -> Bench {
+        Bench::drawing(tts, 1)
+    }
+
+    /// One whose planner draws by `seed`.
+    fn drawing(tts: Replay, seed: u64) -> Bench {
         let service = Service::new(
             Topics::shadow(),
             camille(),
             VOICE,
             Box::new(tts),
-            Box::new(RandomDraw::new(1)),
+            Box::new(RandomDraw::new(seed)),
             0.0,
-        );
+        )
+        .unwrap();
         Bench {
             service,
             now: Cell::new(10.0),
@@ -78,15 +84,30 @@ fn audio(message: &BusMessage) -> &Audio {
     }
 }
 
-/// `(request, kind)` of each message, all feedback.
+/// The numbers of the body frames of `request`, one a message, in order.
+fn frames(request: &str, messages: &[BusMessage]) -> Vec<i32> {
+    messages
+        .iter()
+        .filter_map(|message| match message {
+            BusMessage::Bap { request_id, frames } if request_id == request => {
+                assert_eq!(frames.len(), 1);
+                Some(frames[0].number)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// `(request, kind)` of each feedback; the others are body frames.
 fn kinds(messages: &[BusMessage]) -> Vec<(&str, FeedbackKind)> {
     messages
         .iter()
-        .map(|message| match message {
+        .filter_map(|message| match message {
             BusMessage::Feedback(Feedback {
                 request_id, kind, ..
-            }) => (request_id.as_str(), kind.clone()),
-            other => panic!("not feedback: {other:?}"),
+            }) => Some((request_id.as_str(), kind.clone())),
+            BusMessage::Bap { .. } => None,
+            other => panic!("neither feedback nor body frame: {other:?}"),
         })
         .collect()
 }
@@ -130,11 +151,12 @@ fn a_spoken_request_gives_javas_audio_then_start_and_end() {
         .collect();
     assert_eq!(sha, recorded["audio_sha256"].as_str().unwrap());
 
-    let feedback = bench.play_to_the_end();
+    let mut feedback = bench.play_to_the_end();
     assert_eq!(
         kinds(&feedback),
         [("r1", FeedbackKind::Start), ("r1", FeedbackKind::End)]
     );
+    feedback.retain(|message| matches!(message, BusMessage::Feedback(_)));
     let BusMessage::Feedback(end) = &feedback[1] else {
         unreachable!()
     };
@@ -233,6 +255,84 @@ fn the_request_id_is_the_roots_then_the_headers_then_a_default() {
     }
 }
 
+/// 04 lasts 26 frames in Java. The clock is at 10.0 s, frame 250, when the request is received.
+#[test]
+fn body_frames_go_out_on_their_time() {
+    let mut bench = Bench::new(tts());
+    let audio_only = bench.receive(&request("r1", "04-geste-battement"));
+    assert!(frames("r1", &audio_only).is_empty());
+    assert_eq!(bench.service.next_due(), Some(10.0));
+    assert_eq!(frames("r1", &bench.poll_at(10.001)), [250]);
+    assert_eq!(bench.service.next_due(), Some(10.04));
+    assert!(frames("r1", &bench.poll_at(10.03)).is_empty());
+    assert_eq!(frames("r1", &bench.poll_at(10.09)), [251, 252]);
+    let rest = frames("r1", &bench.play_to_the_end());
+    let expected: Vec<i32> = (253..253 + rest.len() as i32).collect();
+    assert_eq!(rest, expected);
+    assert_eq!(bench.service.next_due(), None);
+}
+
+/// How many frames of `request` come before its first one that turns the neck.
+fn still_frames(bench: &mut Bench, request: &str) -> usize {
+    let mut still = 0;
+    loop {
+        let due = bench
+            .service
+            .next_due()
+            .expect("a frame that turns the neck");
+        for message in bench.poll_at(due + 0.001) {
+            match message {
+                BusMessage::Bap { request_id, frames } if request_id == request => {
+                    if frames[0].value(52).is_some() {
+                        return still;
+                    }
+                    still += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Known bug 4 of `behavior-realizer-body.md`: once a gaze finds the neck turned to the right, as the head of 07's
+/// boundary turns it after 3.4 s, the head starts 0.05 s earlier with every gaze, so that one frame less sets nothing.
+#[test]
+fn a_gaze_looks_at_the_neck() {
+    // Of the boundary's heads, 8 draws one to the right.
+    let mut bench = Bench::drawing(tts(), 8);
+    bench.now.set(10.013);
+    bench.receive(&request("r1", "07-emotion-tristesse"));
+    assert_eq!(still_frames(&mut bench, "r1"), 2);
+    bench.poll_at(13.493);
+    bench.receive(&request("r2", "15-regard"));
+    // Its first frame has the number of the last one of r1: it does not go out.
+    assert_eq!(still_frames(&mut bench, "r2"), 0);
+    bench.play_to_the_end();
+    bench.now.set(30.013);
+    bench.receive(&request("r3", "15-regard"));
+    assert_eq!(still_frames(&mut bench, "r3"), 1);
+}
+
+/// 06 has only speech and a face: its body frames set nothing, but they go out. At its end the planner may draw a head
+/// for the boundary, as this one does.
+#[test]
+fn speech_only_request_sends_empty_frames() {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("r1", "06-emotion-joie"));
+    let mut empty = 0;
+    for message in bench.play_to_the_end() {
+        if let BusMessage::Bap { frames, .. } = message {
+            assert_eq!(frames[0].values.len(), 295);
+            let mut set = (1..=295).filter(|channel| frames[0].value(*channel).is_some());
+            match set.next() {
+                None => empty += 1,
+                Some(first) => assert!(first >= 51 && set.all(|channel| channel <= 71)),
+            }
+        }
+    }
+    assert!(empty > 50, "{empty}");
+}
+
 /// Each request gets its own number in `content-id`, as `IDProvider` gives.
 #[test]
 fn requests_are_numbered() {
@@ -248,6 +348,23 @@ fn requests_are_numbered() {
     let (first, second) = (content_id("a"), content_id("a"));
     assert!(first.starts_with("a_") && second.starts_with("a_"));
     assert_ne!(first, second);
+}
+
+/// A body message has its request's number too, then the wall clock's time (`BAPSender.java:56`).
+#[test]
+fn a_body_message_tells_both_clocks() {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("a", "04-geste-battement"));
+    bench.receive(&request("b", "04-geste-battement"));
+    let out = &bench.service.poll(10.0)[0];
+    let header = |wanted: &str| {
+        let header = out.headers.iter().find(|(name, _)| name == wanted);
+        header.unwrap().1.clone()
+    };
+    assert_eq!(header("usertime"), "10000");
+    let wall = header("content-creation-time");
+    assert!(wall.parse::<u64>().unwrap() > 1_700_000_000_000, "{wall}");
+    assert_eq!(header("content-id"), format!("b_1{wall}"));
 }
 
 /// The clock is read after planning, which includes the TTS: the request starts when it is ready to play.

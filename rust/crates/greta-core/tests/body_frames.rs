@@ -55,8 +55,8 @@ fn assert_same(at: &str, rust: &[ParamFrame], request: &Request) -> (usize, usiz
     (compared, off)
 }
 
-/// Plays the session through one realizer; how many values were compared. Where they were recorded, on macOS, all of them
-/// are equal; elsewhere a few may be 1 off, but not so many as if they were rounded otherwise.
+/// Plays the session through one realizer; how many values were compared. Where they were recorded, on macOS, all of
+/// them are equal; elsewhere a few may be 1 off, but not so many as if they were rounded otherwise.
 fn compare(name: &str) -> usize {
     let character = camille();
     let converter = Converter::new(character.body).unwrap();

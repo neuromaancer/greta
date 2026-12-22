@@ -169,9 +169,9 @@ impl Converter {
             .collect()
     }
 
-    /// The joints that the pose names, or its three angles spread over the spine (`getTorse`). Known bugs, kept: an angle
-    /// without direction turns to the right, backward or to the right side; the vertical one goes as far as the lateral
-    /// one may, and lacks the 0.45 of the two others.
+    /// The joints that the pose names, or its three angles spread over the spine (`getTorse`). Known bugs, kept: an
+    /// angle without direction turns to the right, backward or to the right side; the vertical one goes as far as the
+    /// lateral one may, and lacks the 0.45 of the two others.
     pub fn torso(&self, torso: &TorsoPose) -> Joints {
         if !torso.rotations.is_empty() {
             return torso.rotations.iter().copied().collect();

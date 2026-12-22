@@ -13,12 +13,12 @@ use crate::realizer::{Keyframe, Part};
 
 /// How many BAP a frame has, `null_bap` aside.
 const BAPS: usize = 295;
-const FRAMES_PER_SECOND: f64 = 25.0;
+pub(super) const FRAMES_PER_SECOND: f64 = 25.0;
 const FRAME: f64 = 1.0 / FRAMES_PER_SECOND;
 /// Of two keyframes of the same part closer than this, the second is left out.
 const TOO_CLOSE: f64 = 0.01;
 /// The BAP's unit: 10⁻⁵ rad.
-const PER_RADIAN: f64 = 100_000.0;
+pub(super) const PER_RADIAN: f64 = 100_000.0;
 
 /// The joints of one part of the body at one time, and how to get there from the pose before.
 struct KeyPose {
@@ -104,9 +104,9 @@ fn kept<'a, P>(
     kept
 }
 
-/// The frames of `keyframes`, whose offsets count from `start` on Greta's clock: one every 40 ms from the first keyframe
-/// to the last, whatever they move, and one more. A number comes twice when the steps round so: the last one counts
-/// (known bug 1 of the contract).
+/// The frames of `keyframes`, whose offsets count from `start` on Greta's clock: one every 40 ms from the first
+/// keyframe to the last, whatever they move, and one more. A number comes twice when the steps round so: the last one
+/// counts (known bug 1 of the contract).
 pub fn frames(converter: &Converter, keyframes: &[Keyframe], start: f64) -> Vec<ParamFrame> {
     let [first, .., last] = keyframes else {
         return Vec::new();

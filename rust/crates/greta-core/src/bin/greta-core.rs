@@ -81,16 +81,17 @@ async fn serve(args: Args) -> Result<(), String> {
         }),
         Box::new(draw),
         clock(),
-    );
+    )?;
     let address = format!("{}:{}", args.host, args.port);
     let subscribe = [topics.fml.clone(), topics.cancel.clone()];
     let mut bus = BusClient::connect(&address, topics.clone(), &subscribe)
         .await
         .map_err(|e| format!("cannot connect to {address}: {e}"))?;
     println!(
-        "greta-core on {address}: replaying TTS from {}, publishing on /topic/{} and /topic/{}",
+        "greta-core on {address}: replaying TTS from {}, publishing on /topic/{}, /topic/{} and /topic/{}",
         store.display(),
         topics.audio,
+        topics.bap,
         topics.feedback
     );
     run(&mut bus, &mut service, &clock)

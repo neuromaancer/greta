@@ -294,23 +294,25 @@ checking.
 `tests/service.rs`, `greta-bus/src/messages.rs`.
 
 **Interfaces:**
-- Produces: `Body::new(converter: Converter) -> Body`; `Body::perform(&mut self, request: &str, keyframes: &[Keyframe])`
+- Produces: `Body::new(converter: Converter) -> Body`; `Body::perform(&mut self, request: &str, realized: &Realized)`
   (blend: replaces the frames of the same number); `Body::due(&mut self, now: f64) -> Vec<(String, ParamFrame)>` (numbers
   ≤ `(int)(now · 25)`, in order; those at or below the last one sent are dropped); `Body::next_due(&self) ->
   Option<f64>` (first number / 25); `Body::neck_yaw(&self, now: f64) -> f64` (the seven torsions, tilts and rolls of the
   frames due, combined as `GazeKeyframeGenerator.java:311-342`);
-  `greta_bus::messages::encode_bap(topics: &Topics, request_id: &str, frame: &ParamFrame, clock_ms: u64, wall_ms: u64)
-  -> Outgoing`.
+  `greta_bus::messages::encode_bap(topics: &Topics, request: &str, frame: &ParamFrame, clock_ms: u64, wall_ms: u64)
+  -> Outgoing`, `request` with its number (`fx03_2`). `Service::new` returns a `Result`: a skeleton may lack an arm.
 - `Service::poll` sends feedback and due frames; `Service::next_due` is the earlier of the two.
 - The SEMAINE command messages that Java sends around each frame are **not** sent: no known consumer (`plan.md:53`);
   whether the switched core needs them is decided at step 8.
 
-- [ ] **Step 1:** Tests: `bap_message_is_javas` (headers and body of a captured message of `greta-bus`'s fixtures, times
+- [x] **Step 1:** Tests: `bap_message_is_javas` (headers and body of a captured message of `greta-bus`'s fixtures, times
   aside); `frames_leave_when_due`; `late_frames_leave_in_order`; `a_sent_number_is_never_sent_again`;
   `overlap_replaces_the_same_numbers` and `overlap_gaze_loses_its_latency` (sessions `overlap-*`, against the fixture's
   whole stream); `speech_only_request_sends_empty_frames` (06: all-zero masks). They fail: nothing sends frames.
-- [ ] **Step 2:** Implement; the frames are computed inside `handle`, before its messages go out (Task 7 has the cost).
-- [ ] **Step 3:** Tests pass; extend `tests/live.rs` (ignored test) to expect BAP on the shadow topic; commit
+- [x] **Step 2:** Implement; the frames are computed inside `handle`, before its messages go out (Task 7 has the cost).
+- `speech_only_request_sends_empty_frames`: the planner may draw a head for the boundary at the end of 06, so that the last
+  frames may set the neck; nothing else.
+- [x] **Step 3:** Tests pass; extend `tests/live.rs` (ignored test) to expect BAP on the shadow topic; commit
   `feat(greta-core): body frames on the shadow topic`, push.
 
 ### Task 9: Acceptance next to Java

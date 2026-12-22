@@ -412,3 +412,5 @@ Task 6 done: the arm's inverse kinematics (`src/body/ik.rs`), with Java's number
 the rotations of head, torso and hands (`src/body/pose.rs`), whose values are compared with the frames of task 7.
 Task 7 done: the BAP frames of a request (`src/body/frames.rs`): Java's numbers, channels and values for all the recorded
 requests it is compared on, computed in less than 1 ms each.
+Task 8 done: `greta-core` sends each frame when it is due on `greta.shadow.BAP`, in Java's message; requests that overlap
+and the gaze that looks at the neck behave as in Java. Next to a running Greta, 01 gave 110 frames on both sides.

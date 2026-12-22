@@ -354,6 +354,28 @@ pub fn encode_audio(topics: &Topics, audio: &Audio, number: u64) -> Outgoing {
     outgoing(&topics.audio, headers, audio.pcm.clone())
 }
 
+/// The message of the BAP Sender for one frame. `request` is the request's id with its number, as Java's `ID` prints it
+/// (`fx03_2`); `clock_ms` is Greta's clock and `wall_ms` the wall clock, which Java puts right behind the id.
+pub fn encode_bap(
+    topics: &Topics,
+    request: &str,
+    frame: &ParamFrame,
+    clock_ms: u64,
+    wall_ms: u64,
+) -> Outgoing {
+    let headers = [
+        ("content-id", format!("{request}{wall_ms}")),
+        ("datatype", "BAP".to_string()),
+        ("content-type", "utterance".to_string()),
+        ("source", "Greta".to_string()),
+        ("event", "single".to_string()),
+        ("usertime", clock_ms.to_string()),
+        ("content-creation-time", wall_ms.to_string()),
+    ];
+    let body = frames::encode(std::slice::from_ref(frame));
+    outgoing(&topics.bap, headers, body.into_bytes())
+}
+
 /// The message of the BML Callbacks Sender for `feedback`: headers only, an empty text body.
 pub fn encode_feedback(topics: &Topics, feedback: &Feedback) -> Outgoing {
     let headers = [

@@ -65,8 +65,8 @@ impl Skeleton {
     }
 }
 
-/// `IKSkeletonParser`: `<bones>`, each placed relative to its parent, and `<bonehierarchy>`. The rotations are not read,
-/// as in Java.
+/// `IKSkeletonParser`: `<bones>`, each placed relative to its parent, and `<bonehierarchy>`. The rotations are not
+/// read, as in Java.
 fn read_skeleton(root: Node) -> Result<Skeleton, String> {
     let items = |list: &'static str, item: &'static str| {
         elements(root)

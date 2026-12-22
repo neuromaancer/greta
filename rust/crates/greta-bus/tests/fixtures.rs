@@ -8,7 +8,8 @@ use async_stomp::{FromServer, Message};
 use bytes::BytesMut;
 use greta_bus::frames;
 use greta_bus::messages::{
-    AudioFormat, BusMessage, Command, Feedback, FeedbackKind, Topics, encode_audio, encode_feedback,
+    AudioFormat, BusMessage, Command, Feedback, FeedbackKind, Topics, encode_audio, encode_bap,
+    encode_feedback,
 };
 use greta_bus::requests::{Outgoing, RequestId, fml_request};
 use greta_bus::stomp::{decode_frame, send_frame};
@@ -341,6 +342,24 @@ fn encoders_round_trip_captured_frames() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn bap_message_is_javas() {
+    let BusMessage::Bap { frames, .. } = message("bap.stomp") else {
+        panic!("not BAP")
+    };
+    let (headers, body) = sent_by_greta("bap.stomp");
+    assert_eq!(headers.len(), 7, "{headers:?}");
+    // The request, its number (2) and the wall clock's time; `usertime` is on Greta's clock.
+    let sent = encode_bap(
+        &Topics::default(),
+        "fx03_2",
+        &frames[0],
+        13730,
+        1797772003299,
+    );
+    assert_eq!(sorted(sent), ("/topic/BAP".to_string(), headers, body));
 }
 
 #[test]
