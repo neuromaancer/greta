@@ -11,6 +11,11 @@ struct Key {
     request: Option<String>,
 }
 
+/// How far ahead of the clock a `replace` takes the face it goes to neutral from (`frameDelay`), and has it there
+/// (`RESET_DURATION_IN_FRAME_NUM`).
+const TAKEN: i32 = 5;
+const NEUTRAL: i32 = 10;
+
 /// Keys in the order of their frames, at most one a frame.
 #[derive(Debug, Clone, Default)]
 pub struct Timeline {
@@ -53,6 +58,26 @@ impl Timeline {
                 }
             }
         }
+    }
+
+    /// The keys of a request in place of all that are there (`FaceKeyframePerformer.updateAUs`): the face that they
+    /// would show goes to neutral, and the new ones are blended into that. `now` is the number of the frame at the
+    /// clock. The way to neutral is the new request's; in Java it is nobody's.
+    pub fn replace(&mut self, now: i32, keys: Vec<(i32, ActionUnits)>, request: &str) {
+        let shown = self.at(now + TAKEN);
+        self.keys.clear();
+        if shown.is_empty() && keys.is_empty() {
+            return;
+        }
+        let mut neutral = ActionUnits::default();
+        for slot in 0..ActionUnits::SLOTS {
+            if shown.marked(slot).is_some() {
+                neutral.apply(slot, 0);
+            }
+        }
+        let away = vec![(now + TAKEN, shown), (now + NEUTRAL, neutral)];
+        self.blend(away, Some(request));
+        self.blend(keys, Some(request));
     }
 
     /// The units at `frame`, and their request; `None` after the last key. Between the keys of two requests there is

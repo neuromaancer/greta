@@ -163,9 +163,9 @@ cancel of another one comes survives it (observed, 4 of 4).
 
 Found while porting the body, all about its fade: it begins with the first frame that can still go out. In Java it
 counts from the request's first frame, which is out already half of the time; the first step is then a double one. A
-fade that comes during another one starts from where the body is, since both at once would go nearly twice as fast. And a
-`blend` or `append` that comes during a fade, HALT and OVERLAP included, leaves it the channels it does not set itself;
-otherwise a cancel followed at once by a request without a gesture would leave the arms half way.
+fade that comes during another one starts from where the body is, since both at once would go nearly twice as fast. And
+a `blend` or `append` that comes during a fade, HALT and OVERLAP included, leaves it the channels it does not set
+itself; otherwise a cancel followed at once by a request without a gesture would leave the arms half way.
 
 Unchanged from stage 1: ids with `stop` or `renew` are refused. New: the rest gesture of the cancel, only that one;
 rest gestures in FML stay refused.
@@ -183,8 +183,9 @@ Both cores next to each other on the same messages, as in stages 1 to 3, the sce
    ± 1 of what Java's rule gives for the request's own keyframes (the two planners draw differently, as in stage 2),
    except the channels of bugs 3 and 4, which are 0. The fade is checked by unit tests against its formula; live, the
    elbow of 04 and 11, held when they are cancelled, goes back in ten equal steps, ± 1.
-5. Face and lips: 10 frames after a cancel at the latest every channel is 0, and stays so until another request moves
-   it.
+5. Face and lips: 10 frames after a cancel at the latest every channel of a frame is 0 or not set, and stays so until
+   another request moves it; those that were set when the cancel came are 0. The others are not touched, as in Java
+   without a cancel (known bug 2 of `face-keyframe-performer.md`): the eyes of 07 once they have looked down.
 6. The checks of stages 1 to 3 and the 59 tests of the reference layer pass unchanged, tolerances included.
 
 ## Decisions (2026-12-22)

@@ -60,8 +60,8 @@ pub struct Request {
     pub start: f64,
     /// How it joins the ones before.
     pub mode: Mode,
-    /// None for `rest`, what a cancel plays, which Java makes without a BML. From the BML, with what it cannot carry put back: the name of a gaze, the TMP of a face, the start of 12's
-    /// second speech. A speech has no audio.
+    /// None for `rest`, what a cancel plays, which Java makes without a BML. From the BML, with what it cannot carry put
+    /// back: the name of a gaze, the TMP of a face, the start of 12's second speech. A speech has no audio.
     pub signals: Vec<Signal>,
     /// Per speech, its offset and its phonemes: type and seconds.
     pub phonemes: Vec<(f64, Vec<(String, f64)>)>,
@@ -98,8 +98,8 @@ pub fn session(name: &str) -> Vec<Request> {
     requests
 }
 
-/// The requests of `stream` or `modes`, and what the lip blender gave out, each frame with the request it was sent for; `None`
-/// when Java made up an id.
+/// The requests of `stream` or `modes`, and what the lip blender gave out, each frame with the request it was sent for;
+/// `None` when Java made up an id.
 pub fn stream(name: &str) -> (Vec<Request>, Vec<(Option<String>, ParamFrame)>) {
     let mut reader = FrameReader::default();
     let mut id = None;

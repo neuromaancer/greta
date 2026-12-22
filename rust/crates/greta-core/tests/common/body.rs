@@ -19,8 +19,9 @@ pub struct Request {
     pub start: f64,
     /// How it joins the ones before.
     pub mode: Mode,
-    /// None for `rest`, what a cancel plays, which Java makes without a BML. From the BML, so with its rounded times and expressivity, as Java had them. A speech has no audio, and no
-    /// start (0): the second one of 12 starts at `s1:end+0.3`, which nothing here resolves.
+    /// None for `rest`, what a cancel plays, which Java makes without a BML. From the BML, so with its rounded times and
+    /// expressivity, as Java had them. A speech has no audio, and no start (0): the second one of 12 starts at
+    /// `s1:end+0.3`, which nothing here resolves.
     pub signals: Vec<Signal>,
     pub throws: bool,
     /// The offsets of the first and the last keyframe, of any modality.

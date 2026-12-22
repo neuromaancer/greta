@@ -8,11 +8,14 @@ use common::face::{Request, phonemes, session, stream};
 use greta_bus::frames::ParamFrame;
 use greta_core::face::units::Fap;
 use greta_core::face::{Face, blend};
+use greta_core::mode::{Mode, Reaction};
 use greta_core::realizer::{Realized, Realizer};
 use greta_core::signals::{Expressive, Modality, Signal};
 use greta_core::speech::Spoken;
 
 type Frames = Vec<(String, ParamFrame)>;
+
+const REPLACE: Mode = Mode::Replace(Reaction::None);
 
 fn face() -> Face {
     let camille = camille();
@@ -23,8 +26,19 @@ fn realizer() -> Realizer {
     Realizer::new(0.0, camille().libraries)
 }
 
-/// What the realizer makes of a recorded request, its phonemes put back.
+/// What the realizer makes of a recorded request.
 fn realized(realizer: &mut Realizer, request: &Request) -> Realized {
+    if request.name == "rest" {
+        return realizer.rest(request.clock);
+    }
+    let (signals, mode) = (signals(request), request.mode);
+    realizer
+        .compose(&signals, mode, 0.0, request.clock)
+        .unwrap()
+}
+
+/// The signals of a recorded request, its phonemes put back.
+fn signals(request: &Request) -> Vec<Signal> {
     let mut signals = request.signals.clone();
     let mut spoken = request.phonemes.iter();
     for speech in signals
@@ -39,7 +53,7 @@ fn realized(realizer: &mut Realizer, request: &Request) -> Realized {
         });
     }
     assert!(spoken.next().is_none(), "{}", request.name);
-    realizer.realize(&signals, 0.0, request.clock).unwrap()
+    signals
 }
 
 /// Asks for the frames 13 ms into each frame from the first to the last number.
@@ -52,10 +66,14 @@ fn numbers(frames: &Frames) -> Vec<i32> {
     frames.iter().map(|(_, frame)| frame.number).collect()
 }
 
+fn recorded(name: &str) -> Request {
+    let request = session("pass1").into_iter().find(|r| r.name == name);
+    request.unwrap()
+}
+
 /// A request of `pass1`, performed at its time; and that time's number.
 fn performed(face: &mut Face, name: &str) -> i32 {
-    let request = session("pass1").into_iter().find(|r| r.name == name);
-    let request = request.unwrap();
+    let request = recorded(name);
     face.perform(name, &realized(&mut realizer(), &request));
     (request.start * 25.0) as i32
 }
@@ -80,7 +98,18 @@ fn laugh() -> Realized {
 /// first request before the frame of its start, each other one after it.
 #[test]
 fn the_stream_is_javas() {
-    let (requests, java) = stream("stream");
+    assert_stream("stream", 15_000);
+}
+
+/// With requests that replace the one before, or come after it, and what a cancel plays; none that goes to neutral has
+/// lips that Java would let go on. The frames on the way there are the new request's here, in Java nobody's.
+#[test]
+fn modes_match_java() {
+    assert_stream("modes", 16_000);
+}
+
+fn assert_stream(name: &str, least: usize) {
+    let (requests, java) = stream(name);
     let (mut face, mut realizer) = (face(), realizer());
     let mut rust = Frames::new();
     let mut next = (requests[0].clock * 25.0) as i32;
@@ -102,7 +131,11 @@ fn the_stream_is_javas() {
         let at = format!("frame {} of {id}", java.number);
         assert_eq!(frame.number, java.number);
         // Between the faces of two requests Java makes an id up; here it stays the one before.
-        let expected = java_id.as_ref().unwrap_or(previous);
+        let expected = match java_id {
+            Some(java_id) => java_id,
+            None if name == "stream" => previous,
+            None => id,
+        };
         assert_eq!(id, expected, "{at}");
         previous = id;
         for (fap, pair) in (1..).zip(frame.values.iter().zip(&java.values)) {
@@ -117,7 +150,7 @@ fn the_stream_is_javas() {
         }
     }
     println!("{off} of {values} values 1 unit off");
-    assert!(values > 15_000 && off * 100 <= values, "{off} of {values}");
+    assert!(values > least && off * 100 <= values, "{off} of {values}");
 }
 
 #[test]
@@ -242,4 +275,280 @@ fn the_mouth_is_halved_while_she_speaks() {
     lips[12] = Some(50);
     lips[1] = Some(1000);
     assert_eq!(blend(&face, &lips)[12], Some(50));
+}
+
+/// The FAPs that the lips have a part in.
+const LIPS: [usize; 28] = [
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 41, 42, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60,
+    61, 62, 63,
+];
+
+/// The clock 13 ms into a frame.
+fn clock(number: i32) -> f64 {
+    f64::from(number) * 0.04 + 0.013
+}
+
+fn cancel(face: &mut Face, number: i32) {
+    face.perform("cancel", &realizer().rest(clock(number)));
+}
+
+/// What a client shows after each frame: a FAP that a frame does not set stays.
+fn shown(frames: &Frames) -> Vec<Vec<i32>> {
+    let mut stands = vec![0; 69];
+    let mut shown = Vec::new();
+    for (_, frame) in frames {
+        for (value, new) in stands.iter_mut().zip(&frame.values) {
+            *value = new.unwrap_or(*value);
+        }
+        shown.push(stands.clone());
+    }
+    shown
+}
+
+/// What it shows of the lips, and of FAP 1, how much they count.
+fn mouth(shown: &[i32]) -> Vec<i32> {
+    let faps = std::iter::once(&1).chain(&LIPS);
+    faps.map(|fap| shown[fap - 1]).collect()
+}
+
+fn is_neutral(values: &[i32]) -> bool {
+    values.iter().all(|value| *value == 0)
+}
+
+#[test]
+fn a_cancel_brings_the_face_to_neutral() {
+    let mut face = face();
+    let first = performed(&mut face, "08-1");
+    let at = first + 25;
+    let mut frames = play(&mut face, first..=at);
+    cancel(&mut face, at);
+    frames.extend(play(&mut face, at + 1..=at + 35));
+    let shown = &shown(&frames)[25..];
+    assert_eq!(shown.len(), 36);
+    for (i, shown) in shown.iter().enumerate().skip(10) {
+        assert!(is_neutral(shown), "frame {i}: {shown:?}");
+    }
+    assert!(frames[26..].iter().filter(|(id, _)| id == "cancel").count() >= 33);
+    // The part of the lips takes longer.
+    let faps = (1..=69).filter(|fap| *fap != 1 && !LIPS.contains(fap));
+    let mut moved = 0;
+    for fap in faps.filter(|fap| shown[0][fap - 1].abs() > 10) {
+        let values: Vec<i32> = shown[..=6].iter().map(|s| s[fap - 1]).collect();
+        assert!(values[4] != 0 && values[6] == 0, "FAP {fap}: {values:?}");
+        let towards = values[1..].windows(2);
+        assert!(
+            towards.into_iter().all(|v| v[1].abs() <= v[0].abs()),
+            "FAP {fap}: {values:?}"
+        );
+        moved += 1;
+    }
+    assert!(moved > 3, "{moved}");
+}
+
+/// Every request, cancelled at any moment. What the face no longer sets by itself by then stays, with or without a
+/// cancel (known bug 2 of `face-keyframe-performer.md`): the eyes of 07 once they have looked down.
+#[test]
+fn a_cancel_leaves_nothing() {
+    for request in session("pass1") {
+        for after in [1, 7, 20, 45, 80, 120, 170] {
+            let mut face = face();
+            let first = performed(&mut face, &request.name);
+            let at = first + after;
+            let before = play(&mut face, first..=at);
+            cancel(&mut face, at);
+            let frames = play(&mut face, at + 1..=at + 60);
+            let ended = before.last().is_some_and(|(_, frame)| frame.number < at);
+            let at = format!("{} after {after}", request.name);
+            let Some((_, moving)) = frames.first() else {
+                // A sentence without a face, over by then.
+                assert!(ended, "{at}");
+                continue;
+            };
+            for (i, (_, frame)) in frames.iter().enumerate().skip(9) {
+                let set = frame.values.iter().flatten();
+                assert!(set.into_iter().all(|v| *v == 0), "{at}, {i}: {frame:?}");
+            }
+            let shown = shown(&frames).pop().unwrap();
+            for fap in (1..=69).filter(|fap| moving.value(*fap).is_some()) {
+                assert_eq!(shown[fap - 1], 0, "{at}, FAP {fap}");
+            }
+        }
+    }
+}
+
+/// Java's lips go on to the end of the sentence.
+#[test]
+fn a_cancel_closes_the_mouth() {
+    let mut face = face();
+    let first = performed(&mut face, "11-1");
+    let at = first + 50;
+    let mut frames = play(&mut face, first..=at);
+    let mut left_alone = face.clone();
+    cancel(&mut face, at);
+    frames.extend(play(&mut face, at + 1..=first + 300));
+    let shown = shown(&frames);
+    assert!(!is_neutral(&mouth(&shown[50])));
+    // The lips of two frames were handed over already; the face goes to neutral from the second on.
+    let next = play(&mut left_alone, at + 1..=at + 2);
+    assert_eq!(frames[51], next[0]);
+    assert_eq!(frames[52].0, "11-1");
+    assert_eq!(frames[53].0, "cancel");
+    for (i, shown) in shown.iter().enumerate().skip(50 + 7) {
+        assert!(is_neutral(&mouth(shown)), "frame {i}: {shown:?}");
+    }
+}
+
+/// 02, a sentence without a face: after the two frames handed over, 4/5 of the lips to come, then 3/5, … and 0.
+#[test]
+fn the_mouth_closes_in_five_steps() {
+    let mut face = face();
+    let first = performed(&mut face, "02-1");
+    let at = first + 25;
+    play(&mut face, first..=at);
+    let mut left_alone = face.clone();
+    cancel(&mut face, at);
+    let next = play(&mut left_alone, at + 1..=at + 7);
+    let closing = play(&mut face, at + 1..=at + 60);
+    assert_eq!(closing[..2], next[..2]);
+    let mut moved = 0;
+    for (step, (open, closing)) in (1..=5).zip(next[2..].iter().zip(&closing[2..])) {
+        assert_eq!(closing.0, "cancel");
+        for (open, closing) in open.1.values.iter().zip(&closing.1.values) {
+            let share = 1.0 - f64::from(step) / 5.0;
+            let expected = open.map(|open| (f64::from(open) * share) as i32);
+            assert_eq!(*closing, expected, "step {step}");
+            moved += usize::from(expected.is_some_and(|value| value != 0));
+        }
+    }
+    assert!(moved > 40, "{moved}");
+    for (_, frame) in &closing[6..] {
+        assert!(frame.values.iter().flatten().all(|v| *v == 0), "{frame:?}");
+    }
+}
+
+#[test]
+fn a_request_cancelled_before_its_start_never_shows() {
+    let (mut face, mut realizer) = (face(), realizer());
+    let (playing, waiting) = (recorded("04-1"), recorded("06-1"));
+    face.perform("04", &realized(&mut realizer, &playing));
+    let first = (playing.start * 25.0) as i32;
+    let mut frames = play(&mut face, first..=first + 10);
+    let appended = realizer
+        .compose(&signals(&waiting), Mode::Append, 0.0, clock(first + 10))
+        .unwrap();
+    assert!(appended.absolute_start > clock(first + 30));
+    face.perform("06", &appended);
+    frames.extend(play(&mut face, first + 11..=first + 20));
+    face.perform("cancel", &realizer.rest(clock(first + 20)));
+    frames.extend(play(&mut face, first + 21..=first + 500));
+    assert!(frames.iter().all(|(id, _)| id != "06"));
+    assert!(is_neutral(shown(&frames).last().unwrap()));
+}
+
+#[test]
+fn a_laugh_that_replaces_closes_the_mouth() {
+    let mut face = face();
+    let first = performed(&mut face, "11-1");
+    let mut frames = play(&mut face, first..=first + 50);
+    let laugh = Realized {
+        mode: REPLACE,
+        now: clock(first + 50),
+        absolute_start: clock(first + 50),
+        ..laugh()
+    };
+    face.perform("laugh", &laugh);
+    frames.extend(play(&mut face, first + 51..=first + 300));
+    for shown in &shown(&frames)[50 + 7..] {
+        assert!(is_neutral(&mouth(shown)), "{shown:?}");
+    }
+}
+
+/// In Java the old sentence goes on until the new one begins.
+#[test]
+fn a_later_sentence_does_not_bring_the_old_lips_back() {
+    let mut face = face();
+    let first = performed(&mut face, "11-1");
+    let mut frames = play(&mut face, first..=first + 50);
+    let mut later = signals(&recorded("02-1"));
+    for signal in &mut later {
+        signal.start = Some(signal.start.unwrap_or(0.0) + 1.0);
+        signal.end = signal.end.map(|end| end + 1.0);
+    }
+    later.retain(|signal| signal.modality == Modality::Speech);
+    let now = clock(first + 50);
+    let later = realizer().compose(&later, REPLACE, 0.0, now).unwrap();
+    face.perform("later", &later);
+    frames.extend(play(&mut face, first + 51..=first + 300));
+    let shown = shown(&frames);
+    for shown in &shown[50 + 7..50 + 25] {
+        assert!(is_neutral(&mouth(shown)), "{shown:?}");
+    }
+    assert!(shown[50 + 25..].iter().any(|s| !is_neutral(&mouth(s))));
+}
+
+#[test]
+fn a_second_cancel_changes_nothing_at_rest() {
+    let mut face = face();
+    let first = performed(&mut face, "08-1");
+    let mut frames = play(&mut face, first..=first + 25);
+    cancel(&mut face, first + 25);
+    frames.extend(play(&mut face, first + 26..=first + 100));
+    cancel(&mut face, first + 100);
+    frames.extend(play(&mut face, first + 101..=first + 200));
+    assert_eq!(numbers(&frames), Vec::from_iter(first..=first + 200));
+    assert!(shown(&frames)[36..].iter().all(|shown| is_neutral(shown)));
+}
+
+/// Twice in a row, 0.1 s apart.
+#[test]
+fn a_cancel_during_a_cancel_does_not_jump() {
+    let play = |cancels: &[i32]| {
+        let mut face = face();
+        let first = performed(&mut face, "08-1");
+        let mut frames = Frames::new();
+        let mut next = first;
+        for cancelled in cancels {
+            frames.extend(play(&mut face, next..=first + cancelled));
+            cancel(&mut face, first + cancelled);
+            next = first + cancelled + 1;
+        }
+        frames.extend(play(&mut face, next..=first + 60));
+        shown(&frames)
+    };
+    let step = |shown: &[Vec<i32>], fap: usize| {
+        let steps = shown[26..].windows(2);
+        steps.map(|s| (s[1][fap] - s[0][fap]).abs()).max().unwrap()
+    };
+    let (once, twice) = (play(&[25]), play(&[25, 28]));
+    assert!(is_neutral(&twice[38]));
+    let faps = (0..69).filter(|fap| !LIPS.contains(&(fap + 1)));
+    for fap in faps {
+        let (once, twice) = (step(&once, fap), step(&twice, fap));
+        assert!(twice <= once + 1, "FAP {}: {twice}, once {once}", fap + 1);
+    }
+}
+
+#[test]
+fn a_cancel_before_any_face_sends_nothing() {
+    let mut face = face();
+    cancel(&mut face, 100);
+    assert_eq!(face.next_due(), None);
+    assert!(face.due(1000.0).is_empty());
+}
+
+/// While a request is planned no frame leaves: those then go to neutral too, from where the last one was.
+#[test]
+fn a_cancel_that_finds_frames_late_does_not_flash() {
+    let mut face = face();
+    let first = performed(&mut face, "08-1");
+    let at = first + 25;
+    let mut in_time = face.clone();
+    let mut frames = play(&mut in_time, first..=at);
+    cancel(&mut in_time, at);
+    frames.extend(play(&mut in_time, at + 1..=at + 30));
+
+    let mut late = play(&mut face, first..=at);
+    cancel(&mut face, at + 3);
+    late.extend(play(&mut face, at + 3..=at + 30));
+    assert_eq!(late, frames);
 }

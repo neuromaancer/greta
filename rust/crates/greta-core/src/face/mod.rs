@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, VecDeque};
 use greta_bus::frames::ParamFrame;
 
 use crate::body::{current_frame, time_of};
+use crate::mode::Mode;
 use crate::realizer::{Part, Realized};
 pub(crate) use keys::face_keys;
 use lips::LipModel;
@@ -22,6 +23,10 @@ use units::{ActionUnits, AuLibrary, Fap};
 const LEAD: i32 = 4;
 /// How far ahead of the clock the Lip Model hands its frames over; they are not replaced any more then.
 const LIPS_AHEAD: i32 = 2;
+/// Over how many frames the lips of a sentence that is cut off close.
+const LIPS_CLOSING: i32 = 5;
+/// Over how many a sentence that begins just then takes them over (`LipModel.replaceFrames`).
+const LIPS_MIXED: usize = 10;
 /// For how many frames the last lips are kept (`LipBlender.LIP_STATE_HOLD_FRAMES`).
 const LIPS_HELD: i32 = 5;
 /// How many frames may leave late; with more, the stream goes on at the clock.
@@ -63,30 +68,69 @@ impl Face {
         }
     }
 
-    /// Blends the face of a request into what is to come; its lips take the place of those under the same numbers. The
-    /// first request that has any begins the frames.
+    /// Blends the face of a request into what is to come; its lips take the place of those under the same numbers. With
+    /// `replace` nothing else is to come any more, but the way there. The first request that has any begins the frames.
     pub fn perform(&mut self, request: &str, realized: &Realized) {
         // As Java computes it, the frame before when the sum rounds down (known bug 1 of the performer's contract).
         let number = |offset: f64| current_frame(offset + realized.absolute_start);
         let mut keys: Vec<(i32, ActionUnits)> = Vec::new();
-        let mut any = false;
+        let mut sentences: Vec<(i32, Vec<Fap>)> = Vec::new();
         for keyframe in &realized.keyframes {
             match &keyframe.part {
                 Part::Face(units) => keys.push((number(keyframe.offset), (**units).clone())),
                 Part::Phonemes(phonemes) => {
-                    let lips = self.lips.frames(phonemes).into_iter();
-                    for (number, lips) in (number(keyframe.offset)..).zip(lips) {
-                        self.spoken.insert(number, (request.to_string(), lips));
-                    }
+                    sentences.push((number(keyframe.offset), self.lips.frames(phonemes)));
                 }
-                _ => continue,
+                _ => {}
             }
-            any = true;
         }
-        self.timeline.blend(keys, Some(request));
+        let any = !(keys.is_empty() && sentences.is_empty());
+        match realized.mode {
+            Mode::Blend | Mode::Append => self.timeline.blend(keys, Some(request)),
+            Mode::Replace(_) => {
+                // The last frame that is out, when some are late: the others show the way to neutral too.
+                let clock = current_frame(realized.now);
+                let now = self.next.map_or(clock, |next| clock.min(next - 1));
+                self.timeline.replace(now, keys, request);
+                if let Some((of, _)) = &mut self.face {
+                    *of = request.to_string();
+                }
+                self.cut_off(request, now + LIPS_AHEAD + 1, sentences.first_mut());
+            }
+        }
+        for (first, lips) in sentences {
+            for (number, lips) in (first..).zip(lips) {
+                self.spoken.insert(number, (request.to_string(), lips));
+            }
+        }
         if any && self.next.is_none() {
             self.next = Some(number(0.0));
             self.request = request.to_string();
+        }
+    }
+
+    /// Takes away the lips that are not handed over yet, from the frame `next` on. A new sentence that has begun by then
+    /// is mixed into them, as in Java; else they close, for the request that stops them.
+    fn cut_off(&mut self, request: &str, next: i32, sentence: Option<&mut (i32, Vec<Fap>)>) {
+        let old = std::mem::take(&mut self.spoken);
+        match sentence {
+            Some((first, lips)) if *first <= next => {
+                let mixed = lips.len().min(LIPS_MIXED);
+                for (i, (number, lips)) in (1..mixed).zip((*first..).zip(lips)) {
+                    if let Some((_, old)) = old.get(&number) {
+                        *lips = mix(old, lips, i as f64 / mixed as f64);
+                    }
+                }
+            }
+            _ => {
+                for (step, number) in (1..=LIPS_CLOSING).zip(next..) {
+                    if let Some((_, lips)) = old.get(&number) {
+                        let weight = f64::from(step) / f64::from(LIPS_CLOSING);
+                        let lips = mix(lips, &[None; 70], weight);
+                        self.spoken.insert(number, (request.to_string(), lips));
+                    }
+                }
+            }
         }
     }
 
@@ -162,6 +206,18 @@ impl Face {
             (None, None) => None,
         }
     }
+}
+
+/// `LipModel.blend`: what either sets, `weight` of it the new one's. A FAP that is not set counts as 0.
+fn mix(old: &Fap, new: &Fap, weight: f64) -> Fap {
+    let mut mixed = *new;
+    for (new, old) in mixed.iter_mut().zip(old) {
+        if new.is_some() || old.is_some() {
+            let [from, to] = [*old, *new].map(|value| f64::from(value.unwrap_or(0)));
+            *new = Some((to * weight + from * (1.0 - weight)) as i32);
+        }
+    }
+    mixed
 }
 
 /// The FAPs that show half of the face and half of the lips.

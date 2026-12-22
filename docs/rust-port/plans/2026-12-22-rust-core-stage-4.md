@@ -226,7 +226,7 @@ constructor); tests `tests/body.rs`, `tests/character.rs` (new).
   old lips, frame i of its first `min(10, n)` being i/10 new (`L:404-455`); otherwise the old ones close first (decision
   5). In both cases no other lips of an older request stay.
 
-- [ ] **Step 1:** Tests: `modes_match_java` (session `modes`: numbers, channels, values, and the id wherever Java's is a
+- [x] **Step 1:** Tests: `modes_match_java` (session `modes`: numbers, channels, values, and the id wherever Java's is a
   request's); `a_cancel_brings_the_face_to_neutral` (08 cancelled at 1 s: from the 10th frame on every channel is 0,
   for 1 s; those that the lips do not touch reach 0 at the 6th frame without turning back, and not before the 5th);
   `a_cancel_closes_the_mouth` (11 cancelled at 2 s: lips at 0 at most 7 frames later, FAP 1 included, and still at 0
@@ -234,8 +234,8 @@ constructor); tests `tests/body.rs`, `tests/character.rs` (new).
   no frame with 06's id); `a_laugh_that_replaces_closes_the_mouth`; `a_later_sentence_does_not_bring_the_old_lips_back`
   (a `replace` that speaks 1 s after its start: 0 in between); `a_second_cancel_changes_nothing_at_rest`;
   `a_cancel_before_any_face_sends_nothing` (`next_due` stays `None`). They fail: every mode blends.
-- [ ] **Step 2:** Implement.
-- [ ] **Step 3:** Tests pass, `the_stream_is_javas` unchanged; commit
+- [x] **Step 2:** Implement.
+- [x] **Step 3:** Tests pass, `the_stream_is_javas` unchanged; commit
   `feat(greta-core): face and lips stop with their request`, push.
 
 ### Task 6: Cancels and modes on the bus
