@@ -485,10 +485,27 @@ from the core (contract, "Rust core, stage 4: result"). Stage 4 is complete, and
 
 **Step 8 (the headless path without Java): contracts reviewed on 2026-12-22**, every proposal accepted:
 `contracts/stomp-broker.md` and `contracts/headless-core-switch.md`. The task plan,
-`plans/2026-12-22-rust-core-step-8.md` (9 tasks), waits for review. No code yet. Found while writing the contracts:
+`plans/2026-12-22-rust-core-step-8.md` (9 tasks), approved the same day. Found while writing the contracts:
 - The Rust core, next to a running Greta, passes the 16 reference tests themselves (`tests/test_reference.py` on its
   shadow topics, macOS).
 - What is left of Java on that path: the broker and the voice. The core speaks recorded sentences only.
 - ActiveMQ's behaviour is recorded (`data/broker-activemq-2026-12-22.tsv`); the clients need a small part of it.
 - Of the 287 FML documents of `bin/Examples` and `tests/fml`, the core refuses 51: 45 with pitch accents, which Java
   plays and step 8 adds, and 6 with a `<!DOCTYPE>`, which Java does not play either.
+
+Tasks 1 to 9 done on 2026-12-22. **`greta-core` alone replaces the Java Greta on the headless path** (`BUILD.md`, "Greta
+without Java"): a small STOMP broker inside it, planning beside the frames, speech through Greta's Python worker or from
+recordings, `dead` at once for what cannot be played, `--shadow` for the comparison with Java. Acceptance
+(`contracts/headless-core-switch.md`, "Result"):
+- The 16 reference tests pass without any Java, goldens and tolerances unchanged: on this Mac, and in CI on Windows,
+  Linux and macOS. They pass too with the speech from the Python worker.
+- The 185 different documents of the repository, played to both cores: for 184 the same feedback and audio, and the port
+  gives every body and face value of Java that was compared; the other one makes Java throw (known bug 5 of
+  `contracts/cancel-and-composition.md`).
+- That comparison found one gap, closed the same day: gestures less than 0.5 s apart, which 9 documents have, were
+  refused until then (`contracts/behavior-realizer-body.md`).
+- With a voice that takes 3 s per sentence, no frame is missing, and a cancel is answered within 2 ms.
+- The Java Greta is unchanged and passes its 85 tests; the checks of stages 1 to 4 were run again and hold.
+- **Not verified**: Azure itself through the core (no key here); the comparison with Java on Windows and Linux;
+  programs outside this repository that read Greta's topics.
+- **Still on Java**: `minimal-headless`, `minimal-visual`, `minimal-visual-activemq` (Unity) and MODIFF_VQ (Q6).

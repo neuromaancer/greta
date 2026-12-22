@@ -78,6 +78,8 @@ struct Message {
     told: Option<f64>,
     /// When it was told to end.
     ended: Option<f64>,
+    /// When it was told that it does not play.
+    dead: Option<f64>,
 }
 
 impl Message {
@@ -208,6 +210,7 @@ fn read(core: Core, label: String, folder: &Path) -> Scene {
             audio: clock("audio"),
             told: clock("start"),
             ended: clock("end"),
+            dead: clock("dead"),
             fml: (!cancel).then(|| words[0].to_string()),
             mode: match cancel {
                 true => Mode::Replace(Reaction::None),
@@ -229,14 +232,13 @@ fn read(core: Core, label: String, folder: &Path) -> Scene {
     frames.sort_by_key(|(_, frame)| frame.number);
     let numbers: Vec<i32> = frames.iter().map(|(_, frame)| frame.number).collect();
     assert!(numbers.is_sorted_by(|a, b| a < b), "{label}: {numbers:?}");
-    // Java loses some messages (known bugs 5 and 7).
+    // Java loses some messages (known bugs 5 and 7); greta-core tells a request `dead` that is cancelled before it is
+    // prepared ("Planning beside the frames" in the contract).
     messages.retain(|message| {
         let performed = message.audio.is_some() || message.told.is_some();
         let silent = frames.iter().all(|(id, _)| *id != message.request);
-        assert!(
-            performed || (core == Core::Java && silent),
-            "{label}: {message:?}"
-        );
+        let lost = core == Core::Java || message.dead.is_some();
+        assert!(performed || (lost && silent), "{label}: {message:?}");
         performed
     });
     messages.sort_by(|a, b| a.performed().total_cmp(&b.performed()));

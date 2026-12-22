@@ -1,5 +1,8 @@
 //! FML → intentions, against `docs/rust-port/contracts/fml-to-intentions.md` and the 16 files of `tests/fml/`.
 
+#[path = "common/files.rs"]
+mod files;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -442,26 +445,14 @@ fn an_accent_that_java_cannot_place_is_refused() {
 /// Every FML document of the repository, but the 6 with a `<!DOCTYPE>`, which Java does not read either.
 #[test]
 fn the_examples_are_read() {
-    fn xml_files(dir: &std::path::Path, found: &mut Vec<PathBuf>) {
-        for entry in fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                xml_files(&path, found);
-            } else if path.extension().is_some_and(|e| e == "xml") {
-                found.push(path);
-            }
-        }
-    }
-    let mut files = Vec::new();
-    for folder in ["bin/Examples", "tests/fml"] {
-        let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../..")
-            .join(folder);
-        xml_files(&folder, &mut files);
-    }
+    let folders = ["bin/Examples", "tests/fml"];
+    let files = folders.map(|folder| {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        files::xml_files(&repo.join(folder))
+    });
     let (mut read, mut accented) = (0, 0);
-    for path in files {
-        let xml = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
+    for path in files.concat() {
+        let xml = files::as_sent(&fs::read(&path).unwrap());
         if xml.contains("<!DOCTYPE") {
             continue;
         }

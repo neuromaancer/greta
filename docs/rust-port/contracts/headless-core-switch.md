@@ -15,7 +15,7 @@ today. No Java is started. A client does not see the difference, apart from what
 the client listening to the `greta.shadow.` topics of the core next to a running Java Greta, whose broker it used.
 Goldens and tolerances unchanged.
 
-What each module of the configuration does, and who does it in Rust:
+What each module of the configuration does, and who did it in Rust before step 8 (now: "Result" below):
 
 | Module of the config | In Rust | Left for step 8 |
 |---|---|---|
@@ -131,7 +131,9 @@ A new job in `rust.yml`, on Windows, Linux and macOS, without Java: build `greta
 failure it keeps `tests/output/` and the core's log. `tests.yml` stays as it is (Q9): it goes on testing the Java Greta.
 
 **Done on 2026-12-22**: job `reference`. The same on this Mac, with no Java running: 16 passed (106.70 s), goldens,
-tolerances and `tests/` unchanged.
+tolerances and `tests/` unchanged. On the Windows runner the core must be started through `cmd.exe`, as `tests.yml`
+starts Greta: with `Start-Process -RedirectStandardOutput` it was killed when that step ended, without a word (seen
+twice; why PowerShell or the runner does so is **unverified**).
 
 ## Going back
 
@@ -144,7 +146,7 @@ or removed in step 8. Retiring them is step 9, on your decision. Still on Java a
 ## Observed by
 
 The 16 reference tests; the acceptances of stages 1 to 4, which can be run again with `--shadow`. Nothing in `tests/`
-covers a cancel, a real voice, or an FML outside `tests/fml`.
+covers a cancel, a real voice, or an FML outside `tests/fml`; the scripts under "Result" do.
 
 ## Acceptance
 
@@ -161,6 +163,47 @@ covers a cancel, a real voice, or an FML outside `tests/fml`.
    and a cancel is answered with `stopped` within 100 ms.
 6. The broker's own acceptance (`stomp-broker.md`).
 
+## Result (2026-12-22)
+
+macOS 27.3 arm64, `greta-core` of `96bf6d9c`, release build, unless told otherwise.
+
+| Rule | Command | Result |
+|---|---|---|
+| 1 | `greta-core` alone, `uv run pytest tests/test_reference.py` | macOS here: 16 passed, 106.70 s. CI, job `reference`: Windows 16 passed, 105.20 s; Linux 16 passed, 106.84 s; macOS 16 passed, 108 s of playing (213.55 s with a slow start of Python on that runner) |
+| 2 | `ant -f build-all.xml`; Greta alone, `GRETA_REQUIRED=1 uv run pytest tests/` | built; 85 passed, the 16 reference and 6 config tests among them |
+| 3 | `examples/made_up_voice.rs`, `capture_stage3.py --folder`, `check_examples.py`, `live_draws`, `live_faces` | 184 of 185 documents alike, one differs by a bug of Java (below) |
+| 4 | `GRETA_TTS_WORKER` = a script that runs `uv run --project . python -u azuretts_server.py`, `GRETA_TTS_REPLAY=tests/tts`, no Java | 16 passed, 106.74 s; the worker ends with the core. Without any variable and without a key: exit code 1, and why |
+| 5 | `scripts/measure_slow_voice.py` (3 s per sentence, 5 rounds) | face 227 frames and body 228, none missing, at most 21.0 and 18.3 ms late; `stopped` after 2.0 ms at most, `dead` after 1.8 ms |
+| 6 | `stomp-broker.md`, "Result" | holds |
+
+**Rule 3 in full** (`../data/step8-2026-12-22.tsv`). Same feedback, same audio bytes, `end − start` at most 13 ms apart.
+From Java's start, some draw of the port's planner gives Java's body frames and, from the 4th of a request on, its face
+frames: 397,420 and 323,989 values, all equal. In 5 documents Java's performer left out the last key of the face, the
+allowance of stage 3 (`lip-blender.md`). 17 documents have no speech; 12 of them hold only a `<head>` in their BML part,
+which neither core shows.
+
+- **128, `bin/Examples/Interruptions/FML-Halt-IGA.xml`**: Java gives nothing, no feedback either; the core plays it.
+  `NullPointerException` at `BodyAnimationBapBlender.java:281`: a HALT when no body frame is stored, known bug 5 of
+  `cancel-and-composition.md`, which the port leaves out on purpose.
+- The capture found one fault of the core: 9 documents were refused for gestures less than 0.5 s apart. Ported since
+  (`behavior-realizer-body.md`), and captured again: alike.
+
+**Stages 1 to 4 again**, both cores side by side (`--shadow`, `tests/tts`), the core just started for each capture:
+
+| Check | Capture | Result |
+|---|---|---|
+| `check_stage1.py` | 5 passes of the 16 FML | 80 requests, 0 problems |
+| `check_stage2.py` | the same | 193,133 values, 0 problems |
+| `check_stage3.py` | the same | 13,347 frames of the core, 0 problems |
+| `tests/live_draws.rs` | the same | Java's body for all 80 requests, 285,204 values, all equal |
+| `tests/live_faces.rs` | the same | its 3 tests pass |
+| `check_stage4.py` | 3 passes of the 28 scenarios | 84 played, 0 problems |
+| `tests/live_compositions.rs` | the same | Java 348,647 values, the core 384,938, all equal |
+
+`live_compositions.rs` failed at first: it expected every request of the core to start, and did not know that a cancel
+now gives `dead` to a request that is still being prepared (decision 3). It takes that now, only with a `dead` and
+without a frame; a capture without that `dead` is still refused. Java's race of known bug 10 came once, as in stage 4.
+
 ## Decisions (2026-12-22)
 
 1. Real speech in step 8, through the existing Python worker? **Yes.** Otherwise the core stays limited to recorded
@@ -173,5 +216,6 @@ covers a cancel, a real voice, or an FML outside `tests/fml`.
 
 ## Unverified
 
-The core next to a client on Windows and Linux; Azure through the worker started by the core; `uv` started by the core
-on Windows; programs outside this repository that read Greta's topics.
+Azure through the worker started by the core (no key here); `uv` started by the core on Windows, and whether ending it
+there ends Python before its input closes; the comparison with Java on Windows and Linux; programs outside this
+repository that read Greta's topics.

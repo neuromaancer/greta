@@ -4,6 +4,7 @@
 
 pub mod body;
 pub mod face;
+pub mod files;
 
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -30,14 +31,20 @@ pub fn camille() -> Character {
     CAMILLE.clone()
 }
 
+/// Where `fml` and `tts` look: `tests/`, or what `examples/made_up_voice.rs` wrote into the folder `GRETA_CORPUS`.
+fn corpus() -> PathBuf {
+    std::env::var_os("GRETA_CORPUS").map_or_else(|| repo().join("tests"), PathBuf::from)
+}
+
 pub fn tts() -> Replay {
     Replay {
-        store: repo().join("tests/tts"),
+        store: corpus().join("tts"),
     }
 }
 
 pub fn fml(name: &str) -> String {
-    std::fs::read_to_string(repo().join("tests/fml").join(format!("{name}.xml"))).unwrap()
+    let file = corpus().join("fml").join(format!("{name}.xml"));
+    files::as_sent(&std::fs::read(file).unwrap())
 }
 
 /// One signal of a recorded BML.

@@ -380,7 +380,7 @@ impl Options { pub fn read(args: impl Iterator<Item = String>) -> Result<Options
   the core in the background as `tests.yml` starts Greta (with `Start-Process` on Windows),
   `wait_greta.py --timeout 60`, the 16 tests; on failure `tests/output/` and the core's log are kept. The existing job
   is not changed.
-- [ ] **Step 3:** Commit `ci: the reference tests run without Java`, push, and wait for the run. Expected: 16 passed on
+- [x] **Step 3:** Commit `ci: the reference tests run without Java`, push, and wait for the run. Expected: 16 passed on
   each system. A runner too slow for the frames is reported to the maintainer, the tolerances stay.
 
 ### Task 9: Acceptance next to Java
@@ -395,23 +395,23 @@ names), `tests/live_{draws,faces}.rs`, the two contracts, `docs/rust-port/{plan.
   documents of `bin/Examples` and `tests/fml`, 185 without those that have a `<!DOCTYPE>`), `names.tsv` (number, every
   path) and `tts/<key>.{wav,events}`: silence, 40 ms per character, bookmarks where they stand, a viseme per word.
 
-- [ ] **Step 1: the FML of the repository.** Greta and `greta-core --shadow`, both just started (`live_faces` needs it),
+- [x] **Step 1: the FML of the repository.** Greta and `greta-core --shadow`, both just started (`live_faces` needs it),
   with `GRETA_TTS_REPLAY=<folder>/tts`, one pass of `capture_stage3.py --folder <folder>/fml`, in the background: it
   plays in real time. Then: the same feedback types; the same audio bytes; `end − start` at most 40 ms apart, or equal
   for some draw of the planner; for some draw, Java's body frames (`live_draws`) and face frames (`live_faces`). Each
   document that fails: find the cause. A fault of the core is fixed, test first; the rest is listed for the maintainer
   with its cause.
-- [ ] **Step 2: stages 1 to 4 again**, `--shadow`: `capture_stage3.py` and `capture_stage4.py` with their checks.
-- [ ] **Step 3: the broker's delay.** The probe on Greta's ActiveMQ and on the Rust broker, one after the other, 3 times
+- [x] **Step 2: stages 1 to 4 again**, `--shadow`: `capture_stage3.py` and `capture_stage4.py` with their checks.
+- [x] **Step 3: the broker's delay.** The probe on Greta's ActiveMQ and on the Rust broker, one after the other, 3 times
   each. Expected: median and 99th percentile of the Rust broker not above ActiveMQ's. Then once with `--greta` on
   `greta-core` alone: an FML with `content-length` gives `start end` (decision 6); the two `greta` lines join the
   committed table.
-- [ ] **Step 4: Java still works.** `ant -f build-all.xml`, `tests/test_configs.py`, and with Greta running
+- [x] **Step 4: Java still works.** `ant -f build-all.xml`, `tests/test_configs.py`, and with Greta running
   `GRETA_REQUIRED=1 uv run pytest tests/`. Expected: all pass.
-- [ ] **Step 5: speech through the Python worker**, without Java: `GRETA_TTS_WORKER` names a two-line script that runs
+- [x] **Step 5: speech through the Python worker**, without Java: `GRETA_TTS_WORKER` names a two-line script that runs
   `uv run --project . python -u azuretts_server.py`, with `GRETA_TTS_REPLAY=tests/tts` for the worker. Expected: 16
   reference tests pass. Without any variable and without a key: the core ends with exit code 1 and says why.
-- [ ] **Step 6:** Write the results into both contracts, `plan.md` (step 8 done, what is unverified) and the data's
+- [x] **Step 6:** Write the results into both contracts, `plan.md` (step 8 done, what is unverified) and the data's
   README. Commit `test(greta-core): acceptance of step 8`, push.
 
 ## Done when

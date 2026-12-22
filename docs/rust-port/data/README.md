@@ -46,4 +46,14 @@
   `rust/crates/greta-bus/scripts/probe_broker.py --greta`: scenario, case, answer (frames on one line, ids and times
   masked). Lines that begin with `~` are measurements, the others are meant to be the same on every run.
 - `broker-rust-2026-12-22.tsv`: the same questions to the Rust broker alone (`greta-bus/examples/broker.rs`, release
-  build, macOS 27.3 arm64), without `--greta`. The differences and their rules are in the same contract.
+  build, macOS 27.3 arm64). The last two lines, those of `--greta`, are from `greta-core` alone. The differences and
+  their rules are in the same contract.
+- `step8-2026-12-22.tsv`: the acceptance of step 8 on the FML of the repository: 185 different documents of
+  `bin/Examples` and `tests/fml`, one pass, both cores answering the same requests at the same time with the same
+  made-up voice (`rust/crates/greta-core/examples/made_up_voice.rs`; macOS 27.3 arm64, `minimal-headless-activemq`;
+  `greta-core` release build of `3cff7533`, draws seeded with 1797972168025565000, and for the 9 documents that it
+  refused (002, 130, 132, 133, 135, 136, 138, 139, 141) of `96bf6d9c`, 1797973013079553000). Captured by
+  `capture_stage3.py --folder`. Per document: its first path and how many copies there are; the feedback of each core;
+  bytes of Java's audio, and whether the core's are the same; `end - start` of each core (ms); body and face frames of
+  Java that some draw of the port gives (the face from the 4th on), and how many values these have, all of them equal.
+  Empty: no frame to compare.

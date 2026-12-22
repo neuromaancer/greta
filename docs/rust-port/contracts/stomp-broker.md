@@ -143,6 +143,23 @@ what a 1.0 client reads, and counts 57 lines that differ:
 
 Everything else is the same: all messages with their headers, receipts, order, sizes up to 64 MiB, the stalled reader.
 
+### Result (2026-12-22)
+
+1. The answers: above. Asked with `--greta`, the core plays an FML with `content-length` too (`start end`; Java: no
+   feedback): the last two lines of the table are the core's.
+2. The delay, 600 messages each time, both brokers running, in turns (ms):
+
+   | Round | ActiveMQ median, 99 %, longest | Rust median, 99 %, longest |
+   |---|---|---|
+   | 1 | 0.45, 1.01, 3.48 | 0.46, 0.91, 2.33 |
+   | 2 | 0.53, 1.15, 6.36 | 0.43, 0.74, 0.91 |
+   | 3 | 0.48, 1.01, 5.66 | 0.38, 0.66, 1.49 |
+
+   The 99th percentile is lower in every round, the median in two of three; in the first it is 0.01 ms higher, which is
+   less than either broker differs from itself.
+3. `uv run pytest`: 87 passed; `clients/python` was not changed in step 8.
+4. `headless-core-switch.md`, "Result".
+
 ## Decisions (2026-12-22)
 
 1. Listen on this machine only by default (B1)? **Yes**; `--listen` for the rest.

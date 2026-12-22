@@ -1,8 +1,10 @@
-//! The body frames that a running Greta sent, made again: for each request, some draw of the planner makes the port give
-//! exactly Java's frames when it starts at Java's time. So the neck, 07, how many frames there are, and which ones are
-//! lost by a start half-way between two frames are compared too, which no comparison of two running cores can do: each
-//! draws on its own. Ignored by default; needs a capture of scripts/capture_stage2.py:
+//! The body frames that a running Greta sent, made again: for each request, some draw of the planner makes the port
+//! give exactly Java's frames when it starts at Java's time. So the neck, 07, how many frames there are, and which ones
+//! are lost by a start half-way between two frames are compared too, which no comparison of two running cores can do:
+//! each draws on its own. Ignored by default; needs a capture of scripts/capture_stage2.py:
 //!     GRETA_STAGE2_CAPTURE=<folder> cargo test --release -p greta-core --test live_draws -- --ignored --nocapture
+//! For requests that are not in tests/fml, `GRETA_CORPUS` names the folder of the made-up voice they were captured
+//! with.
 
 mod common;
 
@@ -17,8 +19,9 @@ use greta_core::fml::parse;
 use greta_core::planner::plan;
 use greta_core::realizer::Realizer;
 
-/// The rarest choice, of both boundaries of 12, comes once in 300 draws or so.
-const DRAWS: u64 = 5000;
+/// The rarest choice of tests/fml, of both boundaries of 12, comes once in 300 draws or so; that of a document of
+/// bin/Examples took 8129.
+const DRAWS: u64 = 20_000;
 
 /// The requests of a capture, in the order they were sent: the pass, the FML and the file of Java's frames.
 fn captured(folder: &Path) -> Vec<(u32, String, PathBuf)> {
@@ -75,13 +78,18 @@ fn some_draw_gives_javas_frames() {
     for (pass, name, file) in &requests {
         let text = std::fs::read_to_string(file).unwrap();
         let (start, body) = text.split_once('\n').unwrap();
-        let java = decode(body).unwrap();
+        // A request may have nothing for the body, or nothing at all.
+        let java = if body.is_empty() {
+            Vec::new()
+        } else {
+            decode(body).unwrap()
+        };
         // A laugh has no audio to tell its start: its frames set nothing, so that any time of the first one will do.
         let start = start
             .parse::<f64>()
             .ok()
             .filter(|start| start.is_finite())
-            .unwrap_or(f64::from(java[0].number) * 0.04);
+            .unwrap_or(java.first().map_or(0.0, |f| f64::from(f.number) * 0.04));
         let intentions = parse(&fml(name)).unwrap();
         let found = (0..DRAWS).find_map(|seed| {
             let mut draw = RandomDraw::new(seed);

@@ -127,3 +127,5 @@ stalled reader	40000 messages of 1 kB, written	40000
 stalled reader	40000 messages of 1 kB, the other reader	40000, in order: True
 ~stalled reader	40000 messages of 1 kB, the stalled one afterwards	40000, in order: True
 ~stalled reader	40000 messages of 1 kB, time	2.2 s, longest wait of the writer 13 ms
+greta	FML with content-length	start end
+greta	FML without content-length	start end

@@ -54,6 +54,7 @@ async def run(files: list[Path], passes: int, out: Path) -> None:
             streams: dict[str, list] = {"java": [], "rust": []}
             for path in files:
                 answer = await capture(rust, read_fml(path))
+                await java.ended(rust.last)
                 await asyncio.sleep(PAUSE_S)
                 kept = {side: recorder.take() for side, recorder in sides.items()}
                 counts = {kind: write(out / folder / str(p) / path.stem, path, answer, kept, rust.last, kind)
