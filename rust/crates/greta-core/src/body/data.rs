@@ -4,12 +4,12 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use roxmltree::{Document, Node};
+use roxmltree::Node;
 
 use super::joints::{JointId, joint};
 use crate::fml::{elements, named, same_ignoring_case};
 use crate::math::{Quat, Vec3};
-use crate::xml::{first_child, first_text, number, read};
+use crate::xml::{first_child, first_text, number, parse};
 
 /// Where the data of a character are.
 #[derive(Debug, Clone)]
@@ -41,15 +41,6 @@ impl BodyData {
             torso: parse(&files.torso, read_intervals)?,
         })
     }
-}
-
-/// Reads the document at `path` with `content`; errors name the file.
-fn parse<T>(path: &Path, content: fn(Node) -> Result<T, String>) -> Result<T, String> {
-    let text = read(path)?;
-    Document::parse(&text)
-        .map_err(|e| e.to_string())
-        .and_then(|document| content(document.root_element()))
-        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The bones at rest.

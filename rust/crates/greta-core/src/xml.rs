@@ -2,13 +2,22 @@
 
 use std::path::Path;
 
-use roxmltree::Node;
+use roxmltree::{Document, Node};
 
 use crate::fml::{elements, named};
 
 /// Reads `path` as text; errors name the file.
 pub(crate) fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+/// Reads the document at `path` with `content`; errors name the file.
+pub(crate) fn parse<T>(path: &Path, content: fn(Node) -> Result<T, String>) -> Result<T, String> {
+    let text = read(path)?;
+    Document::parse(&text)
+        .map_err(|e| e.to_string())
+        .and_then(|document| content(document.root_element()))
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// `XMLTree.findNodeCalled(name)`: the first child element of that name, case ignored.
