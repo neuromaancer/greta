@@ -1,6 +1,6 @@
 # Contract: OpenFace2 Output Stream Reader (what the MODIFF_VQ configuration uses of it)
 
-Status: draft (2026-12-22)
+Status: reviewed (2026-12-23, by the maintainer; every proposal accepted)
 Source: `auxiliary/OpenFaceFix/src/greta/auxiliary/openface2/`: `OpenFaceOutputStreamZeroMQReader.java` (`Z` below),
 `OpenFaceOutputStreamAbstractReader.java` (`A`), `util/OpenFaceFrame.java` (`O`), window
 `gui/OpenFaceOutputStreamReader.java` (`W`); Modular module `bin/Modular.xml:1000`.
@@ -31,7 +31,9 @@ described and ported.
 
 28 numbers separated by commas (`O:433-467`): the timestamp; 17 action units **divided by 5**, in the order of their
 names (1, 2, 4, 5, 6, 7, 9, 10, 12, 14, 15, 17, 20, 23, 25, 26, 45); the two gaze angles; x and y of the first gaze
-vector; head rotation x, y, z; head position x, y, z. Numbers as Java writes a `double`.
+vector; head rotation x, y, z; head position x, y, z. Numbers as Java writes a `double`; both models read them with
+`float()` (`RealTimePipeVQ.py:415`, `RealTimeGreta.py:757`), so the port has to give the same numbers, not the same
+text.
 
 Captured (2026-12-22, made-up input, AU 1 = 0.25, AU 2 = 0.5, …):
 

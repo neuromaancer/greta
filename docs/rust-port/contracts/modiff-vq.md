@@ -1,6 +1,6 @@
 # Contract: MODIFF_VQ (the model's action units on the face)
 
-Status: draft (2026-12-22)
+Status: reviewed (2026-12-23, by the maintainer; every proposal accepted)
 Source: `auxiliary/MODIFF_VQ/src/greta/auxiliary/modiff_vq/MODIFF_VQFrame.java` (`M` below; class
 `greta.auxiliary.modiff_vq.MODIFF_VQFrame`) and `Server.java` beside it (`S`); Modular module `bin/Modular.xml:525`.
 The model: `bin/Common/Data/MODIFFVQ/RealTimePipeVQ.py` (`P`), stays Python.
@@ -19,8 +19,9 @@ the Face Blender (`face-blender.md`).
 | `RealTimePipeVQ.py` | TCP; Greta **listens** on `localhost:5561` (`M:429`, `M:438`; `S:90-101`) and takes one client | one text line per frame |
 
 **A line**: a time and 17 numbers, separated by commas: AU 1, 2, 4, 5, 6, 7, 9, 10, 12, 14, 15, 17, 20, 23, 25, 26, 45
-(`M:766`, `M:782`). The model writes them with four decimals (`P:428-445`), 40 ms apart (`bin/Common/Data/MODIFFVQ/Deps.py:225-232`), in the
-scale of OpenFace, 0 to 5, already damped for the mouth and the eyebrows (`P:95-102`). Java does not divide them.
+(`M:766`, `M:782`). The model writes them with four decimals (`P:428-445`), 40 ms apart
+(`bin/Common/Data/MODIFFVQ/Deps.py:225-232`), in the scale of OpenFace, 0 to 5, already damped for the mouth and the
+eyebrows (`P:95-102`). Java does not divide them.
 
 The time is read and has no effect on when the frame is played.
 

@@ -1,6 +1,6 @@
 # Contract: Microsaccade and Body Head Noise (movements without a reason)
 
-Status: draft (2026-12-22)
+Status: reviewed (2026-12-23, by the maintainer; every proposal accepted)
 Source: `auxiliary/Microsaccade/src/greta/auxiliary/Microsaccade/MicrosaccadeFrame.java` (`I` below), Modular module
 `bin/Modular.xml:1207`, connector `SignalEmitterToSignalPerformer` (`:1607`);
 `core/BodyAnimationPerformer/src/greta/core/animation/performer/BodyAnimationNoiseGenerator.java` (`N`), Modular module
@@ -13,8 +13,8 @@ Used by supported configs: MODIFF_VQ.
 `I:181-189`).
 
 **Output**: every 300 to 499 ms (`I:120-121`) one gaze signal to the Behavior Realizer, not through the Planner
-(`I:95-116`): a random direction among eight, an angle that goes 1, 2, 3, 4, 3, 2, 1 degrees and again (`I:80-93`), as
-a gaze shift. Id `idle_Microsaccard` and a number, mode `append`. No feedback: the id contains `idle`.
+(`I:95-116`): a random direction among eight, an angle that goes 1, 2, 3, 4, 4, 3, 2, 1 degrees and again (`I:80-93`),
+as a gaze shift. Id `idle_Microsaccard` and a number, mode `append`. No feedback: the id contains `idle`.
 
 **Randomness**: two draws per movement, the direction and the pause; no test fixes them.
 

@@ -1,6 +1,7 @@
 # Contract: FML whose BML counts too (the way in of the turn manager and the counsellor)
 
-Status: draft (2026-12-22) Source: `load` in
+Status: reviewed (2026-12-23, by the maintainer; every proposal accepted)
+Source: `load` in
 `auxiliary/TurnManagement/src/greta/auxiliary/TurnManagement/TurnManagementModel.java:537-616` (`T` below) and
 `auxiliary/LLM/src/greta/auxiliary/llm/LLMFrame.java:223-378` (`L`); the FML File Reader does the same. Planner:
 `core/BehaviorPlanner/src/greta/core/behaviorplanner/Planner.java`. BML:

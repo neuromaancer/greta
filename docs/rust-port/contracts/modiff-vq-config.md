@@ -1,6 +1,6 @@
 # Contract: the MODIFF_VQ configuration without Java
 
-Status: draft (2026-12-22)
+Status: reviewed (2026-12-23, by the maintainer; every proposal accepted)
 Replaces: `bin/Configurations/Greta/Advanced/20260731- Greta - Expé Joel_MODIFF_VQ.xml`, the fifth supported
 configuration, started in `Modular.jar`. Plan: step 9 (Q6). This contract holds what concerns the whole
 configuration; each module has its own, listed below.
@@ -111,13 +111,14 @@ Whether RealTimePipeVQ.py runs on a Mac is **unverified**; its model files are i
   | OpenFace | `localhost:5000`; where to pass the features on: any number of `host:port` |
   | turn manager | ports 5960 and 5961 |
   | DeepGram | port 4040; listening again by itself after each answer, or not |
-  | counsellor | port 4000; model, theme, type, condition, system prompt |
+  | counsellor | port 4000; theme, type, condition, system prompt |
   | language | `EN` or `FR`; proposed: that of the character's voice, so `FR` with LENA (Java: `EN` until chosen) |
   | microsaccades | off |
 
 - **Who starts the Python programs.** The core starts the two whose output it has to read, DeepGram.py and the
-  counsellor, with a command from an environment variable each, as `GRETA_TTS_WORKER` does for the speech. The three
-  others connect by themselves, so the user starts them. No conda and no `.bat` in the core.
+  counsellor, with a command from an environment variable each, as `GRETA_TTS_WORKER` does for the speech (in the plan,
+  2026-12-23: with the Python that the variable names). The three others connect by themselves, so the user starts them.
+  No conda and no `.bat` in the core.
 - **Buttons.** Start, stop and send of the counsellor, and listen of DeepGram, need something else than a window:
   a STOMP topic for text commands, `greta.input.conversation` (proposed), so that a client or a script can do it.
 - **Reconnection**: a peer that leaves can come back. In Java most cannot.
@@ -139,7 +140,7 @@ must stay green, and say nothing about step 9.
 
 1. **Fixtures from Java**, recorded by a script as in stages 2 to 4, from the programs above: AU lines → face values;
    two face streams → blended frames; OpenFace lines → relayed lines; the turn manager's files → body values. Within
-   ±1 unit; the relayed lines identical.
+   ±1 unit; the relayed lines the same numbers (Java writes some with other last digits).
 2. **Fake peers** in the tests for every socket and for the two Python programs: they connect late, leave, come back,
    send broken lines.
 3. **The real Python programs**, where they can run: RealTimePipeVQ.py if it runs here. The others need keys, a model
@@ -147,6 +148,8 @@ must stay green, and say nothing about step 9.
 4. LENA against Java: the 16 documents of `tests/fml` on both, as in step 8.
 
 ## Questions for the maintainer
+
+Answered on 2026-12-23: yes to all six, as proposed.
 
 1. **One program with an option per way in, all off by default?** Proposed: yes. The alternative, one program per
    module on the bus, needs messages that do not exist today and more to start.

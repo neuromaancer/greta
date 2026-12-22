@@ -1,6 +1,6 @@
 # Contract: Face Blender (the listening face and the face of a request)
 
-Status: draft (2026-12-22)
+Status: reviewed (2026-12-23, by the maintainer; every proposal accepted)
 Source: `core/MPEG4/src/greta/core/animation/mpeg4/fap/filters/FaceBlender.java` (`F` below; class
 `greta.core.animation.mpeg4.fap.filters.FaceBlender`), jar `MPEG4.jar`; Modular module `bin/Modular.xml:859`,
 connector `FaceSourceForFaceBlender` (`:1667`).

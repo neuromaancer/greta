@@ -1,6 +1,6 @@
 # Contract: DeepGram and Microphone (what the user says)
 
-Status: draft (2026-12-22)
+Status: reviewed (2026-12-23, by the maintainer; every proposal accepted)
 Source: `auxiliary/DeepASR/src/greta/auxiliary/deepasr/DeepGramFrame.java` (`D` below; class
 `greta.auxiliary.deepasr.DeepGramFrame`), `Server.java` beside it; Modular module `bin/Modular.xml:1161`, connectors
 `ASRToLLM` (`:1578`) and `addFeedbackOutput` (`:1731`).
@@ -29,6 +29,8 @@ DeepGram.py sends the sound of the microphone to a speech recognition service an
 | `Utterance End:` + text, or `Utterance End` | automatic and listening: stops listening; **the text goes nowhere** |
 | `Is Final:` + text | shows it |
 | anything else | nothing |
+
+The script also sends each finished sentence on the socket (`P:78`); Java never reads it there.
 
 **The filter** (`D:167-194`): not empty; nothing sent yet since it began to listen; not the same as the last sentence
 sent less than 3 s ago, without accents, punctuation and capitals.
@@ -94,7 +96,8 @@ Nothing in `tests/golden`. A fake script in the tests that prints these lines; t
 | 2 | The script's output is read as ISO-8859-1; on Unix Python writes UTF-8, so `é` arrives as `Ã©` | **fixed**: the core starts it with `PYTHONIOENCODING=utf-8` and reads UTF-8 |
 | 3 | When the script ends, nobody is told and nothing starts it again | the core says so; listening again starts it again |
 | 4 | Switching off stops the server, not the script | **fixed**: the core ends what it started |
-| 5 | Checks and installs a conda environment | not reproduced: the command is the user's |
+| 5 | Interrupted while the end mark still waits (a `turnShift` in the last sentence, a cancel): it is told `dead` (`CallbackSender.java:155-165`), which DeepGram does not know (`D:253-279`). Automatic mode never listens again. Found on 2026-12-23, while the plan was written | **fixed** (proposed with the plan): `dead` counts as `stopped` |
+| 6 | Checks and installs a conda environment | not reproduced: the command is the user's |
 
 **Not ported**: the start of the microphone's server. The user starts it, as the other programs that connect by
 themselves.

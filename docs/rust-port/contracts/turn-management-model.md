@@ -1,6 +1,6 @@
 # Contract: TurnManagementModel (nods, "oui", and being interrupted)
 
-Status: draft (2026-12-22)
+Status: reviewed (2026-12-23, by the maintainer; every proposal accepted)
 Source: `auxiliary/TurnManagement/src/greta/auxiliary/TurnManagement/TurnManagementModel.java` (`T` below; class
 `greta.auxiliary.TurnManagement.TurnManagementModel`), `Server.java` beside it (`V`); Modular module
 `bin/Modular.xml:1195`, connector `TurnManagerModelToIntentionPerformer` (`:1861`).

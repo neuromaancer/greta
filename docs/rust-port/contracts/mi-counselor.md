@@ -1,6 +1,6 @@
 # Contract: MI Counselor RL (the agent's answers)
 
-Status: draft (2026-12-22)
+Status: reviewed (2026-12-23, by the maintainer; every proposal accepted)
 Source: `auxiliary/LLM/src/greta/auxiliary/llm/MICounselorRL.java` (`C` below; class
 `greta.auxiliary.llm.MICounselorRL`), `LLMFrame.java` (`L`) and `Server.java` beside it; Modular module
 `bin/Modular.xml:1148`, connector `IntentionEmitterToIntentionPerformer` (`:1599`).
@@ -53,7 +53,7 @@ nothing (`C:615-620`, `C:679-684`). Stop does not wait (`C:720-754`).
 | Name | Values, the first is the default (`C:163-339`) |
 |---|---|
 | address, port | `localhost`, 4000 |
-| model | `Online`, `Local` |
+| model | `Online`, `Local`; with `Local` this script prints `"error` and ends, since `ask` gives nothing back (`P:390-391`, `P:726`): Java says "error" and gets no answer any more |
 | theme | `Drinking`, `Smoking`, `Sport` |
 | type (of the user) | `Resistant`, `Hesitant`, `Open` |
 | condition | `Baseline`, `RL` |
@@ -87,18 +87,18 @@ sent as a client: three sentences and the end mark play one after the other, eac
 | 1 | The sentences are placed in the order in which their threads get there: a short one can overtake a long one, and the end mark, which has nothing to synthesise, the last sentence | **fixed**: one after the other, as they were printed. The core prepares requests in order already |
 | 2 | All sentences write the same two files; two that come together can both be the second one | **gone**: no files |
 | 3 | A sentence with `&` or `<` is not valid XML and is lost, with a line on the output | **fixed**: the text is not made into XML and back |
-| 4 | Everything the script prints is spoken, its error messages too, such as `[MICounselorIncrementalDA] stream attempt 1 failed: …` (`P:569`) | **fixed**: lines that begin with `[MICounselorIncrementalDA]` or `DA_Server` go to the core's output |
+| 4 | Everything the script prints is spoken, its error messages too, such as `[MICounselorIncrementalDA] stream attempt 1 failed: …` (`P:569`) | **fixed**: lines that begin with `[MICounselorIncrementalDA]`, `DA_Server` or `Error in client connection:` (`P:221`, `P:232`, `P:290`, `P:569`, `P:720`) go to the core's output |
 | 5 | `STOP` anywhere in a line ends the answer, and that line is not spoken | **fixed**: only a line that is `STOP` |
 | 6 | If the script dies in an answer, "being written" stays true, and every later sentence is refused | **fixed**: false when the script ends |
 | 7 | Each sentence is synthesised twice | **fixed** in `fml-with-bml.md` |
 | 8 | The first sentence replaces what is still playing, the end of the answer before included | kept |
 
-**Not ported**: MeaningMiner (gestures from the meaning of the text; off by default, needs WordNet, a parser and
+**Not ported**: the model `Local` (above; a model on the machine is a setting of the script, `LOCAL_MODE`, and goes as
+`Online`); MeaningMiner (gestures from the meaning of the text; off by default, needs WordNet, a parser and
 another Python server); the removal of touch gestures (`L:344-352`), which only MeaningMiner's intentions can have.
 
 ## Open questions / unverified
 
-- The lines are read in the script, not captured: there is no key here. Local mode is not described: the script answers
-  it differently (`P:390-392`).
+- The lines are read in the script, not captured: there is no key here.
 - For the maintainer, outside the port: 522 files under `bin/Common/Data/LLM/MICounselorRL/logs` are tracked in git, in
   a public repository. By their names they are logs of conversations; their contents were not opened.
