@@ -440,3 +440,6 @@ Task 4 done: the timeline of action units (`src/face/timeline.rs`), equal to Jav
 scripts, and for the face frames of 199 requests.
 Task 5 done: the keyframes of the face and the eyes (`src/face/keys.rs`), equal to Java's for the recorded requests,
 the 128 names of the lexicon and 11 made-up requests; names that the face library lacks are logged, one line a request.
+Task 6 done: the lip frames (`src/face/lips.rs`, `src/face/coarticulation.rs`), equal to Java's: none of the 230,414 values
+of the recorded sentences, of every pair of phonemes and of the default tension is off. The longest sentence, 285 frames,
+takes 0.09 ms.

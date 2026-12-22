@@ -3,6 +3,7 @@
 use greta_bus::frames::ParamFrame;
 use greta_core::face::units::{ActionUnits, Side};
 use greta_core::signals::Signal;
+use greta_core::speech::{Phoneme, Sound};
 
 use super::body::{blocks, path, read, recorded, signals};
 use super::number;
@@ -36,6 +37,16 @@ pub fn listed(units: &ActionUnits) -> Units {
 pub fn comma_separated(text: &str) -> Units {
     let words = text.split(',').filter(|word| !word.is_empty());
     words.map(unit).collect()
+}
+
+/// The phonemes of a speech, as the TTS gives them.
+pub fn phonemes(recorded: &[(String, f64)]) -> Vec<Phoneme> {
+    let sound = |name: &str| Sound::named(name).unwrap_or_else(|| panic!("no phoneme {name}"));
+    let each = recorded.iter().map(|(name, duration)| Phoneme {
+        sound: sound(name),
+        duration: *duration,
+    });
+    each.collect()
 }
 
 /// One request of a session: what Java got and what it computed.

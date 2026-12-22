@@ -240,14 +240,14 @@ test `tests/face_units.rs`.
   (a type without targets: `c`, `h`, `q`); `LipModel::frames(&self, phonemes: &[Phoneme]) -> Vec<Fap>`: frame `i` is `i
   · 0.04` s after the phonemes begin; the last three have FAP 1 alone, at 0.
 
-- [ ] **Step 1:** Tests: `lip_frames_match_java` (`pass1`–`pass3`: each speech's phonemes give its `lips`, numbered from
+- [x] **Step 1:** Tests: `lip_frames_match_java` (`pass1`–`pass3`: each speech's phonemes give its `lips`, numbered from
   `(int)((offset + start) · 25)`); `every_pair_of_phonemes_matches_java` (`phonemes`);
   `the_default_tension_matches_java` (`tension`); `a_phoneme_without_targets_is_refused` (the message names it);
   `odd_lists_do_not_panic` (empty; one pause of 0 s; durations that sum below 0). They fail: no module.
-- [ ] **Step 2:** Implement in the contract's order: padding, neighbours, targets and times, mix, values, frames.
-- [ ] **Step 3:** Tests pass. If a value is off by more than 1: `systematic-debugging`, from the first frame that
+- [x] **Step 2:** Implement in the contract's order: padding, neighbours, targets and times, mix, values, frames.
+- [x] **Step 3:** Tests pass. If a value is off by more than 1: `systematic-debugging`, from the first frame that
   differs back to its two phonemes; never a wider tolerance.
-- [ ] **Step 4:** Measure `frames()` on 14 (longest sentence, 285 frames) in a release build; expected: under 10 ms,
+- [x] **Step 4:** Measure `frames()` on 14 (longest sentence, 285 frames) in a release build; expected: under 10 ms,
   since it runs in the service's loop. Commit `feat(greta-core): lip frames`, push.
 
 ### Task 7: The face, frame by frame

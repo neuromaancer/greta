@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::body::data::{BodyData, Files};
 use crate::expressivity::{Expressivity, Qualifiers};
+use crate::face::lips::{LipModel, LipSettings};
 use crate::face::units::{AuLibrary, FaceLibrary};
 use crate::gesture::Gestuary;
 use crate::lexicon::Lexicon;
@@ -22,6 +23,7 @@ pub struct Character {
     pub libraries: Libraries,
     pub body: BodyData,
     pub units: AuLibrary,
+    pub lips: LipModel,
 }
 
 /// The default character (`Greta.ini`, `DEFAULT_CHARACTER`).
@@ -29,9 +31,9 @@ const DEFAULT_INI: &str = "Common/Data/characters/default.ini";
 
 impl Character {
     /// Reads `LEXICON`, `BASELINE`, `QUALIFIERS`, `GESTUARY`, `HEADGESTURES`, `TORSOGESTURES`, `FACELIBRARY`,
-    /// `AULIBRARY` and the files of the body of `ini` (relative to `bin`, e.g.
-    /// `Common/Data/characters/Camille_deterministic.ini`), each falling back to `default.ini`; the default file of
-    /// each is the one `default.ini` names (`getDefaultValueString`).
+    /// `AULIBRARY`, `LIP_DATA`, the weights and tensions of the lips and the files of the body of `ini` (relative to
+    /// `bin`, e.g. `Common/Data/characters/Camille_deterministic.ini`), each falling back to `default.ini`; the default
+    /// file of each is the one `default.ini` names (`getDefaultValueString`).
     pub fn load(bin: &Path, ini: &Path) -> Result<Character, String> {
         let own = read_ini(&bin.join(ini))?;
         let default = read_ini(&bin.join(DEFAULT_INI))?;
@@ -51,6 +53,25 @@ impl Character {
         let (hand_shapes, default_hand_shapes) = paths("HANDSHAPE_REPOSITORY")?;
         let (faces, default_faces) = paths("FACELIBRARY")?;
         let (units, default_units) = paths("AULIBRARY")?;
+        let lip = |key: &str| -> Result<f64, String> {
+            let text = own.get(key).or_else(|| default.get(key));
+            let text = text.ok_or_else(|| format!("{DEFAULT_INI} has no {key}"))?;
+            let value = text.parse();
+            value.map_err(|_| format!("{key} is not a number: {text:?}"))
+        };
+        let lips = LipSettings {
+            weights: [
+                lip("WEIGHT_ULO")?,
+                lip("WEIGHT_LLO")?,
+                lip("WEIGHT_JAW")?,
+                lip("WEIGHT_LW")?,
+                lip("WEIGHT_ULP")?,
+                lip("WEIGHT_LLP")?,
+                lip("WEIGHT_CR")?,
+            ],
+            tension_upper: lip("BASETENSIONSUP")? as f32,
+            tension_lower: lip("BASETENSIONINF")? as f32,
+        };
         let body = BodyData::load(&Files {
             skeleton: paths("IK_SKELETON")?.0,
             hand_shapes,
@@ -71,6 +92,7 @@ impl Character {
             },
             body,
             units: AuLibrary::load(&units, &default_units)?,
+            lips: LipModel::load(&paths("LIP_DATA")?.0, &lips)?,
         })
     }
 }
