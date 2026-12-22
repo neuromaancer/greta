@@ -1,6 +1,5 @@
 //! When clients are told that a request starts and ends (`CallbackSender`, contract
-//! `behavior-realizer-callbacks.md`). Times are seconds on the core's clock. Java's cancel and `replace` (`stopped`)
-//! are not ported in stage 1.
+//! `behavior-realizer-callbacks.md`). Times are seconds on the core's clock.
 
 use greta_bus::messages::{Feedback, FeedbackKind};
 
@@ -51,6 +50,16 @@ impl Callbacks {
             due.extend(feedback(&timing.request, FeedbackKind::End, now));
         }
         due
+    }
+
+    /// Ends every request, for a `replace` (`stopAllAnims`): `dead` for those that wait for their start, then `stopped`
+    /// for those that have started.
+    pub fn stop_all(&mut self, now: f64) -> Vec<Feedback> {
+        let dead = self.pending.drain(..).map(|t| (t, FeedbackKind::Dead));
+        let stopped = self.started.drain(..).map(|t| (t, FeedbackKind::Stopped));
+        dead.chain(stopped)
+            .filter_map(|(timing, kind)| feedback(&timing.request, kind, now))
+            .collect()
     }
 
     /// The time after which [`Callbacks::poll`] has something to do.

@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use greta_core::fml::{Body, BoundaryKind, FmlError, Intention, SpeechPart, parse, root};
+use greta_core::mode::{Mode, Reaction};
 use greta_core::time::TimeRef;
 
 fn test_fml(file: &str) -> Vec<Intention> {
@@ -438,17 +439,52 @@ fn parse_offsets() {
 }
 
 #[test]
-fn root_gives_the_request_id_and_what_stage_1_ignores() {
-    let read =
-        root("<fml-apml id=\"r1\" composition=\"Blend\" social_attitude=\"polite\"/>").unwrap();
+fn root_gives_the_request_id_and_what_is_ignored() {
+    let read = root(
+        "<fml-apml id=\"r1\" composition=\"Blend\" social_attitude=\"polite\" reaction_duration=\"SHORT\"/>",
+    )
+    .unwrap();
     assert_eq!(read.id.as_deref(), Some("r1"));
-    assert_eq!(read.ignored, ["social_attitude=\"polite\""]);
+    assert_eq!(
+        read.ignored,
+        ["social_attitude=\"polite\"", "reaction_duration=\"SHORT\""]
+    );
     let read = root("<fml-apml composition=\"replace\"><bml id=\"b1\"/></fml-apml>").unwrap();
     assert_eq!(read.id, None);
-    assert_eq!(read.ignored, ["composition=\"replace\""]);
-    assert_eq!(
-        root("<fml-apml composition=\"REPLACE\"/>").unwrap().ignored,
-        [""; 0]
-    );
+    assert_eq!(read.ignored, [""; 0]);
     assert!(matches!(root("<fml-apml>"), Err(FmlError::Xml(_))));
+}
+
+/// `CompositionType.interpret` wants the exact name, `ReactionType.interpret` does not; what neither knows is `blend`
+/// and no reaction. REPLAN is a plain `replace` (`BodyAnimationBapBlender.java:180-196`), and only `replace` reacts.
+#[test]
+fn the_root_gives_the_mode() {
+    let mode = |attributes: &str| {
+        let read = root(&format!("<fml-apml {attributes}/>")).unwrap();
+        assert_eq!(read.ignored, [""; 0], "{attributes}");
+        read.mode
+    };
+    let replace = |reaction: &str| {
+        mode(&format!(
+            "composition=\"replace\" reaction_type=\"{reaction}\""
+        ))
+    };
+    assert_eq!(mode(""), Mode::Blend);
+    assert_eq!(mode("composition=\"blend\""), Mode::Blend);
+    assert_eq!(mode("composition=\"REPLACE\""), Mode::Blend);
+    assert_eq!(mode("composition=\"append\""), Mode::Append);
+    assert_eq!(
+        mode("composition=\"append\" reaction_type=\"HALT\""),
+        Mode::Append
+    );
+    assert_eq!(mode("reaction_type=\"HALT\""), Mode::Blend);
+    assert_eq!(
+        mode("composition=\"replace\""),
+        Mode::Replace(Reaction::None)
+    );
+    assert_eq!(replace("halt"), Mode::Replace(Reaction::Halt));
+    assert_eq!(replace("Overlap"), Mode::Replace(Reaction::Overlap));
+    for plain in ["REPLAN", "NONE", "x", ""] {
+        assert_eq!(replace(plain), Mode::Replace(Reaction::None), "{plain}");
+    }
 }

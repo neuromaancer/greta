@@ -10,6 +10,7 @@ use crate::face::face_keys;
 use crate::face::units::{ActionUnits, FaceLibrary};
 use crate::gesture::{Gestuary, HandPose, Scheduled, hand_keys, rest_pose, schedule};
 use crate::math::to_radians;
+use crate::mode::Mode;
 use crate::signals::{Modality, Signal};
 use crate::speech::{Phoneme, lasting};
 use crate::spine::{
@@ -55,6 +56,10 @@ pub struct Keyframe {
 /// What one request gives.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Realized {
+    /// How the request joins those that still play.
+    pub mode: Mode,
+    /// The clock when it was realized, seconds.
+    pub now: f64,
     /// When the request starts on the core's clock, in seconds: the `start` feedback.
     pub absolute_start: f64,
     /// The latest keyframe time in seconds, kept across requests: the `end` feedback.
@@ -97,13 +102,25 @@ impl Realizer {
         }
     }
 
-    /// Realizes `signals` in blend mode at `now` (`Realizer.java:184-218`): the keyframes sorted by offset; the
-    /// request starts at `now`, later by the first offset if it is negative; the last keyframe time is only raised,
-    /// to each keyframe's time and to the end of each audio and phoneme sequence. `neck_yaw` is how far the neck is
-    /// turned at `now`, in radians, negative to the right.
+    /// [`Realizer::compose`] in blend mode.
     pub fn realize(
         &mut self,
         signals: &[Signal],
+        neck_yaw: f64,
+        now: f64,
+    ) -> Result<Realized, String> {
+        self.compose(signals, Mode::Blend, neck_yaw, now)
+    }
+
+    /// Realizes `signals` at `now` (`Realizer.java:184-218`): the keyframes sorted by offset; the request starts at
+    /// `now`, or for `append` at the last keyframe time if that is later, and later by the first offset if it is
+    /// negative; the last keyframe time is raised to each keyframe's time and to the end of each audio and phoneme
+    /// sequence, after those of the requests before are forgotten, except in blend mode or without a keyframe.
+    /// `neck_yaw` is how far the neck is turned at `now`, in radians, negative to the right.
+    pub fn compose(
+        &mut self,
+        signals: &[Signal],
+        mode: Mode,
         neck_yaw: f64,
         now: f64,
     ) -> Result<Realized, String> {
@@ -113,7 +130,14 @@ impl Realizer {
         // Java's comparator, `(int) Math.signum(a - b)`, in a stable sort.
         keyframes.sort_by(|a, b| a.offset.partial_cmp(&b.offset).unwrap_or(Ordering::Equal));
         let first = keyframes.first().map_or(0.0, |k| k.offset);
-        let absolute_start = now - if first < 0.0 { first } else { 0.0 };
+        let from = match mode {
+            Mode::Append => f64::max(self.last_keyframe, now),
+            Mode::Blend | Mode::Replace(_) => now,
+        };
+        let absolute_start = from - if first < 0.0 { first } else { 0.0 };
+        if mode != Mode::Blend && !keyframes.is_empty() {
+            self.last_keyframe = 0.0;
+        }
         let mut audio = Vec::new();
         for keyframe in &keyframes {
             let at = keyframe.offset + absolute_start;
@@ -144,6 +168,8 @@ impl Realizer {
             }
         }
         Ok(Realized {
+            mode,
+            now,
             absolute_start,
             last_keyframe: self.last_keyframe,
             audio,

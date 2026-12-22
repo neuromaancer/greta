@@ -4,9 +4,11 @@
 
 mod common;
 
+use common::body::session;
 use common::{Recorded, VOICE, camille, fml, recorded, tts};
 use greta_core::draw::ReplayDraw;
 use greta_core::fml::parse;
+use greta_core::mode::{Mode, Reaction};
 use greta_core::planner::plan;
 use greta_core::realizer::{Libraries, Part, Realizer};
 use greta_core::signals::{Expressive, Modality, Signal};
@@ -131,6 +133,85 @@ fn laugh_has_zero_length() {
         (10.0, 10.0)
     );
     assert!(realized.audio.is_empty());
+}
+
+/// `append` starts when what was realized before ends, or now if that is over (`Realizer.java:184-187`).
+#[test]
+fn append_starts_when_the_last_one_ends() {
+    let mut realizer = Realizer::new(0.0, Libraries::default());
+    let long = [speech("s1", 0.0, 4.0, 4.0)];
+    let mut starts = |mode, now| {
+        let realized = realizer.compose(&long, mode, 0.0, now).unwrap();
+        assert_eq!((realized.mode, realized.now), (mode, now));
+        assert_eq!(realized.audio[0].0, realized.absolute_start);
+        (realized.absolute_start, realized.last_keyframe)
+    };
+    assert_eq!(starts(Mode::Blend, 10.0), (10.0, 14.0));
+    assert_eq!(starts(Mode::Append, 11.0), (14.0, 18.0));
+    assert_eq!(starts(Mode::Append, 11.5), (18.0, 22.0));
+    assert_eq!(starts(Mode::Append, 30.0), (30.0, 34.0));
+}
+
+/// `replace` ends what came before, so its own end counts, even when it is earlier (`Realizer.java:189-191`).
+#[test]
+fn replace_starts_now_and_forgets_the_last_end() {
+    let mut realizer = Realizer::new(0.0, Libraries::default());
+    let long = [speech("s1", 0.0, 8.0, 8.0)];
+    let short = [speech("s1", 0.0, 2.0, 2.0)];
+    realizer.realize(&long, 0.0, 10.0).unwrap();
+    let replace = Mode::Replace(Reaction::None);
+    let realized = realizer.compose(&short, replace, 0.0, 11.0).unwrap();
+    assert_eq!(
+        (realized.absolute_start, realized.last_keyframe),
+        (11.0, 13.0)
+    );
+    let next = realizer.compose(&short, Mode::Append, 0.0, 11.5).unwrap();
+    assert_eq!((next.absolute_start, next.last_keyframe), (13.0, 15.0));
+}
+
+/// Without a keyframe nothing is forgotten: the end stays that of the ones before, whatever the mode.
+#[test]
+fn a_request_without_keyframes_keeps_the_last_end() {
+    let mut realizer = Realizer::new(0.0, Libraries::default());
+    let long = [speech("s1", 0.0, 8.0, 8.0)];
+    realizer.realize(&long, 0.0, 10.0).unwrap();
+    for (mode, start) in [
+        (Mode::Replace(Reaction::None), 11.0),
+        (Mode::Append, 18.0),
+        (Mode::Blend, 11.0),
+    ] {
+        let realized = realizer.compose(&[], mode, 0.0, 11.0).unwrap();
+        assert_eq!(
+            (realized.absolute_start, realized.last_keyframe),
+            (start, 18.0),
+            "{mode:?}"
+        );
+    }
+}
+
+/// Every request of the sessions of modes starts and ends when Java's did.
+#[test]
+fn starts_are_javas() {
+    let mut compared = 0;
+    for name in ["append", "replace", "halt", "overlap"] {
+        let mut realizer = Realizer::new(0.0, camille().libraries);
+        for request in session(name) {
+            let realized = realizer
+                .compose(&request.signals, request.mode, 0.0, request.clock)
+                .unwrap();
+            let at = format!("{name} {}", request.name);
+            let start = realized.absolute_start;
+            assert!((start - request.start).abs() < 1e-9, "{at}: {start}");
+            let end = request.start + request.extent.unwrap().1;
+            assert!(
+                (realized.last_keyframe - end).abs() < 1e-9,
+                "{at}: {} instead of {end}",
+                realized.last_keyframe
+            );
+            compared += 1;
+        }
+    }
+    assert_eq!(compared, 3 + 6 + 6 + 4);
 }
 
 /// Blend mode: the last keyframe time is kept across requests and only raised (`Realizer.java:192-205`).

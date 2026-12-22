@@ -61,9 +61,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  *   FaceProbe session LIST OUT   the requests of LIST, each on its own, one per line: name, tab, when, tab, BML file, or
  *                                "rest" for what a cancel plays, or "-" for none, tab, file of additions, tab, mode
- *                                (blend, append or replace, these two only in a stream); "when" is "@ms" (that many ms
- *                                into a second, once the previous request is over) or "+s" (s seconds after the start
- *                                of the previous one). Writes OUT.keys, OUT.fap
+ *                                (blend, append or replace, these two only in a stream); "when" is "@ms" (that many
+ *                                ms into a second, once the previous request is over) or "+s" (s seconds after the
+ *                                start of the previous one). Writes OUT.keys, OUT.fap
  *   FaceProbe tension LIST OUT   the same, with the lip tension of default.ini instead of the character's
  *   FaceProbe stream LIST OUT    the same requests one after the other in one timeline, through the lip blender
  *   FaceProbe timeline OUT       scripts on AUAPFrameInterpolator

@@ -5,6 +5,7 @@ mod common;
 
 use common::body::{Request, recorded_requests, session};
 use common::camille;
+use greta_core::mode::{Mode, Reaction};
 use greta_core::realizer::Realizer;
 use greta_core::signals::Modality;
 
@@ -97,18 +98,19 @@ fn body_fixtures_are_complete() {
 /// How the requests of the sessions of modes join the one before.
 #[test]
 fn modes_are_complete() {
+    const REPLACE: Mode = Mode::Replace(Reaction::None);
+    const HALT: Mode = Mode::Replace(Reaction::Halt);
+    const OVERLAP: Mode = Mode::Replace(Reaction::Overlap);
+    let blend = Mode::Blend;
     for (name, wanted) in [
-        ("rest", &["blend", "blend", "replace"][..]),
-        ("append", &["blend", "append", "append"]),
-        (
-            "replace",
-            &["blend", "replace", "blend", "replace", "blend", "replace"],
-        ),
-        ("halt", &["blend", "halt", "blend", "halt", "blend", "halt"]),
-        ("overlap", &["blend", "overlap", "blend", "overlap"]),
+        ("rest", vec![blend, blend, REPLACE]),
+        ("append", vec![blend, Mode::Append, Mode::Append]),
+        ("replace", [blend, REPLACE].repeat(3)),
+        ("halt", [blend, HALT].repeat(3)),
+        ("overlap", [blend, OVERLAP].repeat(2)),
     ] {
         let requests = session(name);
-        let modes: Vec<&str> = requests.iter().map(|r| r.mode.as_str()).collect();
+        let modes: Vec<Mode> = requests.iter().map(|r| r.mode).collect();
         assert_eq!(modes, wanted, "{name}");
         for request in &requests {
             let at = format!("{name} {}", request.name);
@@ -118,7 +120,7 @@ fn modes_are_complete() {
             assert_eq!(request.signals.is_empty(), rest, "{at}");
         }
     }
-    assert!(session("pass2").iter().all(|r| r.mode == "blend"));
+    assert!(session("pass2").iter().all(|r| r.mode == blend));
 }
 
 /// What a cancel plays, as it was seen on the bus of a running Greta (2026-12-22): both arms and the hands, nothing

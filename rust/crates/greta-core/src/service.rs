@@ -24,6 +24,7 @@ use crate::character::Character;
 use crate::draw::Draw;
 use crate::face::Face;
 use crate::fml;
+use crate::mode::Mode;
 use crate::planner::plan;
 use crate::realizer::Realizer;
 
@@ -132,6 +133,12 @@ impl Service {
             return Err(format!(
                 "id {id:?} is one of the Realizer's special cases, not ported in stage 1"
             ));
+        }
+        if root.mode != Mode::Blend {
+            eprintln!(
+                "greta-core: request {id}: {:?} not ported yet, blended",
+                root.mode
+            );
         }
         for attribute in &root.ignored {
             eprintln!("greta-core: request {id}: {attribute} ignored (stage 1)");

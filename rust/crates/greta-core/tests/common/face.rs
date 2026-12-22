@@ -2,6 +2,7 @@
 
 use greta_bus::frames::ParamFrame;
 use greta_core::face::units::{ActionUnits, Side};
+use greta_core::mode::Mode;
 use greta_core::signals::Signal;
 use greta_core::speech::{Phoneme, Sound};
 
@@ -57,8 +58,8 @@ pub struct Request {
     pub clock: f64,
     /// Java's `absoluteStartTime`.
     pub start: f64,
-    /// How it joins the ones before: `blend`, `append` or `replace`.
-    pub mode: String,
+    /// How it joins the ones before.
+    pub mode: Mode,
     /// None for `rest`, what a cancel plays, which Java makes without a BML. From the BML, with what it cannot carry put back: the name of a gaze, the TMP of a face, the start of 12's
     /// second speech. A speech has no audio.
     pub signals: Vec<Signal>,
@@ -131,7 +132,7 @@ fn keys(name: &str) -> Vec<Request> {
                 name: request.clone(),
                 clock: number(clock),
                 start: number(start),
-                mode: mode.to_string(),
+                mode,
                 signals: signals(&bml),
                 phonemes: Vec::new(),
                 keys: Vec::new(),

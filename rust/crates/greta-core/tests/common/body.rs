@@ -1,6 +1,7 @@
 //! Reader of the body fixtures (`tests/fixtures/body/`, formats in its README.md).
 
 use greta_bus::frames::ParamFrame;
+use greta_core::mode::{Mode, Reaction};
 use greta_core::signals::{Expressive, Modality, Signal};
 
 use super::number;
@@ -16,8 +17,8 @@ pub struct Request {
     pub clock: f64,
     /// Java's `absoluteStartTime`; the clock when it threw.
     pub start: f64,
-    /// How it joins the ones before: `blend`, `append`, `replace`, `halt` or `overlap`.
-    pub mode: String,
+    /// How it joins the ones before.
+    pub mode: Mode,
     /// None for `rest`, what a cancel plays, which Java makes without a BML. From the BML, so with its rounded times and expressivity, as Java had them. A speech has no audio, and no
     /// start (0): the second one of 12 starts at `s1:end+0.3`, which nothing here resolves.
     pub signals: Vec<Signal>,
@@ -56,7 +57,7 @@ pub fn session(name: &str) -> Vec<Request> {
                 name: request.clone(),
                 clock,
                 start: if throws { clock } else { number(start) },
-                mode: mode.to_string(),
+                mode,
                 signals: signals(&bml),
                 throws,
                 extent: None,
@@ -103,12 +104,22 @@ pub fn blocks(text: &str) -> Vec<(Vec<String>, Vec<String>)> {
 }
 
 /// Name, clock and start of a request, and its mode, which is left out when it is `blend`.
-pub fn request_line(words: &[String]) -> ([&String; 3], &str) {
-    match words {
-        [name, clock, start] => ([name, clock, start], "blend"),
-        [name, clock, start, mode] => ([name, clock, start], mode),
+pub fn request_line(words: &[String]) -> ([&String; 3], Mode) {
+    let [name, clock, start, mode @ ..] = words else {
+        panic!("request {words:?}");
+    };
+    let mode = match mode {
+        [] => Mode::Blend,
+        [mode] => match mode.as_str() {
+            "append" => Mode::Append,
+            "replace" => Mode::Replace(Reaction::None),
+            "halt" => Mode::Replace(Reaction::Halt),
+            "overlap" => Mode::Replace(Reaction::Overlap),
+            _ => panic!("request {words:?}"),
+        },
         _ => panic!("request {words:?}"),
-    }
+    };
+    ([name, clock, start], mode)
 }
 
 fn read_frames(lines: &[String], request: &mut Request) {

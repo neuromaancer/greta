@@ -7,6 +7,7 @@ use std::fmt;
 
 use roxmltree::{Document, Node};
 
+use crate::mode::Mode;
 use crate::time::TimeRef;
 
 /// One intention given to the planner, in document order.
@@ -127,8 +128,9 @@ impl std::error::Error for FmlError {}
 pub struct Root {
     /// The request id, when the root gives one.
     pub id: Option<String>,
-    /// The other attributes (`name="value"`), except a `composition` that Java reads as `blend`, the only mode of
-    /// stage 1.
+    /// How the request joins those that still play.
+    pub mode: Mode,
+    /// The other attributes (`name="value"`), which change nothing.
     pub ignored: Vec<String>,
 }
 
@@ -138,16 +140,15 @@ pub fn root(xml: &str) -> Result<Root, FmlError> {
     let root = document.root_element();
     let ignored = root
         .attributes()
-        .filter(|a| match a.name() {
-            "id" => false,
-            // `CompositionType.interpret`: exact names, anything else is `blend`.
-            "composition" => matches!(a.value(), "replace" | "append"),
-            _ => true,
-        })
+        .filter(|a| !matches!(a.name(), "id" | "composition" | "reaction_type"))
         .map(|a| format!("{}={:?}", a.name(), a.value()))
         .collect();
     Ok(Root {
         id: root.attribute("id").map(str::to_string),
+        mode: Mode::read(
+            root.attribute("composition"),
+            root.attribute("reaction_type"),
+        ),
         ignored,
     })
 }

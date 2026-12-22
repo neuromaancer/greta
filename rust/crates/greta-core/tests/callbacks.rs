@@ -114,3 +114,34 @@ fn some_ids_get_no_feedback() {
     callbacks.register("Rest", 1.0, 2.0, 1.0);
     assert_eq!(callbacks.poll(2.5).len(), 2);
 }
+
+/// `CallbackSender.stopAllAnims` (`:189-197`): what waits for its start is told first.
+#[test]
+fn stopping_all_tells_the_waiting_first() {
+    let mut callbacks = Callbacks::default();
+    callbacks.register("r1", 0.0, 9.0, 0.5);
+    callbacks.register("r2", 0.0, 3.0, 0.5);
+    callbacks.register("r3", 9.0, 12.0, 0.5);
+    callbacks.register("r4", 3.0, 5.0, 0.5);
+    assert_eq!(
+        callbacks.stop_all(1.5),
+        [
+            feedback("r3", FeedbackKind::Dead, 1500),
+            feedback("r4", FeedbackKind::Dead, 1500),
+            feedback("r1", FeedbackKind::Stopped, 1500),
+            feedback("r2", FeedbackKind::Stopped, 1500)
+        ]
+    );
+    assert_eq!(callbacks.next_due(), None);
+    assert_eq!(callbacks.poll(20.0), []);
+    assert_eq!(callbacks.stop_all(20.0), []);
+}
+
+#[test]
+fn silent_ids_stop_silently() {
+    let mut callbacks = Callbacks::default();
+    callbacks.register("rest1", 0.0, 9.0, 0.5);
+    callbacks.register("idle2", 5.0, 9.0, 0.5);
+    assert_eq!(callbacks.stop_all(1.5), []);
+    assert_eq!(callbacks.next_due(), None);
+}

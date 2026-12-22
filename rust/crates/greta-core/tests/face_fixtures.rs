@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use common::camille;
 use common::face::{Request, session, stream};
+use greta_core::mode::{Mode, Reaction};
 use greta_core::realizer::Realizer;
 use greta_core::signals::Modality;
 
@@ -192,23 +193,21 @@ fn the_stream_has_no_gap() {
 #[test]
 fn modes_are_complete() {
     let (requests, frames) = stream("modes");
-    let each: Vec<(&str, &str)> = requests
-        .iter()
-        .map(|r| (r.name.as_str(), r.mode.as_str()))
-        .collect();
+    let each: Vec<(&str, Mode)> = requests.iter().map(|r| (r.name.as_str(), r.mode)).collect();
+    let replace = Mode::Replace(Reaction::None);
     assert_eq!(
         each,
         [
-            ("14-2", "blend"),
-            ("02-2", "replace"),
-            ("08-2", "blend"),
-            ("15-2", "replace"),
-            ("07-2", "blend"),
-            ("03-2", "append"),
-            ("joy", "blend"),
-            ("surprise", "replace"),
-            ("joy", "blend"),
-            ("rest", "replace"),
+            ("14-2", Mode::Blend),
+            ("02-2", replace),
+            ("08-2", Mode::Blend),
+            ("15-2", replace),
+            ("07-2", Mode::Blend),
+            ("03-2", Mode::Append),
+            ("joy", Mode::Blend),
+            ("surprise", replace),
+            ("joy", Mode::Blend),
+            ("rest", replace),
         ]
     );
     let rest = &requests[9];
@@ -216,7 +215,7 @@ fn modes_are_complete() {
     let first = (requests[0].start * 25.0) as i32;
     let numbers = frames.iter().map(|(_, f)| f.number);
     assert!(numbers.eq((first..).take(frames.len())));
-    assert!(stream("stream").0.iter().all(|r| r.mode == "blend"));
+    assert!(stream("stream").0.iter().all(|r| r.mode == Mode::Blend));
 }
 
 /// A few values as they stand in the files.
