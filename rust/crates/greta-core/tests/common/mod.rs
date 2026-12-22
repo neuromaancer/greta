@@ -6,6 +6,7 @@ pub mod body;
 pub mod face;
 
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 use greta_core::character::Character;
 use greta_tts::worker::Replay;
@@ -17,12 +18,16 @@ pub fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
+/// Read once for all the tests of a program.
 pub fn camille() -> Character {
-    Character::load(
-        &repo().join("bin"),
-        "Common/Data/characters/Camille_deterministic.ini".as_ref(),
-    )
-    .unwrap()
+    static CAMILLE: LazyLock<Character> = LazyLock::new(|| {
+        Character::load(
+            &repo().join("bin"),
+            "Common/Data/characters/Camille_deterministic.ini".as_ref(),
+        )
+        .unwrap()
+    });
+    CAMILLE.clone()
 }
 
 pub fn tts() -> Replay {

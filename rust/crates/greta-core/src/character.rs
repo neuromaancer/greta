@@ -6,13 +6,14 @@ use std::path::Path;
 
 use crate::body::data::{BodyData, Files};
 use crate::expressivity::{Expressivity, Qualifiers};
+use crate::face::units::{AuLibrary, FaceLibrary};
 use crate::gesture::Gestuary;
 use crate::lexicon::Lexicon;
 use crate::realizer::Libraries;
 use crate::spine::SpineLibrary;
 use crate::xml::read;
 
-/// What the planner, the realizer and the body performer read for one character.
+/// What the planner, the realizer, the body and the face performers read for one character.
 #[derive(Debug, Clone)]
 pub struct Character {
     pub lexicon: Lexicon,
@@ -20,15 +21,17 @@ pub struct Character {
     pub qualifiers: Qualifiers,
     pub libraries: Libraries,
     pub body: BodyData,
+    pub units: AuLibrary,
 }
 
 /// The default character (`Greta.ini`, `DEFAULT_CHARACTER`).
 const DEFAULT_INI: &str = "Common/Data/characters/default.ini";
 
 impl Character {
-    /// Reads `LEXICON`, `BASELINE`, `QUALIFIERS`, `GESTUARY`, `HEADGESTURES`, `TORSOGESTURES` and the files of the body
-    /// of `ini` (relative to `bin`, e.g. `Common/Data/characters/Camille_deterministic.ini`), each falling back to
-    /// `default.ini`; the default file of each is the one `default.ini` names (`getDefaultValueString`).
+    /// Reads `LEXICON`, `BASELINE`, `QUALIFIERS`, `GESTUARY`, `HEADGESTURES`, `TORSOGESTURES`, `FACELIBRARY`,
+    /// `AULIBRARY` and the files of the body of `ini` (relative to `bin`, e.g.
+    /// `Common/Data/characters/Camille_deterministic.ini`), each falling back to `default.ini`; the default file of
+    /// each is the one `default.ini` names (`getDefaultValueString`).
     pub fn load(bin: &Path, ini: &Path) -> Result<Character, String> {
         let own = read_ini(&bin.join(ini))?;
         let default = read_ini(&bin.join(DEFAULT_INI))?;
@@ -46,6 +49,8 @@ impl Character {
         let (heads, default_heads) = paths("HEADGESTURES")?;
         let (torsos, default_torsos) = paths("TORSOGESTURES")?;
         let (hand_shapes, default_hand_shapes) = paths("HANDSHAPE_REPOSITORY")?;
+        let (faces, default_faces) = paths("FACELIBRARY")?;
+        let (units, default_units) = paths("AULIBRARY")?;
         let body = BodyData::load(&Files {
             skeleton: paths("IK_SKELETON")?.0,
             hand_shapes,
@@ -62,8 +67,10 @@ impl Character {
                 heads: SpineLibrary::heads(&heads, &default_heads)?,
                 torsos: SpineLibrary::torsos(&torsos, &default_torsos)?,
                 head_turns: body.head,
+                faces: FaceLibrary::load(&faces, &default_faces)?,
             },
             body,
+            units: AuLibrary::load(&units, &default_units)?,
         })
     }
 }

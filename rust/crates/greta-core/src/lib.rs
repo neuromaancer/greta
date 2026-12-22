@@ -7,6 +7,7 @@ pub mod callbacks;
 pub mod character;
 pub mod draw;
 pub mod expressivity;
+pub mod face;
 pub mod fml;
 pub mod gesture;
 pub mod lexicon;

@@ -434,3 +434,5 @@ requests with audio, every face and gaze name of the lexicon, every pair of phon
 It explains 1,621 of the 1,630 golden frames; the 9 others hold the face of the FML before. A gaze alone, if its name has
 an entry, ends up to 40 ms earlier in Java than in stage 1's timing: task 5 makes it exact.
 Task 2 done: the phonemes of a sentence (`src/speech.rs`), equal to Java's for the 16 sentences of the test FML.
+Task 3 done: the action units, the face library and the FAPs of each unit (`src/face/units.rs`), equal to Java's for
+all 192 expressions and 384 units.

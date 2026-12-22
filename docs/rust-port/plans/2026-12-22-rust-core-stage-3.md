@@ -177,12 +177,12 @@ test `tests/face_units.rs`.
   lower case alike); `AuLibrary::load(current, default)`, `AuLibrary::faps(&self, units: &ActionUnits) -> Fap`; `pub
   type Fap = [Option<i32>; 70]`; new fields `Libraries::faces: FaceLibrary`, `Character::units: AuLibrary`.
 
-- [ ] **Step 1:** Tests: `expressions_are_javas` and `units_move_javas_faps` (every line of `data.tsv`, equal);
+- [x] **Step 1:** Tests: `expressions_are_javas` and `units_move_javas_faps` (every line of `data.tsv`, equal);
   `both_signs_are_added` (two AUs that push the same FAP up and down give lowest + greatest);
   `a_unit_of_no_library_moves_nothing` (AU9); `camilles_units_come_first` (an AU that both libraries have is the one of
   `aulibrary_autodesk.xml`); `missing_file_is_an_error` (the path is in the message). They fail: no module.
-- [ ] **Step 2:** Implement; `Character::load` reads `FACELIBRARY` and `AULIBRARY` like its other keys.
-- [ ] **Step 3:** Tests pass; commit `feat(greta-core): action units and face library`, push.
+- [x] **Step 2:** Implement; `Character::load` reads `FACELIBRARY` and `AULIBRARY` like its other keys.
+- [x] **Step 3:** Tests pass; commit `feat(greta-core): action units and face library`, push.
 
 ### Task 4: The timeline of action units
 

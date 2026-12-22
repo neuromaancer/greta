@@ -7,6 +7,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use crate::body::data::Intervals;
+use crate::face::units::FaceLibrary;
 use crate::gesture::{Gestuary, HandPose, Scheduled, hand_keys, rest_pose, schedule};
 use crate::math::to_radians;
 use crate::signals::{Modality, Signal};
@@ -24,6 +25,7 @@ pub struct Libraries {
     pub torsos: SpineLibrary,
     /// How far the head turns: how long a head movement takes depends on it.
     pub head_turns: Intervals,
+    pub faces: FaceLibrary,
 }
 
 /// What a keyframe holds.
