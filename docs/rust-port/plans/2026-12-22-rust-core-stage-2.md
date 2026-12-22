@@ -254,14 +254,14 @@ checking.
   Vec3)` (rotations, wrist target), `Converter::head(&self, head: &HeadPose) -> Joints`,
   `Converter::torso(&self, torso: &TorsoPose) -> Joints`.
 
-- [ ] **Step 1:** Tests: `ik_matches_java` (`ik.tsv`: loop counts equal, quaternions within 1e-9; the 150-loop cases,
+- [x] **Step 1:** Tests: `ik_matches_java` (`ik.tsv`: loop counts equal, quaternions within 1e-9; the 150-loop cases,
   the shoulder itself and the 10 m target among them); `torso_without_direction_turns_right` (vertical 0.392699 without
   direction → negative torsion, the gaze's bug); `neck_spread` (0.1 on `vc1`, `vc2`, `vc3`, `vc5`, `vc6`, 0.2 on `vc4`,
   `vc7`); `unknown_hand_shape_leaves_the_fingers_out`; `global_wrist_is_turned_back_by_the_arm`
   (`ArmIKsolver.java:178-181`; the frames of `sweep-016` to `sweep-018` check its values in Task 7). They fail: no module.
-- [ ] **Step 2:** Implement the IK (masses in the order shoulder, elbow, wrist, each seeing the positions already moved in
+- [x] **Step 2:** Implement the IK (masses in the order shoulder, elbow, wrist, each seeing the positions already moved in
   the loop), then the converter.
-- [ ] **Step 3:** Tests pass; commit `feat(greta-core): arm IK and joint rotations`, push.
+- [x] **Step 3:** Tests pass; commit `feat(greta-core): arm IK and joint rotations`, push.
 
 ### Task 7: From key poses to frames
 
