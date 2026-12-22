@@ -10,14 +10,6 @@ use crate::fml::Intention;
 use crate::planner::plan;
 use crate::signals::Signal;
 
-/// A request to prepare.
-#[derive(Debug, Clone)]
-pub struct Job {
-    /// Tells it from the others, whatever their ids.
-    pub number: u64,
-    pub intentions: Vec<Intention>,
-}
-
 /// Plans requests for one character and speaks their sentences.
 pub struct Preparer {
     character: Arc<Character>,
@@ -41,10 +33,10 @@ impl Preparer {
         }
     }
 
-    /// The signals of `job`, or why it cannot be played.
-    pub fn prepare(&mut self, job: &Job) -> Result<Vec<Signal>, String> {
+    /// The signals of a request, or why it cannot be played.
+    pub fn prepare(&mut self, intentions: Vec<Intention>) -> Result<Vec<Signal>, String> {
         let signals = plan(
-            job.intentions.clone(),
+            intentions,
             &self.character,
             &self.voice,
             self.tts.as_mut(),

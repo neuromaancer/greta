@@ -8,7 +8,8 @@
   scenarios of SWEPT and `HALT over nothing`, where Java loses a message, it is what is written there;
 - rule 2: `stopped`, `dead` and the `start` of `cancel-<id>` come within 40 ms of the message, the `end` of that 0.80 s
   later, and an appended request starts when the one before it ends;
-- rule 3: the audio is Java's, byte for byte, and `start at` is the request's `start`;
+- rule 3: the audio is Java's, byte for byte, and `start at` is the request's `start`; a request that the Rust core
+  tells `dead` may have none;
 - rule 5: from 10 frames after a cancel until another request moves it, the face is still, lips included;
 - of rule 4, that the elbow of 04 and 11, cancelled while it is held, goes back in ten equal steps.
 Every scenario of capture_stage4.py needs at least 3 passes. The rest of rule 4, the comparison with what Java's rule
@@ -139,6 +140,8 @@ def same_audio(scenario: str, events: list[Event]) -> list[str]:
     java, rust = ({e.request: e for e in events if (e.core, e.event) == (core, "audio")} for core in ("java", "rust"))
     wrong = []
     expected = set(java) | {LOST[scenario]} if scenario in LOST else set(java)
+    # Cancelled before its sentence was made (contract, "Planning beside the frames").
+    expected -= {e.request for e in feedback(events, "rust") if e.event == "dead" and e.request not in rust}
     if set(rust) != expected:
         wrong.append(f"audio of {', '.join(sorted(rust)) or 'nothing'}; Java of {', '.join(sorted(java))}")
     for request, audio in rust.items():

@@ -1,15 +1,16 @@
 //! The core as a service on Greta's bus: FML requests and cancels in; audio, body and face frames and feedback out.
 //!
-//! [`Service`] decides what to publish, on the clock it is given; [`run`] connects it to a [`BusClient`]. One request
-//! is planned at a time, in arrival order, as in Java (`CancelableFMLReceiver`: planning runs in the listener); how a
-//! planned request joins those that still play is its [`Mode`]. A cancel waits for its turn too, and then stops every
-//! request sent before it. The requests that the core cannot play are answered with `dead`, and a log line.
+//! [`Service`] decides what to publish, on the clock it is given; [`run`] connects it to a [`BusClient`] and to the
+//! [`Preparer`]. One request is prepared at a time, in arrival order, as in Java (`CancelableFMLReceiver`: planning runs
+//! in the listener); how it then joins those that still play is its [`Mode`]. A cancel does not wait: it stops every
+//! request sent before it, those that are not prepared yet included. The requests that the core cannot play are answered
+//! with `dead`, and a log line.
 //!
-//! Planning runs inside [`run`]'s loop, TTS included: with replayed sentences it takes milliseconds. A synthesizer that
-//! takes longer must leave this loop, since Java's callbacks have their own thread and do not wait for it.
+//! A sentence takes seconds to make, so the preparer has a thread of its own, and what plays goes on meanwhile.
 
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::mpsc::{Sender, channel};
+use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use greta_bus::client::{BusClient, BusError};
@@ -17,24 +18,37 @@ use greta_bus::messages::{
     Audio, AudioFormat, BusMessage, Topics, encode_audio, encode_bap, encode_fap, encode_feedback,
 };
 use greta_bus::requests::Outgoing;
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::body::Body;
 use crate::body::pose::Converter;
 use crate::callbacks::Callbacks;
 use crate::character::Character;
 use crate::face::Face;
-use crate::fml;
+use crate::fml::{self, Intention};
 use crate::mode::Mode;
-use crate::prepare::{Job, Preparer};
+use crate::prepare::Preparer;
 use crate::realizer::{Realized, Realizer};
+use crate::signals::Signal;
 
 /// How many requests a cancel can still name (`CancelableFMLReceiver.MAX_REMEMBERED_IDS`).
 const REMEMBERED: usize = 200;
 
+/// A request that has not started yet.
+struct Request {
+    id: String,
+    mode: Mode,
+}
+
 /// The core's state across requests.
 pub struct Service {
     topics: Topics,
-    preparer: Preparer,
+    /// The requests to prepare, in the order they came.
+    waiting: VecDeque<(Request, Vec<Intention>)>,
+    /// Whether one is being prepared.
+    busy: bool,
+    /// The one being prepared, unless it was cancelled since.
+    preparing: Option<Request>,
     realizer: Realizer,
     body: Body,
     face: Face,
@@ -47,18 +61,15 @@ pub struct Service {
 impl Service {
     /// A service that publishes on `topics`; `now` is the clock's time. An error if the character's skeleton has no
     /// arms.
-    pub fn new(
-        topics: Topics,
-        character: Arc<Character>,
-        preparer: Preparer,
-        now: f64,
-    ) -> Result<Service, String> {
+    pub fn new(topics: Topics, character: &Character, now: f64) -> Result<Service, String> {
         let realizer = Realizer::new(now, character.libraries.clone());
         let body = Body::new(Converter::new(character.body.clone())?, character.holds);
         let face = Face::new(character.units.clone(), character.lips.clone());
         Ok(Service {
             topics,
-            preparer,
+            waiting: VecDeque::new(),
+            busy: false,
+            preparing: None,
             realizer,
             body,
             face,
@@ -68,8 +79,8 @@ impl Service {
         })
     }
 
-    /// What to publish for a message received. `clock` gives the time in seconds; it is read once the request is
-    /// planned, which is when it starts.
+    /// What to publish at once for a message received; `clock` gives the time in seconds. A request that can be played
+    /// waits for its turn to be prepared.
     pub fn handle(&mut self, message: &BusMessage, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
         match message {
             BusMessage::Fml { content_id, fml } => {
@@ -77,25 +88,75 @@ impl Service {
                 let own = root.as_ref().ok().and_then(|root| root.id.as_ref());
                 let id = own.or(content_id.as_ref());
                 let id = id.map_or("FMLReceiver", String::as_str).to_string();
-                root.and_then(|root| self.play(&id, &root, fml, clock))
-                    .unwrap_or_else(|why| {
-                        eprintln!("greta-core: request {id} refused: {why}");
-                        let dead = self.callbacks.refuse(&id, clock());
-                        let dead = dead.iter();
-                        dead.map(|f| encode_feedback(&self.topics, f)).collect()
-                    })
+                match root.and_then(|root| Ok((root.mode, read(&id, &root, fml)?))) {
+                    Ok((mode, intentions)) => {
+                        self.waiting.push_back((Request { id, mode }, intentions));
+                        Vec::new()
+                    }
+                    Err(why) => self.refuse(&id, &why, clock()),
+                }
             }
-            BusMessage::Cancel { request_id } if !self.played.contains(request_id) => {
-                eprintln!("greta-core: cancel of unknown request {request_id}");
-                Vec::new()
-            }
-            BusMessage::Cancel { request_id } => {
-                let realized = self.realizer.rest(clock());
-                self.perform(&format!("cancel-{request_id}"), realized, clock)
-            }
+            BusMessage::Cancel { request_id } => self.cancel(request_id, clock),
             // The core subscribes to nothing else.
             _ => Vec::new(),
         }
+    }
+
+    /// The next request to prepare; none while one is being prepared.
+    pub fn next_job(&mut self) -> Option<Vec<Intention>> {
+        if self.busy {
+            return None;
+        }
+        let (request, intentions) = self.waiting.pop_front()?;
+        self.busy = true;
+        self.preparing = Some(request);
+        Some(intentions)
+    }
+
+    /// What to publish once [`Preparer::prepare`] has answered for the last [`Service::next_job`]: the request starts,
+    /// at the time that `clock` gives; nothing if it was cancelled.
+    pub fn prepared(
+        &mut self,
+        signals: Result<Vec<Signal>, String>,
+        clock: &dyn Fn() -> f64,
+    ) -> Vec<Outgoing> {
+        self.busy = false;
+        let Some(request) = self.preparing.take() else {
+            return Vec::new();
+        };
+        signals
+            .and_then(|signals| self.play(&request, &signals, clock))
+            .unwrap_or_else(|why| self.refuse(&request.id, &why, clock()))
+    }
+
+    /// Stops everything sent before, if one of it is called `id`: `dead` for the requests not prepared yet, in the order
+    /// they came, then what a `replace` tells of the others; the rest pose follows.
+    fn cancel(&mut self, id: &str, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
+        let waiting = self.waiting.iter().map(|(request, _)| request);
+        let mut unprepared = self.preparing.iter().chain(waiting);
+        if !unprepared.any(|request| request.id == id) && !self.played.iter().any(|it| it == id) {
+            eprintln!("greta-core: cancel of unknown request {id}");
+            return Vec::new();
+        }
+        let now = clock();
+        let waiting = self.waiting.drain(..).map(|(request, _)| request);
+        let unprepared = self.preparing.take().into_iter().chain(waiting);
+        let mut published: Vec<Outgoing> = unprepared
+            .filter_map(|request| self.callbacks.refuse(&request.id, now))
+            .map(|dead| encode_feedback(&self.topics, &dead))
+            .collect();
+        let realized = self.realizer.rest(clock());
+        published.extend(self.perform(&format!("cancel-{id}"), realized, clock));
+        published
+    }
+
+    /// Tells that a request cannot be played.
+    fn refuse(&self, id: &str, why: &str, now: f64) -> Vec<Outgoing> {
+        eprintln!("greta-core: request {id} refused: {why}");
+        let dead = self.callbacks.refuse(id, now);
+        dead.iter()
+            .map(|feedback| encode_feedback(&self.topics, feedback))
+            .collect()
     }
 
     /// The feedback, the body frames and the face frames due at `now`.
@@ -127,31 +188,19 @@ impl Service {
         due.into_iter().flatten().min_by(f64::total_cmp)
     }
 
-    /// Plans, realizes and performs one request (`CancelableFMLReceiver.onMessage`); an error, and nothing else changed,
-    /// if the core cannot play it.
+    /// Realizes and performs a request (`CancelableFMLReceiver.onMessage`); an error, and nothing else changed, if the
+    /// core cannot play it.
     fn play(
         &mut self,
-        id: &str,
-        root: &fml::Root,
-        xml: &str,
+        request: &Request,
+        signals: &[Signal],
         clock: &dyn Fn() -> f64,
     ) -> Result<Vec<Outgoing>, String> {
-        if id.contains("stop") || id.contains("renew") {
-            return Err(format!(
-                "id {id:?} is one of the Realizer's special cases, not ported"
-            ));
-        }
-        for attribute in &root.ignored {
-            eprintln!("greta-core: request {id}: {attribute} ignored");
-        }
-        let intentions = fml::parse(xml).map_err(|e| e.to_string())?;
-        let signals = self.preparer.prepare(&Job {
-            number: self.requests,
-            intentions,
-        })?;
-        let now = clock();
+        let (id, now) = (request.id.as_str(), clock());
         let neck_yaw = self.body.neck_yaw(now);
-        let realized = self.realizer.compose(&signals, root.mode, neck_yaw, now)?;
+        let realized = self
+            .realizer
+            .compose(signals, request.mode, neck_yaw, now)?;
         if !realized.unknown.is_empty() {
             let names = realized.unknown.join(", ");
             eprintln!("greta-core: request {id}: not in the face library: {names}");
@@ -207,6 +256,19 @@ impl Service {
     }
 }
 
+/// The intentions of a request, or why the core cannot play it.
+fn read(id: &str, root: &fml::Root, xml: &str) -> Result<Vec<Intention>, String> {
+    if id.contains("stop") || id.contains("renew") {
+        return Err(format!(
+            "id {id:?} is one of the Realizer's special cases, not ported"
+        ));
+    }
+    for attribute in &root.ignored {
+        eprintln!("greta-core: request {id}: {attribute} ignored");
+    }
+    fml::parse(xml).map_err(|e| e.to_string())
+}
+
 /// The wall clock, which Java writes into its frame messages.
 fn wall_ms() -> u64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -226,12 +288,51 @@ fn tts_format() -> AudioFormat {
     }
 }
 
-/// Runs `service` on `bus` until the broker closes the connection.
+/// Runs `service` on `bus` until the broker closes the connection, or `stop` completes. A request that `preparer` still
+/// works on is then left to its thread.
 pub async fn run(
     bus: &mut BusClient,
     service: &mut Service,
+    preparer: Preparer,
     clock: &dyn Fn() -> f64,
-) -> Result<(), BusError> {
+    stop: impl Future<Output = ()>,
+) -> Result<(), String> {
+    let (jobs, prepared) = start(preparer)?;
+    tokio::select! {
+        ended = serve(bus, service, jobs, prepared, clock) => ended,
+        () = stop => Ok(()),
+    }
+}
+
+type Prepared = Result<Vec<Signal>, String>;
+
+/// Puts `preparer` on a thread of its own: requests in, their signals out, one after the other. The thread ends when
+/// either end is dropped, once it is through with its request.
+fn start(
+    mut preparer: Preparer,
+) -> Result<(Sender<Vec<Intention>>, UnboundedReceiver<Prepared>), String> {
+    let (jobs, inbox) = channel();
+    let (outbox, prepared) = unbounded_channel();
+    let work = move || {
+        for intentions in inbox {
+            if outbox.send(preparer.prepare(intentions)).is_err() {
+                break;
+            }
+        }
+    };
+    let thread = thread::Builder::new().name("preparer".into()).spawn(work);
+    thread.map_err(|e| format!("no thread for the planning: {e}"))?;
+    Ok((jobs, prepared))
+}
+
+async fn serve(
+    bus: &mut BusClient,
+    service: &mut Service,
+    jobs: Sender<Vec<Intention>>,
+    mut prepared: UnboundedReceiver<Prepared>,
+    clock: &dyn Fn() -> f64,
+) -> Result<(), String> {
+    const DIED: &str = "the planning has stopped by itself";
     loop {
         let due = service.next_due();
         let published = tokio::select! {
@@ -242,12 +343,16 @@ pub async fn run(
                     eprintln!("greta-core: message skipped: {why}");
                     continue;
                 }
-                Some(Err(e)) => return Err(e),
+                Some(Err(e)) => return Err(e.to_string()),
             },
+            signals = prepared.recv() => service.prepared(signals.ok_or(DIED)?, clock),
             () = tokio::time::sleep(wait(due, clock())) => service.poll(clock()),
         };
+        if let Some(intentions) = service.next_job() {
+            jobs.send(intentions).map_err(|_| DIED)?;
+        }
         for out in published {
-            bus.send(out).await?;
+            bus.send(out).await.map_err(|e| e.to_string())?;
         }
     }
 }

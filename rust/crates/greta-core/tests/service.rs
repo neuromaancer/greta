@@ -13,6 +13,7 @@ use greta_bus::requests::Outgoing;
 use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
 use greta_core::face::lips::{LipModel, LipSettings};
+use greta_core::fml::Intention;
 use greta_core::prepare::Preparer;
 use greta_core::service::Service;
 use greta_tts::worker::{Replay, Synthesis, Synthesizer};
@@ -22,6 +23,7 @@ use sha2::{Digest, Sha256};
 /// A service and its clock.
 struct Bench {
     service: Service,
+    preparer: Preparer,
     now: Cell<f64>,
 }
 
@@ -37,17 +39,40 @@ impl Bench {
 
     fn with(character: Character, tts: Box<dyn Synthesizer + Send>, seed: u64) -> Bench {
         let (character, draw) = (Arc::new(character), RandomDraw::new(seed));
-        let preparer = Preparer::new(character.clone(), VOICE, tts, Box::new(draw));
-        let service = Service::new(Topics::shadow(), character, preparer, 0.0).unwrap();
+        let service = Service::new(Topics::shadow(), &character, 0.0).unwrap();
         Bench {
             service,
+            preparer: Preparer::new(character, VOICE, tts, Box::new(draw)),
             now: Cell::new(10.0),
         }
     }
 
+    /// The answer to a message, and to the end of the preparation if it asks for one.
     fn receive(&mut self, message: &BusMessage) -> Vec<BusMessage> {
+        let mut published = self.queue(message);
+        while let Some(intentions) = self.service.next_job() {
+            published.extend(self.prepare(intentions));
+        }
+        published
+    }
+
+    /// The answer to a message; a request waits.
+    fn queue(&mut self, message: &BusMessage) -> Vec<BusMessage> {
         let now = &self.now;
         read(self.service.handle(message, &|| now.get()))
+    }
+
+    fn prepare(&mut self, intentions: Vec<Intention>) -> Vec<BusMessage> {
+        let (signals, now) = (self.preparer.prepare(intentions), &self.now);
+        read(self.service.prepared(signals, &|| now.get()))
+    }
+
+    /// The answer to a request alone, on another clock.
+    fn start(&mut self, request: &BusMessage, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
+        assert!(self.service.handle(request, clock).is_empty());
+        let intentions = self.service.next_job().unwrap();
+        let signals = self.preparer.prepare(intentions);
+        self.service.prepared(signals, clock)
     }
 
     fn poll_at(&mut self, now: f64) -> Vec<BusMessage> {
@@ -519,10 +544,7 @@ fn speech_only_request_sends_empty_frames() {
 fn requests_are_numbered() {
     let mut bench = Bench::new(tts());
     let mut content_id = |id: &str| {
-        let now = &bench.now;
-        let out = bench
-            .service
-            .handle(&request(id, "01-salutation"), &|| now.get());
+        let out = bench.start(&request(id, "01-salutation"), &|| 10.0);
         let header = out[0].headers.iter().find(|(name, _)| name == "content-id");
         header.unwrap().1.clone()
     };
@@ -554,11 +576,10 @@ fn a_request_starts_when_its_planning_is_done() {
     let mut bench = Bench::new(tts());
     let reads = Cell::new(0);
     let message = request("r1", "01-salutation");
-    let out = bench.service.handle(&message, &|| {
+    let published = read(bench.start(&message, &|| {
         reads.set(reads.get() + 1);
         20.0 + f64::from(reads.get())
-    });
-    let published = read(out);
+    }));
     assert_eq!(
         audio(&published[0]).start_s,
         21.0,
@@ -645,6 +666,93 @@ fn a_finished_request_can_be_cancelled() {
 
 /// What a cancel plays cannot be cancelled either, as in Java.
 #[test]
+fn requests_are_prepared_one_at_a_time_in_order() {
+    let mut bench = Bench::new(tts());
+    for (id, name) in [("r1", "02-phrase-neutre"), ("r2", "10-rire")] {
+        assert_eq!(bench.queue(&request(id, name)), []);
+    }
+    let first = bench.service.next_job().unwrap();
+    assert!(bench.service.next_job().is_none(), "one at a time");
+    assert_eq!(audio(&bench.prepare(first)[0]).request_id, "r1");
+    let second = bench.service.next_job().unwrap();
+    bench.prepare(second);
+    assert!(bench.service.next_job().is_none());
+    let played = bench.play_until(10.1);
+    let started = [("r1", FeedbackKind::Start), ("r2", FeedbackKind::Start)];
+    assert_eq!(kinds(&played)[..2], started);
+}
+
+/// `A` plays, the sentence of `B` is being made, `C` waits.
+fn busy() -> (Bench, Vec<Intention>) {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("A", "11-phrase-longue"));
+    bench.play_until(11.0);
+    bench.queue(&request("B", "06-emotion-joie"));
+    let job = bench.service.next_job().unwrap();
+    bench.queue(&request("C", "02-phrase-neutre"));
+    (bench, job)
+}
+
+/// The sentence being made is finished, and nobody hears it.
+#[test]
+fn a_cancel_acts_while_a_sentence_is_made() {
+    use FeedbackKind::{Dead, End, Start, Stopped};
+    // The cancel of any of them stops them all.
+    for id in ["A", "B", "C"] {
+        let (mut bench, job) = busy();
+        let stopped = bench.queue(&cancel(id));
+        let told = [("B", Dead), ("C", Dead), ("A", Stopped)];
+        assert_eq!(kinds(&stopped), told, "{id}");
+        assert_eq!(stopped.len(), 3, "no audio");
+        assert!(bench.service.next_job().is_none(), "the voice is busy");
+        let rest = format!("cancel-{id}");
+        assert_eq!(kinds(&bench.play_until(11.1)), [(rest.as_str(), Start)]);
+
+        bench.queue(&request("D", "02-phrase-neutre"));
+        assert_eq!(bench.prepare(job), []);
+        let job = bench.service.next_job().unwrap();
+        assert_eq!(audio(&bench.prepare(job)[0]).request_id, "D");
+        let after = bench.play_to_the_end();
+        let told = [("D", Start), (rest.as_str(), End), ("D", End)];
+        assert_eq!(kinds(&after), told);
+        assert!(shown(&after).iter().all(|id| !["A", "B", "C"].contains(id)));
+    }
+}
+
+/// The rest pose is played over nothing, as when the request is over.
+#[test]
+fn a_cancel_over_nothing_but_waiting_requests() {
+    use FeedbackKind::{Dead, End, Start};
+    let mut bench = Bench::new(tts());
+    bench.queue(&request("r1", "02-phrase-neutre"));
+    assert_eq!(kinds(&bench.queue(&cancel("r1"))), [("r1", Dead)]);
+    assert!(bench.service.next_job().is_none());
+    let after = bench.play_to_the_end();
+    assert_eq!(kinds(&after), [("cancel-r1", Start), ("cancel-r1", End)]);
+}
+
+/// What plays goes on until the other one can start.
+#[test]
+fn a_replace_waits_its_turn() {
+    use FeedbackKind::{Start, Stopped};
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("r1", "11-phrase-longue"));
+    bench.play_until(11.0);
+    assert_eq!(
+        bench.queue(&composed("r2", "02-phrase-neutre", REPLACE)),
+        []
+    );
+    let job = bench.service.next_job().unwrap();
+    let meanwhile = bench.play_until(12.0);
+    assert_eq!(kinds(&meanwhile), []);
+    assert!(frames("r1", &meanwhile).len() > 20);
+    let started = bench.prepare(job);
+    assert_eq!(audio(&started[0]).start_s, 12.0);
+    assert_eq!(kinds(&started[1..]), [("r1", Stopped)]);
+    assert_eq!(kinds(&bench.play_until(12.1)), [("r2", Start)]);
+}
+
+#[test]
 fn an_unknown_cancel_changes_nothing() {
     let mut bench = Bench::new(tts());
     assert_eq!(bench.receive(&cancel("r1")), []);
@@ -694,7 +802,7 @@ fn a_replace_stops_the_others_then_starts() {
     bench.play_until(12.0);
     let reads = Cell::new(0);
     let message = composed("r2", "02-phrase-neutre", REPLACE);
-    let out = read(bench.service.handle(&message, &|| {
+    let out = read(bench.start(&message, &|| {
         reads.set(reads.get() + 1);
         12.0 + 0.001 * f64::from(reads.get())
     }));

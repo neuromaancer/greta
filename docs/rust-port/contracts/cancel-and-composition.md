@@ -241,6 +241,26 @@ Found while running it:
 synthesizer, which takes longer, so that more cancels come while a request is being planned; what a cancel looks like
 in a viewer.
 
+## Planning beside the frames (step 8, 2026-12-22)
+
+Until stage 4 the core planned in the loop that sends the frames, so a cancel waited for its turn. Now one request at a
+time is prepared on a thread of its own (`src/prepare.rs`), and the loop goes on: frames, feedback and cancels do not
+wait for a sentence.
+
+- **A cancel acts at once**, on every request sent before it. Those that are not prepared yet, the one being prepared
+  included, get `dead` in the order they came; then the others get `dead` or `stopped` as before; then the rest pose
+  plays, also when nothing was playing. The sentence being made is finished and thrown away, and the next request waits
+  that long.
+- **A cancel finds a request** by its id as soon as it is received, not only once it plays.
+- **A `replace`** stops the others when it starts, not when it comes: what plays goes on until its sentence is ready.
+- **A refused document** gets its `dead` at once, before those that still wait.
+- **Audio**: a request cancelled before it is prepared has none. `check_stage4.py`, rule 3, allows it for a request that
+  the core tells `dead`; Java sends it, since there the cancel waits or is lost.
+- If the planning ends by itself, the core ends too, with an error: it must not look alive.
+
+Tests: `tests/service.rs`, and `tests/prepare.rs` on a real bus with a voice that is held up: no body or face frame of
+the request that plays is missing meanwhile.
+
 ## Decisions (2026-12-22)
 
 The maintainer accepted every answer proposed:

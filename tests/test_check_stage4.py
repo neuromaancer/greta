@@ -207,6 +207,15 @@ def test_takes_only_the_listed_exceptions(tmp_path):
     assert "expected 0 stopped or dead, then start and end of cancel-0" in found(lost("end"), tmp_path / "c", together)
 
 
+def test_a_request_that_is_dead_before_it_is_prepared_has_no_audio(tmp_path):
+    together = "request and cancel sent together"
+    made = lost()
+    made.events = [row for row in made.events if row[1:4] != ["rust", "audio", f"{T}0"]]  # dead
+    assert found(made, tmp_path, together) == ""
+    made.events = [row for row in made.events if row[1:4] != ["rust", "audio", f"{T}1"]]  # stopped
+    assert found(made, tmp_path / "b", together) == "audio of 2, 3, 4, 5; Java of 0, 1, 2, 3, 4, 5"
+
+
 def test_reports_an_end_told_twice(tmp_path):
     made = lost()
     at = next(i for i, row in enumerate(made.events) if row[1:4] == ["rust", "dead", f"{T}2"])

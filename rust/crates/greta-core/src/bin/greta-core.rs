@@ -83,7 +83,7 @@ async fn serve(args: Args) -> Result<(), String> {
         Box::new(replay),
         Box::new(draw),
     );
-    let mut service = Service::new(topics.clone(), character, preparer, clock())?;
+    let mut service = Service::new(topics.clone(), &character, clock())?;
     let address = format!("{}:{}", args.host, args.port);
     let subscribe = [topics.fml.clone(), topics.cancel.clone()];
     let mut bus = BusClient::connect(&address, topics.clone(), &subscribe)
@@ -97,9 +97,8 @@ async fn serve(args: Args) -> Result<(), String> {
         topics.fap,
         topics.feedback
     );
-    run(&mut bus, &mut service, &clock)
-        .await
-        .map_err(|e| e.to_string())?;
+    let stop = std::future::pending();
+    run(&mut bus, &mut service, preparer, &clock, stop).await?;
     Err("the broker closed the connection".into())
 }
 

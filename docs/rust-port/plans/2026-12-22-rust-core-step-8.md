@@ -254,46 +254,45 @@ impl Drop for Broker { /* closes every connection and ends the thread */ }
 **Interfaces:**
 ```rust
 // prepare.rs
-pub struct Job { pub number: u64, pub intentions: Vec<Intention> }
 pub struct Preparer;                                      // character, voice, synthesizer, draws
 impl Preparer {
     pub fn new(character: Arc<Character>, voice: &str, tts: Box<dyn Synthesizer + Send>,
                draw: Box<dyn Draw + Send>) -> Preparer;
-    pub fn prepare(&mut self, job: &Job) -> Result<Vec<Signal>, String>;   // plan, then the lips' check of the phonemes
+    /// The plan, then the lips' check of the phonemes.
+    pub fn prepare(&mut self, intentions: Vec<Intention>) -> Result<Vec<Signal>, String>;
 }
 // service.rs
 impl Service {
-    pub fn new(topics: Topics, character: Arc<Character>, now: f64) -> Result<Service, String>;
+    pub fn new(topics: Topics, character: &Character, now: f64) -> Result<Service, String>;
     pub fn handle(&mut self, message: &BusMessage, clock: &dyn Fn() -> f64) -> Vec<Outgoing>;
     /// The next request to prepare; none while one is being prepared.
-    pub fn next_job(&mut self) -> Option<Job>;
-    pub fn prepared(&mut self, number: u64, signals: Result<Vec<Signal>, String>,
-                    clock: &dyn Fn() -> f64) -> Vec<Outgoing>;
+    pub fn next_job(&mut self) -> Option<Vec<Intention>>;
+    pub fn prepared(&mut self, signals: Result<Vec<Signal>, String>, clock: &dyn Fn() -> f64) -> Vec<Outgoing>;
 }
 /// Until the broker closes the connection or `stop` completes.
 pub async fn run(bus: &mut BusClient, service: &mut Service, preparer: Preparer, clock: &dyn Fn() -> f64,
-                 stop: impl Future<Output = ()>) -> Result<(), BusError>;
+                 stop: impl Future<Output = ()>) -> Result<(), String>;
 ```
 - `run` keeps the `Preparer` on a thread of its own, and does not wait for it when `stop` completes. If that thread ends
   by itself, `run` returns an error: a core that cannot plan must not look alive.
 - A request starts when it is prepared, as in Java. A cancel is known if its id waits, is being prepared, or was played.
 
-- [ ] **Step 1:** Move `plan`, the phonemes' check, voice and draws into `Preparer`; `Service` still calls it inside
+- [x] **Step 1:** Move `plan`, the phonemes' check, voice and draws into `Preparer`; `Service` still calls it inside
   `handle`. No test changes but the way `Bench` builds the two. Commit `refactor(greta-core): the preparer`.
-- [ ] **Step 2:** Split `handle` as above. `Bench::receive` prepares what is queued right away, so the other tests of
+- [x] **Step 2:** Split `handle` as above. `Bench::receive` prepares what is queued right away, so the other tests of
   `tests/service.rs` stay as they are. New tests: `requests_are_prepared_one_at_a_time_in_order`;
   `a_cancel_acts_while_a_sentence_is_made` (A plays, B is being prepared, C waits; cancel A: `dead` for B and C,
   `stopped` for A, the rest pose starts, all in the answer to the cancel; B's signals come later and give nothing; D,
   sent after, plays); `a_waiting_request_can_be_cancelled` by its own id; `a_cancel_over_nothing_but_waiting_requests`
   (`dead`, then the rest pose); `a_replace_waits_its_turn` (what plays goes on until it is prepared).
-- [ ] **Step 3:** `tests/prepare.rs`, with the real `Broker`, `run`, and a voice that waits 3 s before it replays:
-  `frames_go_on_while_a_sentence_is_made` (04 plays, 02 is sent: no body frame number of 04 is missing, none comes more
-  than 20 ms later than the earliest one did, by number); `a_cancel_is_answered_within_100_ms`;
-  `stop_ends_it_while_a_sentence_is_made` (within 100 ms); `a_preparer_that_dies_ends_it` (a voice that panics: `run`
-  returns an error).
-- [ ] **Step 4:** `check_stage4.py`, rule 3: no audio is expected of a request told `dead` before it was prepared; a
+- [x] **Step 3:** `tests/prepare.rs`, with the real `Broker`, `run`, and a voice that is held up until the test lets it
+  go, so that nothing depends on the speed of the machine: `frames_go_on_while_a_sentence_is_made` (04 plays, 02 is
+  sent: no body or face frame of 04 is missing); `a_cancel_is_answered_while_a_sentence_is_made`;
+  `a_stop_does_not_wait_for_a_sentence`; `a_planner_that_dies_ends_it` (a voice that panics: `run` returns an error).
+  How late the frames and the answer are is measured in Task 9.
+- [x] **Step 4:** `check_stage4.py`, rule 3: no audio is expected of a request told `dead` before it was prepared; a
   test in `tests/test_check_stage4.py`.
-- [ ] **Step 5:** Write decision 7 into `cancel-and-composition.md`. Commit
+- [x] **Step 5:** Write decision 7 into `cancel-and-composition.md`. Commit
   `feat(greta-core): planning no longer holds up the frames`, push.
 
 ### Task 6: The speech worker as a child process
