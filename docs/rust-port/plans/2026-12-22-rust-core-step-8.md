@@ -371,11 +371,11 @@ impl Options { pub fn read(args: impl Iterator<Item = String>) -> Result<Options
 
 **Files:** Modify `.github/workflows/rust.yml`, `BUILD.md`.
 
-- [ ] **Step 1:** On this machine, with no Java running (`lsof -nP -iTCP:61613 -sTCP:LISTEN` shows nothing):
+- [x] **Step 1:** On this machine, with no Java running (`lsof -nP -iTCP:61613 -sTCP:LISTEN` shows nothing):
   `GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core`, then `uv run python tests/wait_greta.py` and
   `GRETA_REQUIRED=1 uv run pytest tests/test_reference.py`. Expected: 16 passed. A failure is a fault of the core
   (`systematic-debugging`), never of the references (`golden-rules`).
-- [ ] **Step 2:** Job `reference` in `rust.yml`, matrix `windows-latest`, `ubuntu-latest`, `macos-latest`, 20 minutes at
+- [x] **Step 2:** Job `reference` in `rust.yml`, matrix `windows-latest`, `ubuntu-latest`, `macos-latest`, 20 minutes at
   most: checkout, toolchain, `astral-sh/setup-uv@v7` as in `tests.yml`, `cargo build --release --locked -p greta-core`,
   the core in the background as `tests.yml` starts Greta (with `Start-Process` on Windows),
   `wait_greta.py --timeout 60`, the 16 tests; on failure `tests/output/` and the core's log are kept. The existing job

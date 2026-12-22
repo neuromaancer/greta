@@ -136,6 +136,8 @@ Status of the Linux problems found in phase 1: `docs/notes-linux.md`.
 - On failure: the artifact `failure-<os>` holds `tests/output/` and Greta's log (`greta.log`).
 - Checked on 2026-12-15: green on both systems; a deliberately broken beat gesture makes `04` and `11` fail on both.
 
+`.github/workflows/rust.yml`, on Windows, Linux and macOS, checks the Rust port: format, lints and tests of `rust/`, and, in the job `reference`, the same 16 reference tests on `greta-core` alone, without Java. It runs on every push to `master` and `rust-port`, and on every pull request to `master`; on failure, `failure-reference-<os>` holds the captures and the core's log.
+
 ## Unity (`minimal-visual`)
 
 1. Project: `git clone https://github.com/isir/gretaUnity` (outside this repository).

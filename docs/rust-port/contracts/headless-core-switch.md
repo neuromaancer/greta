@@ -128,6 +128,9 @@ A new job in `rust.yml`, on Windows, Linux and macOS, without Java: build `greta
 `GRETA_TTS_REPLAY=tests/tts`, `tests/wait_greta.py`, then `GRETA_REQUIRED=1 uv run pytest tests/test_reference.py`. On
 failure it keeps `tests/output/` and the core's log. `tests.yml` stays as it is (Q9): it goes on testing the Java Greta.
 
+**Done on 2026-12-22**: job `reference`. The same on this Mac, with no Java running: 16 passed (106.70 s), goldens,
+tolerances and `tests/` unchanged.
+
 ## Going back
 
 `./run.sh minimal-headless-activemq` starts the Java Greta as before: no Java code, configuration or script is changed

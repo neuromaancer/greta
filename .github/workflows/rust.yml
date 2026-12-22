@@ -1,4 +1,5 @@
-# Checks the Rust port (rust/): format, lints as errors, tests, on Windows, Linux and macOS.
+# Checks the Rust port (rust/) on Windows, Linux and macOS: format, lints as errors, tests; then the reference tests on
+# greta-core alone, without Java. TTS is replayed from tests/tts: no Azure key, no secret.
 # Separate from tests.yml (Greta's Java build and reference tests), which it does not touch.
 name: rust
 
@@ -53,3 +54,74 @@ jobs:
 
       - name: Tests
         run: cargo test --locked --no-fail-fast
+
+  # The 16 reference tests (tests/test_reference.py) on greta-core, with no Java installed by this job or started.
+  reference:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      GRETA_TTS_REPLAY: tests/tts
+      GRETA_REQUIRED: "1"
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Rust toolchain (stable)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version && cargo --version
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Python packages
+        run: uv sync --locked
+
+      - name: Build greta-core
+        run: cargo build --release --locked --manifest-path rust/Cargo.toml -p greta-core
+
+      - name: Start greta-core (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: nohup rust/target/release/greta-core > greta-core.log 2>&1 &
+
+      - name: Start greta-core (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process -FilePath rust\target\release\greta-core.exe -WorkingDirectory $PWD -WindowStyle Hidden `
+            -RedirectStandardOutput greta-core.log -RedirectStandardError greta-core.err.log
+
+      - name: Wait for greta-core
+        run: uv run python tests/wait_greta.py --timeout 60
+
+      - name: Reference tests
+        run: uv run pytest tests/test_reference.py
+
+      - name: Stop greta-core
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process greta-core -ErrorAction SilentlyContinue | Stop-Process -Force
+          exit 0
+
+      - name: Keep the captures and the core's log
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: failure-reference-${{ matrix.os }}
+          path: |
+            tests/output/
+            greta-core.log
+            greta-core.err.log
+          if-no-files-found: ignore
