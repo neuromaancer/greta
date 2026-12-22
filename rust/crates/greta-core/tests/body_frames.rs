@@ -118,6 +118,11 @@ fn frames_of_overlapping_heads_and_turned_torsos_match_java() {
     assert_eq!(compare("unknown-head"), 7175);
 }
 
+#[test]
+fn frames_of_chained_gestures_match_java() {
+    assert_eq!(compare("chained"), 120776);
+}
+
 /// The spline of the first gesture moves the rest pose of the second one too: in Java they are one object.
 #[test]
 fn two_gestures_share_the_rest_pose() {

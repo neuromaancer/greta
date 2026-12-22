@@ -50,7 +50,7 @@ senders' contracts, already compared with Java's. The core's clock starts at 0 w
 
 - **Start**: loads the character, starts the speech worker if there is one, then opens the port. It says on its output
   that it is ready, and where the speech comes from. An error ends it with exit code 1 and one line of explanation.
-- **Stop**: Ctrl+C or SIGTERM closes the connections, ends the worker, exit code 0.
+- **Stop**: Ctrl+C or SIGTERM closes the connections, ends the worker, exit code 0, after a line that says which.
 - **No reconnection is needed**: the broker is in the same process. This closes the gap noted in
   `activemq-cancelable-fml-receiver.md`. In shadow mode the core still ends when Greta does.
 - `greta-launcher` and `run.sh` stay as they are: they start Java. The core needs neither, having no JVM, no Java
@@ -104,7 +104,9 @@ made-up voice), and the refused ones then to the running Java Greta:
 To do in step 8: **pitch accents**. In Java they become `<emphasis level="…">` in the text sent to the TTS
 (`Speech.java:449-461`), and an intention of the planner (`FMLTranslator.java:87-88`). Their contract is added to
 `fml-to-intentions.md` with the fixtures. Nothing else that the core refuses (`fml-to-intentions.md`,
-`behavior-realizer-body.md`) was seen in the 287 documents.
+`behavior-realizer-body.md`) was seen in the 287 documents. **That was wrong** (found 2026-12-22 in the acceptance):
+the program only read the documents and planned them. Played, 9 of them were refused by the realizer, for gestures less
+than 0.5 s apart; these are ported since (`behavior-realizer-body.md`, "Gestures less than 0.5 s apart").
 
 **Done on 2026-12-22**, and corrected: the program above told only the first reason to refuse a document. Behind the
 pitch accents, one of the 45 also has a `<certainty>`, and one an accent that starts at a marker that does not exist

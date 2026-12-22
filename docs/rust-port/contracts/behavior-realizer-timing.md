@@ -72,7 +72,8 @@ extent against the probe's, and the end of each request within 2 ms):
 - **Gesture** (the planner's: ready and relax given): `GestureSignal.schedule` with `FittsLaw` from the gestuary's
   poses (scaled by SPC) to the default rest pose: start = ready − preparation (0 if negative), end = relax +
   retraction (05's end). A gesture missing from the gestuary (07's `dispersed`) has no keyframe. Two gestures less
-  than 0.5 s apart (coarticulation), rest gestures and gestures timed by start/end: refused in stage 1.
+  than 0.5 s apart (coarticulation), rest gestures and gestures timed by start/end: refused in stage 1; the first are
+  ported since step 8 (`behavior-realizer-body.md`, "Gestures less than 0.5 s apart").
 
 ## Randomness
 

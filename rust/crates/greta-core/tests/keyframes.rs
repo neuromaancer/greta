@@ -231,6 +231,13 @@ fn two_gestures_match_java() {
     assert_eq!(compare("overlap-gestures"), 26);
 }
 
+/// Three gestures less than 0.5 s apart, down to overlapping ones: they go from one to the next without a rest, or lose
+/// the one whose stroke comes too early.
+#[test]
+fn chained_gestures_match_java() {
+    assert_eq!(compare("chained"), 1846);
+}
+
 /// Gestures of up to 11 poses with less time than these need, down to none.
 #[test]
 fn squeezed_gestures_match_java() {

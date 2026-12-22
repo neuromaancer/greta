@@ -123,11 +123,26 @@ The keyframes of one gesture **share the `Hand` objects** of its poses: `-stroke
 the same one. The performer changes positions in place (its contract, "TCB"), so both move. The rest pose is shared
 too (`S/signals/gesture/GestureSignal.java:802-808`, `getRestPoseAt`): `-start` and `-end` of all gestures of a request
 have the same two `Hand` objects. With one gesture they are the first and last keyframes, which TCB leaves alone; with
-two gestures some are in the middle (read, not exercised: no test FML has two gestures).
+two gestures some are in the middle (fixture `two-gestures`; no test FML has two gestures).
 
-Not reached by the 16 FML, and refused by stage 1 (`gesture.rs`): `rest` gestures, two gestures less than 0.5 s apart
-(coarticulation, `:238-301`), ideational units (`:197-208`), pointing at a target (`:77-163`), trajectories, touch
-positions.
+**Gestures less than 0.5 s apart** (`:238-301`; fixture `chained`; documents of `bin/Examples` have them, no test FML
+does). In the order of their strokes, each gesture is joined with the following ones, up to the first that starts 0.5 s
+or more after its end:
+
+1. The stroke of the second begins before the end of the first's: the second is **left out** (`:253-257`).
+2. Else the two meet in one pose: where the first one's last pose has the hand if the second one's first pose uses it,
+   at rest otherwise (`:260-269`). The end of the first and the start of the second are computed again from it.
+3. If the second would then still start before the end of the first, there is no time to meet: with `m` = the longer of
+   the two movements, the second is ready at the earlier of its stroke's start and the first's relax + `m`, the first
+   relaxes at the later of its stroke's end and that − `m` (`:277-287`). The first then ends as it relaxes and the
+   second starts as it is ready, so neither `-end` nor `-start` is made: the hands go from pose to pose.
+
+In case 3 the second one's start pose is its first pose itself (`:289-294`): what that leaves open (a shape, a wrist)
+comes from the default rest pose, not from the first gesture. A hand that it does not use goes to rest in both cases.
+
+Not reached by the 16 FML, and refused by the port (`gesture.rs`): `rest` gestures, ideational units (`:197-208`),
+pointing at a target (`:77-163`), trajectories, touch positions. Java throws when a gesture that the library gives no
+pose (`empty=empty`) is less than 0.5 s from another (`:261-262`); the port refuses the request too, with the reason.
 
 ## Shoulder (`B/ShoulderKeyframeGenerator.java`, 768 lines)
 
@@ -210,6 +225,9 @@ reproduced. Next to a running Greta, 2026-12-22: `animation-keyframe-performer.m
 1. Unused branches (gaze with a target, pointing, coarticulation, `rest` gestures, trajectories, shoulders): port them
    in stage 2, or go on refusing them with a clear error as in stage 1? **Decided 2026-12-22**: refuse; no golden or recorded
    request can check them, and a refusal is visible while a wrong port is not. Shoulders: same.
+   **Coarticulation is ported since 2026-12-22** (step 8): 9 of the 185 documents of `bin/Examples` that the core reads
+   have it, and the fixture `chained` (65 requests of three gestures, recorded from Greta's own classes) checks it:
+   every keyframe and every BAP value is equal to Java's.
 2. Check of the port, **decided 2026-12-22**: compare its keyframes (time, values, PWR, phase type) with those of Greta's own
    realizer on the 48 recorded BML, by extending `RealizerProbe.java`; the goldens alone are too loose.
 3. The feedback from the emitted neck to the gaze means the port needs the current BAP frame inside the core. Its

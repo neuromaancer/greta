@@ -28,6 +28,7 @@ otherwise.
 | `unknown-head` | 1 | 64 | 03 with a head that no library has |
 | `unknown-torso` | 2 | — | 03 with a torso that no library has, then 04: Java throws for both (known bug 8 of `behavior-realizer-body.md`, which the port fixes) |
 | `two-gestures` | 1 | 186 | the gestures of 04 and 05 in one request, the second starting 0.65 s after the end of the first |
+| `chained` | 65 | 8468 | three gestures each, from 1.7 s apart to overlapping by 1.1 s: 13 shapes of one hand or both and of 1 to 11 poses, 10 times one of them is left out. Only every 5th frame is kept |
 | `overlap-gestures` | 2 | 26 + 83 | 04, then 05 one second later |
 | `overlap-gaze` | 3 | 86 + 130 + 83 | 07, itself 3.4 s later while the neck is turned to the right, then 15 once all is over |
 | `rest` | 3 | 21; 26 + 20 | what a cancel plays, alone; then 04, and it again one second later, `replace` |

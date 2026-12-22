@@ -182,6 +182,30 @@ def two_gestures():
     return [("two-gestures", INTO_FRAME, together([first, second]))]
 
 
+def chained():
+    """Requests of three gestures less than 0.5 s apart, as `GestureKeyframeGenerator` joins them: the lists below have
+    different lengths, so that the shapes meet many gaps. Shapes for the left hand, the right one and both, of one to
+    eleven poses, some without a shape, a wrist or, at first, a hand; a gap is the time from the relax of one gesture to
+    the ready of the next, below 0 when it falls into its hold or its stroke."""
+    shapes = ["beat=Beat_Pos_B_Social", "iconic=HandWave_Ges_R", "beat=BeatLowLf1", "iconic=TouchHands",
+              "deictic=Self_Pos_R", "imageschema=INTERVAL_Ges_B", "deictic=PointLeft1", "iconic=ScratchChest01",
+              "performative=good", "deictic=Besides_Ges_L", "beat=Beat_Ges_B_Social", "deictic=Move_Ges_R",
+              "performative=SafeLf01"]
+    gaps = [1.7, 0.6, 0.05, 0.9, -0.4, 0.3, 1.2, -1.1]
+    lengths = [1.2, 0.3, 2.5, 0.0, 1.8]
+    requests = []
+    for i in range(65):
+        signals, relax = [], 0.0
+        for j in range(3):
+            turn = 3 * i + j
+            ready = max(0.9, relax + gaps[turn % len(gaps)]) if j else 0.9
+            relax = ready + lengths[turn % len(lengths)]
+            shape = shapes[(turn + i // len(shapes)) % len(shapes)]
+            signals.append(signal("gesture", f"g{j}_0", shape, (("ready", ready), ("relax", relax)), turn))
+        requests.append((f"chain-{i + 1:02}", INTO_FRAME, together(signals)))
+    return requests
+
+
 def modes():
     """The sessions of a request that does not blend with the one before it. "rest" is what a cancel plays, in place of a
     BML. One JVM per session: OVERLAP changes the hold of later HALTs (known bug 6 of cancel-and-composition.md)."""
@@ -226,6 +250,7 @@ def sessions():
         "unknown-head": ([("unknown-head", INTO_FRAME, head)], 1),
         "unknown-torso": ([("unknown-torso", INTO_FRAME, torso), ("04-2", INTO_FRAME, recorded("04-2"))], 1),
         "two-gestures": (two_gestures(), 1),
+        "chained": (chained(), 5),
         "overlap-gestures": ([("04-2", INTO_FRAME, recorded("04-2")), ("05-2", "+1", recorded("05-2"))], 1),
         "overlap-gaze": ([("07-2", INTO_FRAME, recorded("07-2")), ("07-2", "+3.4", recorded("07-2")),
                           ("15-2", INTO_FRAME, recorded("15-2"))], 1),

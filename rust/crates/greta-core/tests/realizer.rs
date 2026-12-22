@@ -398,10 +398,10 @@ fn gesture_keyframes_match_java() {
     );
 }
 
-/// Two gestures closer than 0.5 s are coarticulated by `GestureKeyframeGenerator` with the rest poses' state: not
-/// ported in stage 1, refused.
+/// Java throws when it joins a gesture that the library gives no pose with another one (`GestureKeyframeGenerator`,
+/// `getPhases().get(0)`), and plays nothing.
 #[test]
-fn chained_gestures_are_refused() {
+fn a_gesture_without_a_pose_near_another_is_refused() {
     let (signals, _) = planned("01-1");
     let gesture = signals
         .iter()
@@ -412,8 +412,9 @@ fn chained_gestures_are_refused() {
     second.id = "p2_0".to_string();
     second.ready = Some(gesture.relax.unwrap() + 0.2);
     second.relax = Some(gesture.relax.unwrap() + 1.2);
+    second.lexeme = "empty=empty".to_string();
     let error = refused(&[gesture, second], camille().libraries);
-    assert!(error.contains("coarticulat"), "{error}");
+    assert!(error.contains("without a pose"), "{error}");
 }
 
 /// The end of every recorded request: the Rust core's last keyframe after its audio starts equals Java's measured

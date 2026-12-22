@@ -390,11 +390,38 @@ pub struct Scheduled {
     pub poses: Vec<(f64, Pose)>,
 }
 
+/// How long a movement of both hands takes when each needs what `time` says.
+fn both(time: impl Fn(bool) -> f64) -> f64 {
+    let (left, right) = (time(true), time(false));
+    if left < right { right } else { left }
+}
+
+/// `GestureSignal.getPreparationDuration`: from the first phase that uses each hand, from `from`.
+fn preparation(phases: &[(f64, Pose)], from: &[Hand; 2], e: &Expressive) -> f64 {
+    both(|left| {
+        let used = phases.iter().find_map(|(_, pose)| pose.hand(left));
+        used.map_or(0.0, |hand| {
+            let from = &from[usize::from(!left)];
+            movement_time(Some(hand), Some(from), half_tmp(e.tmp), e.pwr * 0.6)
+        })
+    })
+}
+
+/// `GestureSignal.getRetractionDuration`: from the last phase but the first that uses each hand, else from `from`, to
+/// `to`.
+fn retraction(phases: &[(f64, Pose)], from: &[Hand; 2], to: &Pose, e: &Expressive) -> f64 {
+    both(|left| {
+        let later = phases.iter().skip(1).rev();
+        let used = later.into_iter().find_map(|(_, pose)| pose.hand(left));
+        let last = used.unwrap_or(&from[usize::from(!left)]);
+        movement_time(Some(last), to.hand(left), half_tmp(e.tmp), e.pwr * 0.6)
+    })
+}
+
 /// The poses of a gesture and how long each of its movements needs, seconds.
 struct Needed {
-    phases: Vec<Pose>,
-    /// When the stroke takes each pose, from its start.
-    times: Vec<f64>,
+    /// Each pose, after when the stroke takes it, from its start.
+    phases: Vec<(f64, Pose)>,
     stroke: f64,
     preparation: f64,
     retraction: f64,
@@ -417,8 +444,6 @@ fn needed(signal: &Signal, gesture: &Gesture, back: &Pose) -> Needed {
             }
         }
     }
-    let rest = rest_hand();
-
     // `getStrokeDuration`: between consecutive phases, the slower hand.
     let mut stroke = 0.0;
     let mut times = vec![0.0; phases.len()];
@@ -430,30 +455,12 @@ fn needed(signal: &Signal, gesture: &Gesture, back: &Pose) -> Needed {
         stroke += java_max(time(false), time(true));
         times[i] = stroke;
     }
-    // `getPreparationDuration`: from the first phase using each hand, from the rest pose.
-    let preparation = |left: bool| {
-        phases
-            .iter()
-            .find_map(|p| p.hand(left))
-            .map_or(0.0, |hand| {
-                movement_time(Some(hand), Some(&rest), half_tmp(e.tmp), e.pwr * 0.6)
-            })
-    };
-    let (lpd, rpd) = (preparation(true), preparation(false));
-    // `getRetractionDuration`: from the last phase but the first using each hand, else from the rest pose, to it.
-    let retraction = |left: bool| {
-        let from = (1..phases.len())
-            .rev()
-            .find_map(|i| phases[i].hand(left))
-            .unwrap_or(&rest);
-        movement_time(Some(from), back.hand(left), half_tmp(e.tmp), e.pwr * 0.6)
-    };
-    let (lrd, rrd) = (retraction(true), retraction(false));
+    let phases: Vec<(f64, Pose)> = times.into_iter().zip(phases).collect();
+    let rest = [rest_hand(), rest_hand()];
     Needed {
-        times,
         stroke,
-        preparation: if lpd < rpd { rpd } else { lpd },
-        retraction: if lrd < rrd { rrd } else { lrd },
+        preparation: preparation(&phases, &rest, e),
+        retraction: retraction(&phases, &rest, back, e),
         phases,
     }
 }
@@ -481,8 +488,7 @@ pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled
         ));
     }
     let Needed {
-        phases,
-        mut times,
+        mut phases,
         stroke: stroke_needed,
         preparation: prep,
         retraction: retr,
@@ -496,7 +502,7 @@ pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled
     };
     if strk < stroke_needed {
         let scale = strk / stroke_needed;
-        for time in &mut times {
+        for (time, _) in &mut phases {
             *time *= scale;
         }
     }
@@ -523,7 +529,7 @@ pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled
         stroke_end,
         relax,
         end,
-        poses: times.into_iter().zip(phases).collect(),
+        poses: phases,
     }))
 }
 
@@ -560,39 +566,191 @@ pub(crate) fn rest_keys(gestuary: &Gestuary) -> Vec<Key<HandPose>> {
         stroke_end,
         relax: stroke_end,
         end: stroke_end + needed.retraction,
-        poses: needed.times.into_iter().zip(needed.phases).collect(),
+        poses: needed.phases,
     };
-    let mut next_object = 2;
-    let mut keys = hand_keys(&signal, &times, &rest_pose(gestuary), &mut next_object);
-    for key in keys.iter_mut().filter(|key| key.offset == times.end) {
-        key.pose.object += next_object;
+    let end = times.end;
+    let [gesture] = &place(vec![(&signal, times)], gestuary)[..] else {
+        unreachable!("one gesture gives one");
+    };
+    let mut keys = hand_keys(gesture);
+    for key in keys.iter_mut().filter(|key| key.offset == end) {
+        key.pose.object += gesture.object + 2 * gesture.times.poses.len();
     }
     keys
 }
 
 /// The pose between the gestures: `rest=along`, which only a `rest` gesture would change
 /// (`GestureKeyframeGenerator.createFirstestPose`).
-pub(crate) fn rest_pose(gestuary: &Gestuary) -> Pose {
+fn rest_pose(gestuary: &Gestuary) -> Pose {
     let along = gestuary.get("rest=along").and_then(|g| g.phases.last());
     let mut rest = along.cloned().unwrap_or_default();
     propagate_pose(&default_rest_pose(), &mut rest);
     rest
 }
 
-/// `ExpressiveGestureModifier.generateKeyframesForOneGesture`: both hands, from `rest` through the poses, a hand that a
-/// pose does not use staying where it was, and back to `rest`. The hands of `rest` are the objects 0 and 1; the others
-/// are numbered from `next_object`.
-pub(crate) fn hand_keys(
-    signal: &Signal,
-    times: &Scheduled,
-    rest: &Pose,
-    next_object: &mut usize,
-) -> Vec<Key<HandPose>> {
+/// A hand, and its number: two with the same one are one Java `Hand`.
+type Numbered = (Hand, usize);
+
+/// A gesture, the hands it comes from and those it goes to, left then right.
+#[derive(Debug, Clone)]
+pub(crate) struct Placed<'a> {
+    signal: &'a Signal,
+    times: Scheduled,
+    from: [Numbered; 2],
+    to: [Numbered; 2],
+    /// The number of the left hand of its first pose; the others follow.
+    object: usize,
+}
+
+/// The gestures of a request, each from the rest pose, whose hands are the objects 0 and 1, and back to it
+/// (`GestureKeyframeGenerator.generateKeyframes`, II).
+pub(crate) fn place<'a>(
+    gestures: Vec<(&'a Signal, Scheduled)>,
+    gestuary: &Gestuary,
+) -> Vec<Placed<'a>> {
+    let rest = rest_pose(gestuary);
+    let rest = [true, false].map(|left| {
+        let hand = rest.hand(left).cloned().unwrap_or_else(rest_hand);
+        (hand, usize::from(!left))
+    });
+    let mut next = 2;
+    let placed = gestures.into_iter().map(|(signal, times)| {
+        let object = next;
+        next += 2 * times.poses.len();
+        Placed {
+            signal,
+            times,
+            from: rest.clone(),
+            to: rest.clone(),
+            object,
+        }
+    });
+    placed.collect()
+}
+
+impl Placed<'_> {
+    /// Its poses with both hands, one that a pose does not use staying where it was (`GestureSignal.propagatePoses`).
+    fn poses(&self) -> Vec<(f64, [Numbered; 2])> {
+        let mut poses = Vec::new();
+        let mut before = self.from.clone().map(|(hand, _)| hand);
+        for (i, (after, pose)) in self.times.poses.iter().enumerate() {
+            before = [true, false].map(|left| {
+                let last = &before[usize::from(!left)];
+                let mut hand = pose.hand(left).unwrap_or(last).clone();
+                propagate_hand(last, &mut hand);
+                hand
+            });
+            let object = self.object + 2 * i;
+            let [left, right] = before.clone();
+            poses.push((*after, [(left, object), (right, object + 1)]));
+        }
+        poses
+    }
+
+    fn preparation(&self) -> f64 {
+        let from = self.from.clone().map(|(hand, _)| hand);
+        preparation(&self.times.poses, &from, &self.signal.expressive)
+    }
+
+    /// Once `poses` says where its hands are.
+    fn retraction(&self) -> f64 {
+        let from = self.from.clone().map(|(hand, _)| hand);
+        let [left, right] = self.to.clone().map(|(hand, _)| Some(hand));
+        let poses = self.poses().into_iter().map(|(after, [left, right])| {
+            let pose = Pose {
+                left: Some(left.0),
+                right: Some(right.0),
+            };
+            (after, pose)
+        });
+        let poses: Vec<(f64, Pose)> = poses.collect();
+        retraction(
+            &poses,
+            &from,
+            &Pose { left, right },
+            &self.signal.expressive,
+        )
+    }
+}
+
+/// `GestureKeyframeGenerator.timeDistanceThreshold`, seconds.
+const NEAR: f64 = 0.5;
+
+/// Joins the gestures that begin less than 0.5 s after another one ends (`GestureKeyframeGenerator.generateKeyframes`,
+/// IV): the first goes to the second's place without a rest, but with the hands that the second does not use; when there
+/// is no time for that, the holds of both are cut, and then the movement between them. A gesture whose stroke begins
+/// before the end of the other's is left out. They come out in the order of their strokes.
+pub(crate) fn coarticulate(gestures: &mut Vec<Placed>) -> Result<(), String> {
+    gestures.sort_by(|a, b| a.times.stroke_start.total_cmp(&b.times.stroke_start));
+    let mut i = 0;
+    while i < gestures.len() {
+        let mut j = i + 1;
+        while j < gestures.len() {
+            let (before, after) = gestures.split_at_mut(j);
+            let (first, second) = (&mut before[i], &mut after[0]);
+            if second.times.start >= first.times.end + NEAR {
+                break;
+            }
+            if second.times.stroke_start < first.times.stroke_end {
+                gestures.remove(j);
+                continue;
+            }
+            j += 1;
+
+            let poses = first.poses();
+            let (Some((_, hold)), Some((_, next))) = (poses.last(), second.times.poses.first())
+            else {
+                return Err(format!(
+                    "realizer: gestures {} and {} are too near for one without a pose",
+                    first.signal.id, second.signal.id
+                ));
+            };
+            let next = next.clone();
+            let rest = second.from.clone();
+            let meeting = [true, false].map(|left| {
+                let used = next.hand(left).is_some();
+                let hands = if used { hold } else { &rest };
+                hands[usize::from(!left)].clone()
+            });
+            first.to = meeting.clone();
+            second.from = meeting;
+            let (retraction, preparation) = (first.retraction(), second.preparation());
+            first.times.end = first.times.relax + retraction;
+            second.times.start = second.times.ready - preparation;
+            if second.times.start >= first.times.end {
+                continue;
+            }
+            let movement = java_max(retraction, preparation);
+            let (first, second_times) = (first, &mut second.times);
+            second_times.ready = second_times.stroke_start.min(first.times.relax + movement);
+            first.times.relax = first.times.stroke_end.max(second_times.ready - movement);
+            first.times.end = first.times.relax;
+            second_times.start = second_times.ready;
+            // Java also changes where the first one goes, which no longer shows: it ends as it relaxes.
+            // Its own first pose, what that leaves open taken from the default pose, not from where the hands were.
+            let object = second.object;
+            second.from = [true, false].map(|left| {
+                let side = usize::from(!left);
+                next.hand(left).map_or(rest[side].clone(), |hand| {
+                    let mut hand = hand.clone();
+                    propagate_hand(&rest_hand(), &mut hand);
+                    (hand, object + side)
+                })
+            });
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+/// `ExpressiveGestureModifier.generateKeyframesForOneGesture`: both hands, from where they come through the poses and to
+/// where they go.
+pub(crate) fn hand_keys(gesture: &Placed) -> Vec<Key<HandPose>> {
+    let Placed { signal, times, .. } = gesture;
     let mut keys = Vec::new();
     // Only the poses after the first have all of the FLD and the PWR.
-    let mut add = |name: &str, offset, (pose, object): (&Pose, usize), stroke_end, share: f64| {
-        for left in [true, false] {
-            let hand = pose.hand(left).cloned().unwrap_or_else(rest_hand);
+    let mut add = |name: &str, offset, hands: &[Numbered; 2], stroke_end, share: f64| {
+        for (left, (hand, object)) in [true, false].into_iter().zip(hands.clone()) {
             let side = if left { "left" } else { "right" };
             keys.push(Key {
                 signal: format!("{}-{name}-{side}", signal.id),
@@ -604,7 +762,7 @@ pub(crate) fn hand_keys(
                     wrist: hand.wrist.unwrap_or(Quat::IDENTITY),
                     global: hand.global,
                     openness: hand.openness,
-                    object: object + usize::from(!left),
+                    object,
                     stroke_end,
                     fld: signal.expressive.fld * share,
                     pwr: signal.expressive.pwr * share,
@@ -612,41 +770,28 @@ pub(crate) fn hand_keys(
             });
         }
     };
-    let mut poses: Vec<(f64, Pose, usize)> = Vec::new();
-    for (after, pose) in &times.poses {
-        let mut pose = pose.clone();
-        propagate_pose(rest, &mut pose); // it has all of the poses before already
-        poses.push((*after, pose, *next_object));
-        *next_object += 2;
-    }
+    let poses = gesture.poses();
     if poses.is_empty() || times.ready > times.start {
-        add("start", times.start, (rest, 0), false, 0.5);
+        add("start", times.start, &gesture.from, false, 0.5);
     }
     let mut last = times.start;
-    if let (Some(first), Some(end)) = (poses.first(), poses.last()) {
-        let is_end = |pose: &(f64, Pose, usize)| pose.2 == end.2;
+    if let (Some((_, first)), Some((_, end))) = (poses.first(), poses.last()) {
         if times.ready < times.stroke_start {
-            add(
-                "ready",
-                times.ready,
-                (&first.1, first.2),
-                is_end(first),
-                0.5,
-            );
+            add("ready", times.ready, first, poses.len() == 1, 0.5);
         }
-        for (i, pose) in poses.iter().enumerate() {
+        for (i, (after, hands)) in poses.iter().enumerate() {
             let share = if i == 0 { 0.5 } else { 1.0 };
-            let at = times.stroke_start + pose.0;
-            add("stroke", at, (&pose.1, pose.2), is_end(pose), share);
+            let at = times.stroke_start + after;
+            add("stroke", at, hands, i + 1 == poses.len(), share);
         }
         last = times.stroke_end;
         if times.relax > last {
-            add("relax", times.relax, (&end.1, end.2), true, 0.5);
+            add("relax", times.relax, end, true, 0.5);
             last = times.relax;
         }
     }
     if last < times.end {
-        add("end", times.end, (rest, 0), false, 0.5);
+        add("end", times.end, &gesture.to, false, 0.5);
     }
     keys
 }

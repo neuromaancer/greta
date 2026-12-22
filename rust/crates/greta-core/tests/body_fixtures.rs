@@ -9,7 +9,7 @@ use greta_core::mode::{Mode, Reaction};
 use greta_core::realizer::Realizer;
 use greta_core::signals::Modality;
 
-const ALONE: [&str; 10] = [
+const ALONE: [&str; 11] = [
     "pass1",
     "pass2",
     "pass3",
@@ -18,6 +18,7 @@ const ALONE: [&str; 10] = [
     "squeezed",
     "gazes",
     "spines",
+    "chained",
     "unknown-head",
     "overlap-gestures",
 ];
@@ -45,6 +46,7 @@ fn body_fixtures_are_complete() {
     assert_eq!(names(&session("unknown-head")), ["unknown-head"]);
     assert_eq!(names(&session("unknown-torso")), ["unknown-torso", "04-2"]);
     assert_eq!(names(&session("two-gestures")), ["two-gestures"]);
+    assert_eq!(session("chained").len(), 65);
     assert_eq!(names(&session("overlap-gestures")), ["04-2", "05-2"]);
     assert_eq!(names(&session("overlap-gaze")), ["07-2", "07-2", "15-2"]);
 
@@ -66,7 +68,7 @@ fn body_fixtures_are_complete() {
             // Nor has a request that lasts no time any frame.
             let no_frame = empty || request.name == "no-time";
             assert_eq!(request.frame_count == 0, no_frame, "{at}");
-            let every = if ["sweep", "spines"].contains(name) {
+            let every = if ["sweep", "spines", "chained"].contains(name) {
                 5
             } else {
                 1
@@ -163,7 +165,7 @@ fn a_halt_lasts_seventy_frames_at_least() {
 }
 
 /// The signals read from the BML are those Java computed from: the timing of stage 1 gives the first and the last
-/// keyframe that Java's realizer had. Not for the coarticulated gestures, nor for the gazes that lose their latency.
+/// keyframe that Java's realizer had. Not for the gazes that lose their latency.
 #[test]
 fn signals_have_the_extent_of_java() {
     let mut realizer = Realizer::new(0.0, camille().libraries);
@@ -192,7 +194,7 @@ fn signals_have_the_extent_of_java() {
             compared += 1;
         }
     }
-    assert_eq!(compared, 4 * 15 + 173 + 7 + 6 + 10 + 1 + 2);
+    assert_eq!(compared, 4 * 15 + 173 + 7 + 6 + 10 + 65 + 1 + 2);
 }
 
 /// A few values as they stand in the files.

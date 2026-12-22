@@ -8,7 +8,9 @@ use std::cmp::Ordering;
 use crate::body::data::Intervals;
 use crate::face::face_keys;
 use crate::face::units::{ActionUnits, FaceLibrary};
-use crate::gesture::{Gestuary, HandPose, Scheduled, hand_keys, rest_keys, rest_pose, schedule};
+use crate::gesture::{
+    Gestuary, HandPose, Scheduled, coarticulate, hand_keys, place, rest_keys, schedule,
+};
 use crate::math::to_radians;
 use crate::mode::{Mode, Reaction};
 use crate::signals::{Modality, Signal};
@@ -286,30 +288,15 @@ fn posed<P>(
     })
 }
 
-/// `GestureKeyframeGenerator.generateKeyframes` for gestures with a gestuary entry. Two gestures whose second starts
-/// less than 0.5 s after the first ends are coarticulated: not ported, refused.
+/// `GestureKeyframeGenerator.generateKeyframes` for gestures with a gestuary entry.
 fn hands(
     mut gestures: Vec<(&Signal, Scheduled)>,
     gestuary: &Gestuary,
 ) -> Result<Vec<Keyframe>, String> {
     gestures.sort_by(|a, b| a.1.start.total_cmp(&b.1.start));
-    for (i, (first, times)) in gestures.iter().enumerate() {
-        if let Some((second, _)) = gestures[i + 1..]
-            .iter()
-            .find(|(_, second)| second.start < times.end + 0.5)
-        {
-            return Err(format!(
-                "realizer: gestures {} and {} would be coarticulated, not ported",
-                first.id, second.id
-            ));
-        }
-    }
-    let rest = rest_pose(gestuary);
-    let mut next_object = 2;
-    let mut keys = Vec::new();
-    for (signal, times) in &gestures {
-        keys.extend(hand_keys(signal, times, &rest, &mut next_object));
-    }
+    let mut gestures = place(gestures, gestuary);
+    coarticulate(&mut gestures)?;
+    let keys = gestures.iter().flat_map(hand_keys).collect();
     Ok(posed(keys, "GestureKeyframe", "gesture", Part::Hand).collect())
 }
 
