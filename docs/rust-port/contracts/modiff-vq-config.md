@@ -77,8 +77,14 @@ LENA (`bin/Common/Data/characters/Lena.ini`), voice Suzanne, `fr-FR`. Against `C
 another skeleton for the inverse kinematics (`camille_skeleton.xml`), `ASPECT = lena`, no `REST_POSE` and no
 deterministic baseline.
 
-`greta-core --character Common/Data/characters/Lena.ini` starts and answers `tests/wait_greta.py` (2026-12-22). Whether
-its values are Java's with LENA is **unverified**: every comparison so far was with Camille.
+**The core's values are Java's with LENA too** (2026-12-23). Greta with a copy of `minimal-headless-activemq` whose
+`CAMILLE` names `Lena.ini`, beside it `greta-core --shadow --character Common/Data/characters/Lena.ini`, the 16
+documents of `tests/fml` once: the same feedback and the same bytes of audio, `end - start` at most 27 ms apart, and for
+some draw all of Java's body frames (49,512 values) and face frames from the 4th on (47,407 values), none 1 off. Per
+document in `../data/step9-lena-2026-12-23.tsv`. The check tells the characters apart: with Camille's data no draw gives
+Java's body frames of 5 of the 16. Not covered by this pass: the gesture of 04. LENA has the default baseline, which
+leaves items out by chance (`OAC` 0.4 to 0.95), and it was left out in Java; in 02, 08, 09 and 10 there is none to
+compare with Camille either.
 
 The language is not LENA's: `CharacterManager.language` is `EN` until someone picks another one in the Ini Manager's
 window (`core/Util/src/greta/core/util/CharacterManager.java:138`, `LanguageIniLoader.java:58`). DeepGram, the
@@ -145,7 +151,7 @@ must stay green, and say nothing about step 9.
    send broken lines.
 3. **The real Python programs**, where they can run: RealTimePipeVQ.py if it runs here. The others need keys, a model
    and a microphone, so the maintainer's machine: a list of steps to go through, with what to see at each.
-4. LENA against Java: the 16 documents of `tests/fml` on both, as in step 8.
+4. LENA against Java: the 16 documents of `tests/fml` on both, as in step 8. Done, see "The character".
 
 ## Questions for the maintainer
 

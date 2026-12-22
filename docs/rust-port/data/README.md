@@ -57,3 +57,8 @@
   bytes of Java's audio, and whether the core's are the same; `end - start` of each core (ms); body and face frames of
   Java that some draw of the port gives (the face from the 4th on), and how many values these have, all of them equal.
   Empty: no frame to compare.
+- `step9-lena-2026-12-23.tsv`: LENA instead of Camille: one pass of the 16 FML, both cores answering the same requests at
+  the same time (macOS 27.3 arm64, `minimal-headless-activemq` with `Common/Data/characters/Lena.ini` as its character,
+  replayed TTS; `greta-core` release build of `96bf6d9c`, draws seeded with 1797983289103702000). Captured by
+  `capture_stage3.py`, compared by `tests/live_draws.rs` and `tests/live_faces.rs` with `GRETA_CHARACTER`. Columns of
+  `step8-2026-12-22.tsv`, and how many values are 1 off.

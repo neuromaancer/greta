@@ -119,14 +119,14 @@ later task looks at her.
 **Files:** Modify `greta-core/tests/common/mod.rs` (`camille()` becomes `character()`: the file that `GRETA_CHARACTER`
 names, else Camille's), `tests/live_{draws,faces}.rs`; create `docs/rust-port/data/step9-lena-<date>.tsv`.
 
-- [ ] **Step 1:** Greta with a copy of `minimal-headless-activemq.xml` and `deterministic.ini` that names
+- [x] **Step 1:** Greta with a copy of `minimal-headless-activemq.xml` and `deterministic.ini` that names
   `Common/Data/characters/Lena.ini`, neither committed; beside it `greta-core --shadow` with the same `--character`; one
   pass of `capture_stage3.py` over `tests/fml` with `GRETA_TTS_REPLAY=tests/tts`.
-- [ ] **Step 2:** The rules of step 8, Task 9: the same feedback types and audio bytes; `end − start` at most 40 ms
+- [x] **Step 2:** The rules of step 8, Task 9: the same feedback types and audio bytes; `end − start` at most 40 ms
   apart or equal for some draw; Java's body and face frames for some draw (`live_draws`, `live_faces`).
-- [ ] **Step 3:** Each document that fails: find the cause. A fault of the core is fixed, test first; the rest is listed
+- [x] **Step 3:** Each document that fails: find the cause. A fault of the core is fixed, test first; the rest is listed
   for the maintainer.
-- [ ] **Step 4:** Write the result into `modiff-vq-config.md`. Commit `test(greta-core): LENA next to Java`, push.
+- [x] **Step 4:** Write the result into `modiff-vq-config.md`. Commit `test(greta-core): LENA next to Java`, push.
 
 ### Task 2: Requests of the core's own
 

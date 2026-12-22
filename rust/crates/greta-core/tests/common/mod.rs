@@ -31,6 +31,14 @@ pub fn camille() -> Character {
     CAMILLE.clone()
 }
 
+/// The one that a live capture was made with: the ini that `GRETA_CHARACTER` names, relative to `bin`, else Camille.
+pub fn character() -> Character {
+    match std::env::var_os("GRETA_CHARACTER") {
+        Some(ini) => Character::load(&repo().join("bin"), ini.as_ref()).unwrap(),
+        None => camille(),
+    }
+}
+
 /// Where `fml` and `tts` look: `tests/`, or what `examples/made_up_voice.rs` wrote into the folder `GRETA_CORPUS`.
 fn corpus() -> PathBuf {
     std::env::var_os("GRETA_CORPUS").map_or_else(|| repo().join("tests"), PathBuf::from)

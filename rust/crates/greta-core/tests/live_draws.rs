@@ -4,13 +4,13 @@
 //! each draws on its own. Ignored by default; needs a capture of scripts/capture_stage2.py:
 //!     GRETA_STAGE2_CAPTURE=<folder> cargo test --release -p greta-core --test live_draws -- --ignored --nocapture
 //! For requests that are not in tests/fml, `GRETA_CORPUS` names the folder of the made-up voice they were captured
-//! with.
+//! with. `GRETA_CHARACTER` names the character's ini if it was not Camille.
 
 mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{VOICE, camille, fml, tts};
+use common::{VOICE, character, fml, tts};
 use greta_bus::frames::{ParamFrame, decode};
 use greta_core::body::frames::frames;
 use greta_core::body::pose::Converter;
@@ -69,7 +69,7 @@ fn same(ours: &[ParamFrame], java: &[ParamFrame]) -> Option<(usize, usize)> {
 #[ignore = "needs a capture of a running Greta"]
 fn some_draw_gives_javas_frames() {
     let folder = std::env::var_os("GRETA_STAGE2_CAPTURE").expect("GRETA_STAGE2_CAPTURE");
-    let character = camille();
+    let character = character();
     let converter = Converter::new(character.body.clone()).unwrap();
     let mut realizer = Realizer::new(0.0, character.libraries.clone());
     let (mut wrong, mut values, mut ones) = (Vec::new(), 0, 0);

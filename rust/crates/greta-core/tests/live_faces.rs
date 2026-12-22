@@ -7,6 +7,7 @@
 //! Ignored by default; needs a capture of scripts/capture_stage3.py, from a greta-core that had just started, since the
 //! exact comparison begins with the first frame of its stream:
 //!     GRETA_STAGE3_CAPTURE=<folder>/face cargo test --release -p greta-core --test live_faces -- --ignored --nocapture
+//! `GRETA_CHARACTER` names the character's ini if it was not Camille.
 
 mod common;
 
@@ -15,7 +16,7 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use common::face::{Units, listed};
-use common::{VOICE, camille, fml, tts};
+use common::{VOICE, character, fml, tts};
 use greta_bus::frames::{ParamFrame, decode};
 use greta_core::draw::RandomDraw;
 use greta_core::face::lips::LipModel;
@@ -76,7 +77,7 @@ fn captured(side: &str) -> Vec<(u32, String, Sent)> {
 
 /// What the realizer makes of the request when it starts at `start`, for each draw that gives the face something else.
 fn drawn(name: &str, start: f64) -> impl Iterator<Item = (u64, Realized)> {
-    let character = camille();
+    let character = character();
     let intentions = parse(&fml(name)).unwrap();
     let mut seen: Vec<Vec<(f64, Units)>> = Vec::new();
     (0..DRAWS).filter_map(move |seed| {
@@ -105,7 +106,7 @@ fn drawn(name: &str, start: f64) -> impl Iterator<Item = (u64, Realized)> {
 #[test]
 #[ignore = "needs a capture of a running greta-core"]
 fn some_draw_gives_the_cores_own_frames() {
-    let character = camille();
+    let character = character();
     let mut face = Face::new(character.units, character.lips);
     // The next number to ask `face` for.
     let mut next = None;
@@ -266,7 +267,7 @@ fn same(ours: &Fap, sent: &ParamFrame) -> Option<Tally> {
 
 /// The frames of one core, all but the first 3 of each request.
 fn blended(side: &str) -> Tally {
-    let character = camille();
+    let character = character();
     let mut parts: Option<Parts> = None;
     let (mut frames, mut total, mut wrong) = (0, Tally::default(), Vec::new());
     for (pass, name, sent) in captured(side) {
