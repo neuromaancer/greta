@@ -111,7 +111,7 @@ checking.
 | `overlap-gaze` | 07 pass 2, then itself after 3.4 s (during its `DOWN_RIGHT`), then 15 | 13 ms |
 
 - `math.tsv`: inputs and results of the `Quaternion` methods of Task 2 for 50 seeded random inputs and the edge cases
-  (identity, opposite, gimbal ±90°). `ik.tsv`: the skeleton's joints; for each side, 40 targets, openness → shoulder
+  (identity, opposite, half turns, gimbal ±90°). `ik.tsv`: the skeleton's joints; for each side, 40 targets, openness → shoulder
   and elbow quaternions and the loop count.
 - Reader: `pub fn session(name: &str) -> Vec<Request>`; `pub struct Request { pub name: String, pub clock: f64,
   pub start: f64, pub signals: Vec<Signal>, pub throws: bool, pub extent: Option<(f64, f64)>, pub keyframes: Vec<String>,
@@ -143,10 +143,11 @@ checking.
   `from_bases(rotated: [Vec3; 3], original: [Vec3; 3])`, `Mul`, `inverse(self)`,
   `slerp(self, to: Quat, t: f64, allow_flip: bool)`, `euler_xyz(self) -> Vec3`. All `Copy`.
 
-- [ ] **Step 1:** Test `quaternions_match_java`: every line of `math.tsv` within 1e-12. Fails: no module.
-- [ ] **Step 2:** Implement from `Quaternion.java` (`slerp` `:549-572`, linear when `1 − |cos| < 0.01`; `euler_xyz`
+- [x] **Step 1:** Test `quaternions_match_java`: every line of `math.tsv` within 1e-12, and equal for the methods without
+  trigonometry (`from_bases`, `inverse`, `mul`). Fails: no module.
+- [x] **Step 2:** Implement from `Quaternion.java` (`slerp` `:549-572`, linear when `1 − |cos| < 0.01`; `euler_xyz`
   `:674-702`, gimbal case included; `from_bases`: `fromRotatedBasis` `:1286-1293`).
-- [ ] **Step 3:** Test passes; commit `feat(greta-core): quaternions of the body path`, push.
+- [x] **Step 3:** Test passes (worst gap 4.4e-16); commit `feat(greta-core): quaternions of the body path`, push.
 
 ### Task 3: Joints and data files
 

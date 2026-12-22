@@ -401,3 +401,4 @@ plan `plans/2026-12-20-rust-core-stage-1.md`):
 **Rust core, stage 2 (body)**: contracts reviewed on 2026-12-22; plan `plans/2026-12-22-rust-core-stage-2.md`, approved
 the same day. Task 1 done: Java's body keyframes and frames recorded for 246 requests
 (`rust/crates/greta-core/tests/fixtures/body/`), equal to the goldens where both made the same choices.
+Task 2 done: vectors and quaternions (`src/math.rs`).
