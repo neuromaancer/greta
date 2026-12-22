@@ -8,9 +8,7 @@ license.workspace = true
 
 [dependencies]
 async-stomp.workspace = true
+bytes.workspace = true
 futures.workspace = true
 tokio.workspace = true
-
-[dev-dependencies]
-bytes.workspace = true
 tokio-util.workspace = true

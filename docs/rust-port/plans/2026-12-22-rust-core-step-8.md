@@ -118,22 +118,22 @@ and `io-util`.
 - Changed on the way: what starts at no marker goes to the end of the speech, as in Java, boundaries too, and
   `certainty` is read, since two documents of `bin/Examples` need them (contract). Accents do have sets in the lexicon.
 
-- [ ] **Step 1:** Write `accents.xml`, one speech per case: `strong` from marker to marker; `medium` over a marker in
+- [x] **Step 1:** Write `accents.xml`, one speech per case: `strong` from marker to marker; `medium` over a marker in
   between; `weak`; `none`; no level; no `end`; an `end` that names no marker; an empty emphasis; an accent and a
   boundary at one marker; two that overlap; types `Lstar`, `L*+H`, `foo`; one without `id`, one without `start`.
   `SsmlProbe` writes every speech of the file, one after the other. `IntentionProbe` writes one line per intention of
   `FMLTranslator.FMLToIntentions`: id, name, type, importance, first reference of start and of end. Record; expected:
   `git diff` shows `special.ssml` unchanged.
-- [ ] **Step 2:** Tests, which fail with "not supported yet": `accents_reach_the_voice_as_in_java` (`ssml_of` of every
+- [x] **Step 2:** Tests, which fail with "not supported yet": `accents_reach_the_voice_as_in_java` (`ssml_of` of every
   speech, joined, equals `accents.ssml`); `accents_are_intentions_as_in_java` (`parse` gives the rows of `accents.tsv`);
   `an_accent_that_java_cannot_place_is_refused`; in `tests/planner.rs` `an_accent_moves_the_head_and_the_face` (01 with
   an accent on tm1 to tm2, 200 draws: the heads and the face of the lexicon; the voice is asked for the accented SSML
   and answers with the recording of 01).
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Give the core the 45 documents of `bin/Examples` that it refused (contract, table): test
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Give the core the 45 documents of `bin/Examples` that it refused (contract, table): test
   `the_examples_are_read` parses every file of `bin/Examples` and `tests/fml` without a `<!DOCTYPE`, 281 of them, and
   expects no error.
-- [ ] **Step 5:** Describe pitch accents in `fml-to-intentions.md`, known bug included; correct its list of what is
+- [x] **Step 5:** Describe pitch accents in `fml-to-intentions.md`, known bug included; correct its list of what is
   refused. Commit `feat(greta-core): pitch accents`, push.
 
 ### Task 2: What the broker answers, without sockets
@@ -158,8 +158,10 @@ pub struct Hub;                                                              // 
 impl Hub {
     pub fn join(&mut self) -> ClientId;
     pub fn receive(&mut self, client: ClientId, frame: Frame) -> Vec<(ClientId, Reply)>;
+    pub fn version(&self, client: ClientId) -> Option<Version>;              // for `Frames` and `head`
     pub fn leave(&mut self, client: ClientId);
 }
+pub fn error(message: &str, receipt: Option<&str>) -> Frame;                 // for what `Frames` refuses
 ```
 - Limits: 64 KiB for command and headers, 64 MiB for a body, with or without `content-length`. A body without it is
   searched for its NUL once, not again with every packet.
@@ -167,21 +169,21 @@ impl Hub {
   to a 1.1 client as it is. A line may end with CR LF. Line breaks between frames are skipped.
 - An `ERROR` has `message` (B5) and the `receipt-id` of the frame it answers.
 
-- [ ] **Step 1:** Tests of `frame.rs`: `frames_come_in_any_pieces` (three frames, one with a NUL in its body, cut at
+- [x] **Step 1:** Tests of `frame.rs`: `frames_come_in_any_pieces` (three frames, one with a NUL in its body, cut at
   every byte); `escapes_by_version` (`a\cb\\c\nd` to and from 1.1 and 1.2); `spaces_and_empty_values_are_kept`;
   `carriage_returns_before_line_breaks_go`; `a_header_line_without_a_colon_is_refused`,
   `an_undefined_escape_is_refused`, `a_wrong_content_length_is_refused` (not a number; too short); `too_much_is_refused`
   (64 KiB + 1 of headers, 64 MiB + 1 of body, announced or not); `a_body_of_64_mib_passes`.
-- [ ] **Step 2:** Implement `frame.rs`.
-- [ ] **Step 3:** Tests of `hub.rs`, named after the rules: `k1_versions` (`1.1`, `1.2`, `1.0,1.1,1.2` → 1.2; none,
+- [x] **Step 2:** Implement `frame.rs`.
+- [x] **Step 3:** Tests of `hub.rs`, named after the rules: `k1_versions` (`1.1`, `1.2`, `1.0,1.1,1.2` → 1.2; none,
   `1.0` and `1.3` refused; `STOMP`; no `host`; any login), `k2_connected`, `k3_everybody_subscribed_gets_it` (two ids on
   one topic: twice; the sender too; another case of the name: nothing), `k4_headers` (order kept, first of a repeated
   one, decision 5), `k5_content_length_as_sent`, `k6_one_order`, `k7_receipts` (`SEND`, `SUBSCRIBE`, `UNSUBSCRIBE`,
   `DISCONNECT`), `k8_nothing_is_kept`, `b4_every_error_ends_the_connection`, `b6_no_heart_beats` (asked `1000,1000`:
   answers `0,0`), `b7_what_is_refused` (each item of the contract's row and of decision 5, with the message naming it),
   `a_first_frame_must_connect`, `leaving_ends_the_subscriptions`.
-- [ ] **Step 4:** Implement `hub.rs`. The session is a number, no name of the machine.
-- [ ] **Step 5:** Commit `feat(greta-bus): the rules of a STOMP broker`, push.
+- [x] **Step 4:** Implement `hub.rs`. The session is a number, no name of the machine.
+- [x] **Step 5:** Commit `feat(greta-bus): the rules of a STOMP broker`, push.
 
 ### Task 3: The broker on its port
 
