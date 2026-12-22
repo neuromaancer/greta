@@ -117,7 +117,7 @@ impl Service {
             self.tts.as_mut(),
             self.draw.as_mut(),
         )?;
-        let realized = self.realizer.realize(&signals, clock())?;
+        let realized = self.realizer.realize(&signals, 0.0, clock())?;
         let (start, end) = (realized.absolute_start, realized.last_keyframe);
         println!("request {id}: start {start:.3}, end {end:.3}");
 

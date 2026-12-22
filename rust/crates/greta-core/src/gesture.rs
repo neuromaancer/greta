@@ -9,6 +9,7 @@ use roxmltree::{Document, Node};
 use crate::fml::{elements, named, same_ignoring_case};
 use crate::math::{Quat, Vec3};
 use crate::signals::Signal;
+use crate::spine::Key;
 use crate::xml::{number, read};
 
 /// A hand position (`UniformPosition`; a `SymbolicPosition` is one whose values come from its symbols).
@@ -50,6 +51,10 @@ pub struct Hand {
     pub shape: Option<String>,
     pub position: Option<Position>,
     pub wrist: Option<Quat>,
+    /// The wrist's orientation is the world's, not the forearm's.
+    pub global: bool,
+    /// How far the elbow is from the body.
+    pub openness: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -152,6 +157,8 @@ fn read_hand(node: Node) -> Result<Hand, String> {
         shape: None,
         position: None,
         wrist: None,
+        global: false,
+        openness: number(node, "openness")?.unwrap_or(0.0),
     };
     for element in elements(node) {
         let name = element.tag_name().name();
@@ -208,6 +215,7 @@ fn read_hand(node: Node) -> Result<Hand, String> {
                 z: get("z")?,
                 w: get("w")?,
             });
+            hand.global = boolean(element, "global");
         }
     }
     Ok(hand)
@@ -251,6 +259,8 @@ fn rest_hand() -> Hand {
             fixed: [true; 3],
         }),
         wrist: Some(Quat::IDENTITY),
+        global: false,
+        openness: 0.0,
     }
 }
 
@@ -325,6 +335,7 @@ fn propagate_hand(prev: &Hand, next: &mut Hand) {
     }
     if next.wrist.is_none() && prev.wrist.is_some() {
         next.wrist = prev.wrist;
+        next.global = prev.global;
     }
 }
 
@@ -338,6 +349,24 @@ fn propagate_pose(prev: &Pose, next: &mut Pose) {
             }
         }
     }
+}
+
+/// One hand in a keyframe.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HandPose {
+    pub left: bool,
+    pub shape: String,
+    pub position: Vec3,
+    pub wrist: Quat,
+    /// The wrist's orientation is the world's, not the forearm's.
+    pub global: bool,
+    pub openness: f64,
+    /// The keyframes of a request with the same number share one Java `Hand`: moving one moves them all.
+    pub object: usize,
+    /// The last pose of a stroke.
+    pub stroke_end: bool,
+    pub fld: f64,
+    pub pwr: f64,
 }
 
 /// When a gesture takes its poses, seconds.
@@ -462,4 +491,89 @@ pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled
         end,
         poses: times.into_iter().zip(phases).collect(),
     }))
+}
+
+/// The pose between the gestures: `rest=along`, which only a `rest` gesture would change
+/// (`GestureKeyframeGenerator.createFirstestPose`).
+pub(crate) fn rest_pose(gestuary: &Gestuary) -> Pose {
+    let along = gestuary.get("rest=along").and_then(|g| g.phases.last());
+    let mut rest = along.cloned().unwrap_or_default();
+    let default = Pose {
+        left: Some(rest_hand()),
+        right: Some(rest_hand()),
+    };
+    propagate_pose(&default, &mut rest);
+    rest
+}
+
+/// `ExpressiveGestureModifier.generateKeyframesForOneGesture`: both hands, from `rest` through the poses, a hand that a
+/// pose does not use staying where it was, and back to `rest`. The hands of `rest` are the objects 0 and 1; the others
+/// are numbered from `next_object`.
+pub(crate) fn hand_keys(
+    signal: &Signal,
+    times: &Scheduled,
+    rest: &Pose,
+    next_object: &mut usize,
+) -> Vec<Key<HandPose>> {
+    let mut keys = Vec::new();
+    // Only the poses after the first have all of the FLD and the PWR.
+    let mut add = |name: &str, offset, (pose, object): (&Pose, usize), stroke_end, share: f64| {
+        for left in [true, false] {
+            let hand = pose.hand(left).cloned().unwrap_or_else(rest_hand);
+            let side = if left { "left" } else { "right" };
+            keys.push(Key {
+                signal: format!("{}-{name}-{side}", signal.id),
+                offset,
+                pose: HandPose {
+                    left,
+                    shape: hand.shape.unwrap_or_default(),
+                    position: hand.position.map_or(Vec3::ZERO, |p| p.point()),
+                    wrist: hand.wrist.unwrap_or(Quat::IDENTITY),
+                    global: hand.global,
+                    openness: hand.openness,
+                    object: object + usize::from(!left),
+                    stroke_end,
+                    fld: signal.expressive.fld * share,
+                    pwr: signal.expressive.pwr * share,
+                },
+            });
+        }
+    };
+    let mut poses: Vec<(f64, Pose, usize)> = Vec::new();
+    for (after, pose) in &times.poses {
+        let mut pose = pose.clone();
+        propagate_pose(rest, &mut pose); // it has all of the poses before already
+        poses.push((*after, pose, *next_object));
+        *next_object += 2;
+    }
+    if poses.is_empty() || times.ready > times.start {
+        add("start", times.start, (rest, 0), false, 0.5);
+    }
+    let mut last = times.start;
+    if let (Some(first), Some(end)) = (poses.first(), poses.last()) {
+        let is_end = |pose: &(f64, Pose, usize)| pose.2 == end.2;
+        if times.ready < times.stroke_start {
+            add(
+                "ready",
+                times.ready,
+                (&first.1, first.2),
+                is_end(first),
+                0.5,
+            );
+        }
+        for (i, pose) in poses.iter().enumerate() {
+            let share = if i == 0 { 0.5 } else { 1.0 };
+            let at = times.stroke_start + pose.0;
+            add("stroke", at, (&pose.1, pose.2), is_end(pose), share);
+        }
+        last = times.stroke_end;
+        if times.relax > last {
+            add("relax", times.relax, (&end.1, end.2), true, 0.5);
+            last = times.relax;
+        }
+    }
+    if last < times.end {
+        add("end", times.end, (rest, 0), false, 0.5);
+    }
+    keys
 }

@@ -8,12 +8,14 @@ use common::camille;
 use greta_core::realizer::Realizer;
 use greta_core::signals::Modality;
 
-const ALONE: [&str; 8] = [
+const ALONE: [&str; 10] = [
     "pass1",
     "pass2",
     "pass3",
     "half",
     "sweep",
+    "squeezed",
+    "gazes",
     "spines",
     "unknown-head",
     "overlap-gestures",
@@ -55,6 +57,8 @@ fn body_fixtures_are_complete() {
         assert_eq!(names(&session(name)), recorded, "{name}");
     }
     assert_eq!(session("sweep").len(), 173);
+    assert_eq!(session("squeezed").len(), 7);
+    assert_eq!(session("gazes").len(), 6);
     assert_eq!(session("spines").len(), 10);
     assert_eq!(names(&session("unknown-head")), ["unknown-head"]);
     assert_eq!(names(&session("unknown-torso")), ["unknown-torso", "04-2"]);
@@ -121,7 +125,7 @@ fn signals_have_the_extent_of_java() {
                 continue;
             };
             let offsets: Vec<f64> = realizer
-                .realize(&request.signals, request.clock)
+                .realize(&request.signals, 0.0, request.clock)
                 .unwrap_or_else(|e| panic!("{name} {}: {e}", request.name))
                 .keyframes
                 .iter()
@@ -139,7 +143,7 @@ fn signals_have_the_extent_of_java() {
             compared += 1;
         }
     }
-    assert_eq!(compared, 4 * 15 + 173 + 10 + 1 + 2);
+    assert_eq!(compared, 4 * 15 + 173 + 7 + 6 + 10 + 1 + 2);
 }
 
 /// A few values as they stand in the files.

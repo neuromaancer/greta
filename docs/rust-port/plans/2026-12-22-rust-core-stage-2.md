@@ -216,22 +216,29 @@ checking.
 **Interfaces:**
 - Produces: `Hand` gets `pub openness: f64` (attribute `openness` of `<hand>`, 0 without it) and `pub global: bool`
   (attribute `global` of the wrist's orientation; three gestures of the lexicon have it, `sweep-016` to `sweep-018`);
-  `pub struct HandPose { pub left: bool, pub hand: Hand, pub object: usize, pub stroke_end: bool, pub fld: f64, pub pwr:
-  f64 }` (keyframes with the same `object` share one Java `Hand`: a position written to one is written to all);
+  `pub struct HandPose { pub left: bool, pub shape: String, pub position: Vec3, pub wrist: Quat, pub global: bool,
+  pub openness: f64, pub object: usize, pub stroke_end: bool, pub fld: f64, pub pwr: f64 }`, completed from the rest pose
+  (keyframes with the same `object` share one Java `Hand`: a position written to one is written to all);
   `pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled>, String>` replaces `span`;
   `pub struct Scheduled { pub start: f64, pub ready: f64, pub stroke_start: f64, pub stroke_end: f64, pub relax: f64,
   pub end: f64, pub poses: Vec<(f64, Pose)> }` (relative time, pose);
-  `Realizer::realize(&mut self, signals: &[Signal], neck_yaw: f64, now: f64)`; `Realized` gets
-  `pub keyframes: Vec<Keyframe>`, sorted, offsets in absolute seconds.
+  `Realizer::realize(&mut self, signals: &[Signal], neck_yaw: f64, now: f64)`; `Realized.keyframes` stay in seconds from
+  `absolute_start`.
 
-- [ ] **Step 1:** Refactor commit: `span` → `schedule`, same times; existing tests pass.
-- [ ] **Step 2:** Tests: `every_body_keyframe_matches_java` (`pass1`–`pass3`, all FML; the `object` numbers up to
+- [x] **Step 1:** Refactor commit: `span` → `schedule`, same times; existing tests pass.
+- [x] **Step 2:** Tests: `every_body_keyframe_matches_java` (`pass1`–`pass3`, all FML; the `object` numbers up to
   renaming); `sweep_gestures`; `both_arms_are_posed` (05 moves the right arm, its left keyframes hold the rest
   pose); `gaze_loses_its_latency_when_the_neck_is_right` (neck yaw −0.02 → the head starts at the gaze's start, and
   still does for the next gaze with yaw 0; `GazeKeyframeGenerator.java:340-342`). They fail: no values.
-- [ ] **Step 3:** Implement: the gaze's values and its `head_latency`; rest poses (`rest=along` read again per request),
+- [x] **Step 3:** Implement: the gaze's values and its `head_latency`; rest poses (`rest=along` read again per request),
   propagation, the five keyframe kinds with halved FLD and PWR, dropped `-start` when ready ≤ start.
-- [ ] **Step 4:** Tests pass, `every_body_keyframe_matches_java` now with 07 and 15 for the head and torso too; commit
+- Added while doing it: two recorded sessions, `squeezed` (7 requests: up to 11 poses in less time than they need, a
+  gesture ready at 0) and `gazes` (6: too short, two in a request, with a nod before or after), found missing by breaking
+  the code on purpose. The tests are one per session (`recorded_keyframes_match_java`, `keyframes_of_the_lexicon_…`,
+  `two_gestures_…`, `squeezed_gestures_…`, `unusual_gazes_match_java`), every hand, head and torso together. A `-ready` or
+  `-relax` keyframe at the time of a `-stroke` of the same hand is not compared: whether Java makes it hangs on the last
+  bit of a sum, and its performer drops the second of two keyframes at the same time.
+- [x] **Step 4:** Tests pass, `every_body_keyframe_matches_java` now with 07 and 15 for the head and torso too; commit
   `feat(greta-core): values of the gaze and gesture keyframes`, push.
 
 ### Task 6: From a keyframe to joint rotations

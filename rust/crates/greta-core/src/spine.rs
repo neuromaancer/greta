@@ -138,6 +138,15 @@ pub(crate) struct Key<P> {
     pub pose: P,
 }
 
+/// From where the head or the torso is at `start` to a pose at `end`, where it stays (a direction shift).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Move<P> {
+    pub signal: String,
+    pub start: f64,
+    pub end: f64,
+    pub to: P,
+}
+
 /// How far a movement of the library turns one way: from `min` to `max`, as the SPC asks.
 #[derive(Debug, Clone, Copy, Default)]
 struct Span {
@@ -563,11 +572,12 @@ fn add_movement(movement: &[Key<HeadPose>], keys: &mut Vec<Key<HeadPose>>) {
     }
 }
 
-/// `HeadKeyframeGenerator.generateKeyframes` for the planner's heads, none of which is a direction shift: at rest from
-/// the first start to the last end, with each head added onto it. Java keeps the last position for the next request; it
-/// is always at rest, since every head ends there.
+/// `HeadKeyframeGenerator.generateKeyframes`: the gaze's `shifts` one after the other, or at rest, from the first start
+/// to the last end, with each head of the planner, none of which is a shift, added onto it. Java keeps the last
+/// position for the next request; it is always at rest, since every head and every gaze ends there.
 pub(crate) fn head_keys(
     signals: &[&Signal],
+    mut shifts: Vec<Move<HeadPose>>,
     library: &SpineLibrary,
     turns: &Intervals,
 ) -> Result<Vec<Key<HeadPose>>, String> {
@@ -584,14 +594,31 @@ pub(crate) fn head_keys(
         offset,
         pose: HeadPose::default(),
     };
-    heads.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let Some(end) = heads.last().map(|head| head.1) else {
-        return Ok(Vec::new());
-    };
+    shifts.sort_by(|a, b| a.end.total_cmp(&b.end));
+    let mut keys: Vec<Key<HeadPose>> = Vec::new();
+    for shift in shifts {
+        let from = match keys.last() {
+            Some(last) => Key {
+                offset: shift.start,
+                ..last.clone()
+            },
+            None => at_rest(shift.start),
+        };
+        keys.push(from);
+        keys.push(Key {
+            signal: shift.signal,
+            offset: shift.end,
+            pose: shift.to,
+        });
+    }
     heads.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut keys = vec![at_rest(end)];
-    if heads[0].0 < end {
-        keys.insert(0, at_rest(heads[0].0));
+    if let (Some(first), Some(end)) = (heads.first(), heads.iter().map(|h| h.1).reduce(f64::max)) {
+        if keys.last().is_none_or(|last| end > last.offset) {
+            keys.push(at_rest(end)); // as the last gaze leaves it
+        }
+        if first.0 < keys[0].offset {
+            keys.insert(0, at_rest(first.0));
+        }
     }
     for (_, _, movement) in &heads {
         add_movement(movement, &mut keys);
@@ -602,20 +629,19 @@ pub(crate) fn head_keys(
     Ok(keys)
 }
 
-/// `TorsoKeyframeGenerator.generateKeyframes` for one torso: at its start where the one before left it (`rest`), at its
-/// end in its last position, as far as it goes. A torso that no library has is left out, where Java stops for good.
-pub(crate) fn torso_keys(
+/// A torso of the planner: to its last position, as far as it goes. One that no library has is left out, where Java
+/// stops for good.
+pub(crate) fn torso_move(
     signal: &Signal,
     library: &SpineLibrary,
-    rest: &mut TorsoPose,
-) -> Result<Vec<Key<TorsoPose>>, String> {
+) -> Result<Option<Move<TorsoPose>>, String> {
     let (start, end) = times(signal)?;
     let Some(movement) = library.by_id(&signal.lexeme) else {
         eprintln!(
             "greta-core: torso {} left out: no library has {}",
             signal.id, signal.lexeme
         );
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let last = movement.positions.last().cloned().unwrap_or_default();
     if last.collapses {
@@ -624,28 +650,50 @@ pub(crate) fn torso_keys(
             signal.id, signal.lexeme
         ));
     }
-    let pwr = signal.expressive.pwr;
-    let from = TorsoPose {
-        pwr,
-        ..rest.clone()
-    };
-    let to = TorsoPose {
-        sagittal: last.sagittal.at(1.0),
-        vertical: last.vertical.at(1.0),
-        lateral: last.lateral.at(1.0),
-        rotations: last.rotations,
-        pwr,
-    };
-    // The lateral roll and the joints' rotations are not kept (`setRestPosition`).
-    *rest = TorsoPose {
-        sagittal: to.sagittal,
-        vertical: to.vertical,
-        ..TorsoPose::default()
-    };
-    let key = |id: &str, offset, pose| Key {
-        signal: id.to_string(),
-        offset,
-        pose,
-    };
-    Ok(vec![key("rest", start, from), key(&signal.id, end, to)])
+    Ok(Some(Move {
+        signal: signal.id.clone(),
+        start,
+        end,
+        to: TorsoPose {
+            sagittal: last.sagittal.at(1.0),
+            vertical: last.vertical.at(1.0),
+            lateral: last.lateral.at(1.0),
+            rotations: last.rotations,
+            pwr: signal.expressive.pwr,
+        },
+    }))
+}
+
+/// `TorsoKeyframeGenerator.generateKeyframes`: each torso from where the one before left it (`rest`) to its pose.
+pub(crate) fn torso_keys(moves: Vec<Move<TorsoPose>>, rest: &mut TorsoPose) -> Vec<Key<TorsoPose>> {
+    let mut keys = Vec::new();
+    for Move {
+        signal,
+        start,
+        end,
+        to,
+    } in moves
+    {
+        // The lateral roll and the joints' rotations are not kept (`setRestPosition`).
+        let left = TorsoPose {
+            sagittal: to.sagittal,
+            vertical: to.vertical,
+            ..TorsoPose::default()
+        };
+        let from = TorsoPose {
+            pwr: to.pwr,
+            ..std::mem::replace(rest, left)
+        };
+        keys.push(Key {
+            signal: "rest".to_string(),
+            offset: start,
+            pose: from,
+        });
+        keys.push(Key {
+            signal,
+            offset: end,
+            pose: to,
+        });
+    }
+    keys
 }

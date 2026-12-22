@@ -107,11 +107,48 @@ def sweep():
             if i < len(library):
                 times = (("start", ready), ("end", ready + length))
                 signals.append(signal(tag, f"{tag[0]}_0", library[i], times, i + 1))
-        bml = '<bml composition="blend">\n' + "\n".join(signals) + "\n</bml>"
-        requests.append((f"sweep-{i + 1:03}", INTO_FRAME, bml))
+        requests.append((f"sweep-{i + 1:03}", INTO_FRAME, together(signals)))
     if max(len(heads), len(torsos)) > len(gestures):
         sys.exit("fewer gestures than heads or torsos: the sweep would leave some out")
     return requests
+
+
+def together(signals):
+    return '<bml composition="blend">\n' + "\n".join(signals) + "\n</bml>"
+
+
+def squeezed():
+    """Gestures of many poses with less time than these need, down to none, which the sweep never gives them, and one
+    that must be ready at the very start."""
+    lengths = {"iconic=ScratchChest01": 0.3, "iconic=HandWave_Ges_R": 0.5, "iconic=TouchHands": 0.1,
+               "performative=SafeLf01": 0.2, "deictic=Move_Ges_R": 0.05, "iconic=ScratchTempleLf01": 0.0}
+    return [
+        (shape.partition("=")[2], INTO_FRAME, together(
+            [signal("gesture", "g_0", shape, (("ready", 0.9), ("relax", 0.9 + length)), turn)]))
+        for turn, (shape, length) in enumerate(lengths.items())
+    ] + [("at-once", INTO_FRAME, together(
+        [signal("gesture", "g_0", "iconic=TouchHands", (("ready", 0.0), ("relax", 1.5)), 0)]))]
+
+
+def gazes():
+    """Gazes that no recorded request has: too short for the head to get there, two of them in a request, the one that
+    ends last given first, and heads that begin before the gaze or end after it."""
+    def gaze(ident, start, end):
+        return (f'<gaze id="{ident}" start="{start:.3f}" end="{end:.3f}" offsetAngle="0.0" offsetDirection="FRONT" '
+                f'target=""/>')
+
+    def nod(start, end):
+        return signal("head", "h_0", "Nod_Big", (("start", start), ("end", end)), 16)
+
+    requests = {
+        "short": [gaze("e_0", 0.5, 1.4)],
+        "shorter": [gaze("e_0", 0.5, 0.6)],
+        "apart": [gaze("e_0", 4.0, 7.0), gaze("e_1", 0.2, 3.2)],
+        "crossing-gazes": [gaze("e_0", 1.0, 4.5), gaze("e_1", 0.2, 3.2)],
+        "late-nod": [gaze("e_0", 0.2, 2.6), nod(2.0, 4.4)],
+        "early-nod": [gaze("e_0", 1.2, 4.2), nod(0.2, 2.6)],
+    }
+    return [(name, INTO_FRAME, together(signals)) for name, signals in requests.items()]
 
 
 def spines():
@@ -131,9 +168,9 @@ def spines():
         "torso-after": [("torso", "NeutralPosition", 0.2, 1.2, 0)],
     }
     return [
-        (name, INTO_FRAME, '<bml composition="blend">\n' + "\n".join(
+        (name, INTO_FRAME, together(
             signal(tag, f"{tag[0]}_{i}", shape, (("start", start), ("end", end)), turn)
-            for i, (tag, shape, start, end, turn) in enumerate(signals)) + "\n</bml>")
+            for i, (tag, shape, start, end, turn) in enumerate(signals)))
         for name, signals in requests.items()
     ]
 
@@ -142,7 +179,7 @@ def two_gestures():
     """The gestures of 04 and 05 in one request, the second starting 0.6 s after the end of the first."""
     first, second = (re.search(r"<gesture .*?</gesture>", recorded(name), re.S).group() for name in ("04-2", "05-2"))
     second = replaced(second, ('ready="0.050"', 'ready="4.150"'), ('relax="2.776"', 'relax="6.876"'))
-    return [("two-gestures", INTO_FRAME, f'<bml composition="blend">\n{first}\n{second}\n</bml>')]
+    return [("two-gestures", INTO_FRAME, together([first, second]))]
 
 
 def sessions():
@@ -158,6 +195,8 @@ def sessions():
         "pass3": (passes(3, INTO_FRAME), 1),
         "half": (passes(2, HALF_FRAME), 1),
         "sweep": (sweep(), 5),
+        "squeezed": (squeezed(), 1),
+        "gazes": (gazes(), 1),
         "spines": (spines(), 5),
         "unknown-head": ([("unknown-head", INTO_FRAME, head)], 1),
         "unknown-torso": ([("unknown-torso", INTO_FRAME, torso), ("04-2", INTO_FRAME, recorded("04-2"))], 1),

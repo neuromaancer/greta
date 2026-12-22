@@ -3,17 +3,30 @@
 
 mod common;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use common::body::{Request, session};
+use common::body::session;
 use common::{camille, number, repo};
 use greta_core::body::joints::joint;
+use greta_core::gesture::{Gestuary, HandPose};
+use greta_core::math::{Quat, Vec3};
 use greta_core::realizer::{Keyframe, Libraries, Part, Realizer};
 use greta_core::signals::{Expressive, Modality, Signal};
 use greta_core::spine::{Angle, Direction, HeadPose, SpineLibrary, TorsoPose};
 
-/// Java's keyframe, from its line in the `.kf`: `None` for a hand.
-fn java(line: &str) -> Option<Keyframe> {
+fn quat(text: &str) -> Quat {
+    let q: Vec<f64> = text.split(',').map(number).collect();
+    Quat {
+        x: q[0],
+        y: q[1],
+        z: q[2],
+        w: q[3],
+    }
+}
+
+/// Java's keyframe, from its line in the `.kf`.
+fn java(line: &str) -> Keyframe {
     let fields: Vec<&str> = line.split('\t').collect();
     let angle = |text: &str| {
         let (value, direction) = text.split_once(':').unwrap();
@@ -44,14 +57,8 @@ fn java(line: &str) -> Option<Keyframe> {
             let known = |r: &&str| *r != "-" && !r.starts_with("vt15=");
             let rotations = fields[7].split(';').filter(known).map(|r| {
                 let (name, q) = r.split_once('=').unwrap();
-                let q: Vec<f64> = q.split(',').map(number).collect();
-                let q = greta_core::math::Quat {
-                    x: q[0],
-                    y: q[1],
-                    z: q[2],
-                    w: q[3],
-                };
-                (joint(name).unwrap_or_else(|| panic!("no joint {name}")), q)
+                let joint = joint(name).unwrap_or_else(|| panic!("no joint {name}"));
+                (joint, quat(q))
             });
             let pose = TorsoPose {
                 sagittal: angle(fields[3]),
@@ -62,39 +69,77 @@ fn java(line: &str) -> Option<Keyframe> {
             };
             ("TorsoKeyframe", "torso", Part::Torso(pose))
         }
-        "hand" => return None,
+        "hand" => {
+            let either = |text: &str, yes: &str, no: &str| {
+                assert!([yes, no].contains(&text), "{text}");
+                text == yes
+            };
+            let pose = HandPose {
+                left: either(fields[3], "left", "right"),
+                shape: fields[4].to_string(),
+                position: Vec3 {
+                    x: number(fields[5]),
+                    y: number(fields[6]),
+                    z: number(fields[7]),
+                },
+                wrist: quat(fields[8]),
+                global: either(fields[9], "global", "local"),
+                openness: number(fields[10]),
+                fld: number(fields[11]),
+                pwr: number(fields[12]),
+                stroke_end: either(fields[13], "stroke_end", "useless"),
+                object: fields[14].parse().unwrap(),
+            };
+            ("GestureKeyframe", "gesture", Part::Hand(pose))
+        }
         other => panic!("{other}"),
     };
-    Some(Keyframe {
+    Keyframe {
         class,
         modality,
         signal: fields[2].to_string(),
         offset: number(fields[1]),
         duration: None,
         part,
-    })
+    }
 }
 
-fn is_spine(keyframe: &Keyframe) -> bool {
-    ["HeadKeyframe", "TorsoKeyframe"].contains(&keyframe.class)
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-9
 }
 
-/// The same heads and torsos in the same order. Times and angles to 1e-9: Java's times are rounded by the clock
-/// added to them, and its angles depend on `sin` and `acos`, whose last bit is the platform's. The rest is read from
-/// files: equal.
+/// The body's keyframes, without the `-ready` and the `-relax` that come at the time of a `-stroke` of the same hand:
+/// Java makes them or not by the last bit of `ready - preparation + preparation`, which is the platform's, and its
+/// performer leaves out the second of two keyframes at the same time.
+fn body(keyframes: &[Keyframe]) -> Vec<Keyframe> {
+    let hand = |k: &Keyframe| match &k.part {
+        Part::Hand(pose) => Some(pose.object),
+        _ => None,
+    };
+    let twice = |k: &Keyframe| {
+        let named = k.signal.contains("-ready-") || k.signal.contains("-relax-");
+        let stroke = |s: &Keyframe| {
+            s.signal.contains("-stroke-") && hand(s) == hand(k) && near(s.offset, k.offset)
+        };
+        named && keyframes.iter().any(stroke)
+    };
+    let kept = |k: &&Keyframe| k.part != Part::None && !twice(k);
+    keyframes.iter().filter(kept).cloned().collect()
+}
+
+/// The same poses in the same order. Times and angles to 1e-9: Java's times are rounded by the clock added to them,
+/// and its angles depend on `sin` and `acos`, whose last bit is the platform's. The rest is read from files: equal.
 fn assert_same(at: &str, rust: &[Keyframe], java_lines: &[String]) -> usize {
-    let rust: Vec<&Keyframe> = rust.iter().filter(|k| is_spine(k)).collect();
-    let java: Vec<Keyframe> = java_lines.iter().filter_map(|l| java(l)).collect();
-    let list = |keyframes: &[&Keyframe]| -> String {
+    let rust = body(rust);
+    let java = body(&java_lines.iter().map(|l| java(l)).collect::<Vec<_>>());
+    let list = |keyframes: &[Keyframe]| -> String {
         keyframes.iter().map(|k| format!("\n  {k:?}")).collect()
     };
-    let show = || {
-        let java: Vec<&Keyframe> = java.iter().collect();
-        format!("{at}\nRust:{}\nJava:{}", list(&rust), list(&java))
-    };
+    let show = || format!("{at}\nRust:{}\nJava:{}", list(&rust), list(&java));
     assert_eq!(rust.len(), java.len(), "{}", show());
-    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let same = |a: &Angle, b: &Angle| a.direction == b.direction && near(a.value, b.value);
+    // Java's number for each hand that several keyframes share.
+    let mut objects: BTreeMap<usize, usize> = BTreeMap::new();
     for (r, j) in rust.iter().zip(&java) {
         let values = match (&r.part, &j.part) {
             (Part::Head(a), Part::Head(b)) => {
@@ -114,6 +159,16 @@ fn assert_same(at: &str, rust: &[Keyframe], java_lines: &[String]) -> usize {
                     && a.pwr == b.pwr
                     && rotations[0] == rotations[1]
             }
+            (Part::Hand(a), Part::Hand(b)) => {
+                let known = objects.insert(a.object, b.object);
+                let object = a.object;
+                known.is_none_or(|known| known == b.object)
+                    && *a
+                        == HandPose {
+                            object,
+                            ..b.clone()
+                        }
+            }
             _ => false,
         };
         assert!(
@@ -122,39 +177,41 @@ fn assert_same(at: &str, rust: &[Keyframe], java_lines: &[String]) -> usize {
             show()
         );
     }
-    java.len()
+    let distinct: BTreeSet<&usize> = objects.values().collect();
+    assert_eq!(distinct.len(), objects.len(), "{}", show());
+    java_lines.len()
 }
 
-fn has_gaze(request: &Request) -> bool {
-    request.signals.iter().any(|s| s.modality == Modality::Gaze)
-}
-
-/// Plays the session; how many heads and torsos were compared. The values of a gaze are not ported yet.
-fn compare(name: &str) -> usize {
+/// Plays the session, the neck turned by `yaw` when each request comes; how many keyframes were compared.
+fn compare_looking(name: &str, yaw: impl Fn(usize) -> f64) -> usize {
     let mut realizer = Realizer::new(0.0, camille().libraries);
     let mut compared = 0;
-    for request in session(name) {
+    for (i, request) in session(name).iter().enumerate() {
         let at = format!("{name} {}", request.name);
         let realized = realizer
-            .realize(&request.signals, request.clock)
+            .realize(&request.signals, yaw(i), request.clock)
             .unwrap_or_else(|e| panic!("{at}: {e}"));
-        if !has_gaze(&request) {
-            compared += assert_same(&at, &realized.keyframes, &request.keyframes);
-        }
+        compared += assert_same(&at, &realized.keyframes, &request.keyframes);
     }
     compared
 }
 
-/// What the planner made of the 16 FML, three times.
-#[test]
-fn recorded_heads_and_torsos_match_java() {
-    assert_eq!(["pass1", "pass2", "pass3"].map(compare), [39, 29, 40]);
+fn compare(name: &str) -> usize {
+    compare_looking(name, |_| 0.0)
 }
 
-/// Every head and torso that Camille's lexicon can name, too short and long enough, over the range of SPC and TMP.
+/// What the planner made of the 16 FML, four times.
 #[test]
-fn heads_and_torsos_of_the_lexicon_match_java() {
-    assert_eq!(compare("sweep"), 196);
+fn recorded_keyframes_match_java() {
+    let sessions = ["pass1", "pass2", "pass3", "half"];
+    assert_eq!(sessions.map(compare), [117, 112, 114, 112]);
+}
+
+/// Every gesture, head and torso that Camille's lexicon can name, too short and long enough, over the range of the
+/// expressivity.
+#[test]
+fn keyframes_of_the_lexicon_match_java() {
+    assert_eq!(compare("sweep"), 2048);
 }
 
 /// Overlapping heads, their sum above 1, repetitions, torsos with angles and what they leave to the next one.
@@ -163,10 +220,38 @@ fn overlapping_heads_and_turned_torsos_match_java() {
     assert_eq!(compare("spines"), 59);
 }
 
+/// Two gestures of a request share the hands of the rest pose; those of two requests do not.
+#[test]
+fn two_gestures_match_java() {
+    assert_eq!(compare("two-gestures"), 26);
+    assert_eq!(compare("overlap-gestures"), 26);
+}
+
+/// Gestures of up to 11 poses with less time than these need, down to none.
+#[test]
+fn squeezed_gestures_match_java() {
+    assert_eq!(compare("squeezed"), 114);
+}
+
+/// Gazes too short for the head to get there, two in a request, the one that ends last given first, and a nod that
+/// begins before the gaze or ends after it.
+#[test]
+fn unusual_gazes_match_java() {
+    assert_eq!(compare("gazes"), 72);
+}
+
+/// The head follows a gaze 0.05 s later, until a gaze comes while the neck is turned to the right: from then on, at
+/// once (`GazeKeyframeGenerator.java:340-342`).
+#[test]
+fn gaze_loses_its_latency_when_the_neck_is_right() {
+    let right_at_the_second = |i| if i == 1 { -0.02 } else { 0.0 };
+    assert_eq!(compare_looking("overlap-gaze", right_at_the_second), 38);
+}
+
 /// A head that no library has still holds the default position from its start to its end.
 #[test]
 fn unknown_head_rests() {
-    assert_eq!(compare("unknown-head"), 4);
+    assert_eq!(compare("unknown-head"), 14);
 }
 
 /// A torso that no library has is left out, and the realizer goes on, where Java stops for good (known bug 8 of
@@ -177,7 +262,9 @@ fn unknown_torso_is_left_out() {
     let alone = |name: &str| alone.iter().find(|r| r.name == name).unwrap();
     let mut realizer = Realizer::new(0.0, camille().libraries);
     for (request, same) in session("unknown-torso").iter().zip(["03-2", "04-2"]) {
-        let realized = realizer.realize(&request.signals, request.clock).unwrap();
+        let realized = realizer
+            .realize(&request.signals, 0.0, request.clock)
+            .unwrap();
         let mut java = alone(same).keyframes.clone();
         java.retain(|line| !line.starts_with("torso"));
         assert_same(same, &realized.keyframes, &java);
@@ -219,7 +306,7 @@ fn heads(file: &str, content: &str) -> Libraries {
 
 /// The greatest sagittal tilt of a head alone in its request.
 fn tilt(libraries: &Libraries, shape: &str) -> f64 {
-    let realized = Realizer::new(0.0, libraries.clone()).realize(&[head(shape)], 0.0);
+    let realized = Realizer::new(0.0, libraries.clone()).realize(&[head(shape)], 0.0, 0.0);
     let tilts = realized
         .unwrap()
         .keyframes
@@ -271,7 +358,7 @@ fn heads_without_both_times_are_refused() {
         ..head("NOD")
     };
     for (signal, why) in [(open, "start and end"), (backwards, "before it starts")] {
-        let error = realizer.realize(&[signal], 0.0).unwrap_err();
+        let error = realizer.realize(&[signal], 0.0, 0.0).unwrap_err();
         assert!(error.contains(why), "{error}");
     }
 }
@@ -284,7 +371,64 @@ fn collapsing_torsos_are_refused() {
         ..head("LeftVerticalCollapse")
     };
     let error = Realizer::new(0.0, camille().libraries)
-        .realize(&[torso], 0.0)
+        .realize(&[torso], 0.0, 0.0)
         .unwrap_err();
     assert!(error.contains("collapse"), "{error}");
+}
+
+/// The hands of a gesture in a gestuary of its own, `along` being its `rest=along`.
+fn hands(file: &str, along: &str) -> Vec<(String, HandPose)> {
+    let own = Path::new(env!("CARGO_TARGET_TMPDIR")).join(file);
+    let gesture = r#"<gesture category="own" id="wave"><phase><hand side="RIGHT">
+        <wristOrientation global="true" x="1" y="0" z="0" w="0"/></hand></phase>
+        <phase><hand side="RIGHT"><handShape value="fist"/></hand></phase></gesture>"#;
+    std::fs::write(&own, format!("<gestuary>{gesture}{along}</gestuary>")).unwrap();
+    let libraries = Libraries {
+        gestuary: Gestuary::load(&own, &own).unwrap(),
+        ..camille().libraries
+    };
+    let wave = Signal {
+        modality: Modality::Gesture,
+        start: None,
+        end: None,
+        ready: Some(3.0),
+        relax: Some(9.0),
+        ..head("own=wave")
+    };
+    let realized = Realizer::new(0.0, libraries).realize(&[wave], 0.0, 0.0);
+    let hand = |k: Keyframe| match k.part {
+        Part::Hand(pose) => (k.signal, pose),
+        other => panic!("{other:?}"),
+    };
+    realized.unwrap().keyframes.into_iter().map(hand).collect()
+}
+
+/// What a pose does not say is as in the pose before, whether its wrist is the world's included.
+#[test]
+fn a_pose_keeps_what_it_does_not_say() {
+    let hands = hands("wave.xml", "");
+    let last = hands.iter().rfind(|h| h.0 == "h_0-stroke-right").unwrap();
+    assert_eq!((last.1.shape.as_str(), last.1.global), ("fist", true));
+    assert_eq!((last.1.wrist.x, last.1.wrist.w), (1.0, 0.0));
+    let left = hands.iter().rfind(|h| h.0 == "h_0-stroke-left").unwrap();
+    assert!(!left.1.global);
+}
+
+/// The hands rest in the last pose of `rest=along`, completed by, or without it, `Gestuary.defaultRestPose`.
+#[test]
+fn hands_rest_along_the_body_or_in_the_default_pose() {
+    let rest = |file: &str, along: &str| {
+        let hands = hands(file, along);
+        [0, 1].map(|side| {
+            assert!(hands[side].0.starts_with("h_0-start"));
+            let hand = &hands[side].1;
+            (hand.shape.clone(), hand.position.x, hand.openness)
+        })
+    };
+    let default = ("relax".to_string(), 0.25, 0.0);
+    assert_eq!(rest("none.xml", ""), [default.clone(), default.clone()]);
+    let along = r#"<gesture category="rest" id="Along"><phase/><phase>
+        <hand side="LEFT" openness="0.5"><handShape value="fist"/></hand></phase></gesture>"#;
+    let own = ("fist".to_string(), 0.25, 0.5);
+    assert_eq!(rest("along.xml", along), [own, default]);
 }

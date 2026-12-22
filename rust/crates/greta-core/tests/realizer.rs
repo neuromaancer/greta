@@ -34,7 +34,7 @@ fn speech(id: &str, start: f64, seconds: f64, phonemes: f64) -> Signal {
 
 /// Why the realizer refuses `signals`.
 fn refused(signals: &[Signal], libraries: Libraries) -> String {
-    let realized = Realizer::new(0.0, libraries).realize(signals, 0.0);
+    let realized = Realizer::new(0.0, libraries).realize(signals, 0.0, 0.0);
     realized.unwrap_err()
 }
 
@@ -74,7 +74,7 @@ fn planned(fixture: &str) -> (Vec<Signal>, serde_json::Value) {
 fn speech_ends_with_its_audio() {
     let mut realizer = Realizer::new(0.0, Libraries::default());
     let realized = realizer
-        .realize(&[speech("s1", 0.25, 2.0, 1.5)], 10.0)
+        .realize(&[speech("s1", 0.25, 2.0, 1.5)], 0.0, 10.0)
         .unwrap();
     assert_eq!(realized.absolute_start, 10.0);
     assert_eq!(realized.last_keyframe, 10.25 + 2.0);
@@ -88,7 +88,7 @@ fn speech_ends_with_its_audio() {
 fn phonemes_can_end_after_the_audio() {
     let mut realizer = Realizer::new(0.0, Libraries::default());
     let realized = realizer
-        .realize(&[speech("s1", 0.25, 2.0, 2.5)], 10.0)
+        .realize(&[speech("s1", 0.25, 2.0, 2.5)], 0.0, 10.0)
         .unwrap();
     assert_eq!(realized.last_keyframe, 10.25 + 2.5);
 }
@@ -106,7 +106,7 @@ fn laugh_has_zero_length() {
     )
     .unwrap();
     let mut realizer = Realizer::new(5.0, Libraries::default());
-    let realized = realizer.realize(&signals, 10.0).unwrap();
+    let realized = realizer.realize(&signals, 0.0, 10.0).unwrap();
     assert_eq!(
         (realized.absolute_start, realized.last_keyframe),
         (10.0, 10.0)
@@ -119,11 +119,11 @@ fn laugh_has_zero_length() {
 fn blend_keeps_the_latest_end() {
     let mut realizer = Realizer::new(0.0, Libraries::default());
     let first = realizer
-        .realize(&[speech("s1", 0.0, 3.0, 3.0)], 10.0)
+        .realize(&[speech("s1", 0.0, 3.0, 3.0)], 0.0, 10.0)
         .unwrap();
     assert_eq!(first.last_keyframe, 13.0);
     let second = realizer
-        .realize(&[speech("s2", 0.0, 0.5, 0.5)], 11.0)
+        .realize(&[speech("s2", 0.0, 0.5, 0.5)], 0.0, 11.0)
         .unwrap();
     assert_eq!((second.absolute_start, second.last_keyframe), (11.0, 13.0));
 }
@@ -138,7 +138,7 @@ fn two_speeches_send_two_audios_in_time_order() {
         .collect();
     let second_start = speeches[1].start.unwrap();
     let realized = Realizer::new(0.0, Libraries::default())
-        .realize(&speeches, 100.0)
+        .realize(&speeches, 0.0, 100.0)
         .unwrap();
     let starts: Vec<f64> = realized.audio.iter().map(|(at, _)| *at).collect();
     assert_eq!(starts, [100.0, 100.0 + second_start]);
@@ -210,7 +210,7 @@ fn same_extent(class: &str, modalities: &[Modality], without_gaze: bool) -> usiz
             .collect();
         let rust = extent(
             realizer
-                .realize(&ours, 0.0)
+                .realize(&ours, 0.0, 0.0)
                 .unwrap()
                 .keyframes
                 .into_iter()
@@ -326,7 +326,7 @@ fn end_after_audio_matches_java() {
             continue;
         };
         let realized = Realizer::new(0.0, character.libraries.clone())
-            .realize(&signals, 100.0)
+            .realize(&signals, 0.0, 100.0)
             .unwrap();
         let audio_start = realized.audio[0].0;
         let ours = ((realized.last_keyframe - audio_start) * 1000.0).round() as i64;

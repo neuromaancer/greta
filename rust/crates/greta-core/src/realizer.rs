@@ -1,16 +1,19 @@
 //! The Behavior Realizer's timing (`Realizer.performSignals`, contract `behavior-realizer-timing.md`): when a
-//! request starts, which audio plays when, and when its last keyframe is, which the `end` feedback waits for. Heads and
-//! torsos have their values too (contract `behavior-realizer-body.md`); of the other keyframes only the times are
-//! Java's.
+//! request starts, which audio plays when, and when its last keyframe is, which the `end` feedback waits for. The
+//! keyframes of the head, the torso and the hands have their poses too (contract `behavior-realizer-body.md`); of the
+//! others only the times are Java's.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use crate::body::data::Intervals;
-use crate::gesture::{Gestuary, Scheduled, schedule};
+use crate::gesture::{Gestuary, HandPose, Scheduled, hand_keys, rest_pose, schedule};
 use crate::math::to_radians;
 use crate::signals::{Modality, Signal};
-use crate::spine::{HeadPose, SpineLibrary, TorsoPose, head_keys, torso_keys};
+use crate::spine::{
+    Angle, Direction, HeadPose, Key, Move, SpineLibrary, TorsoPose, head_keys, torso_keys,
+    torso_move,
+};
 
 /// What the realizer reads for a character: the poses that its signals name.
 #[derive(Debug, Clone, Default)]
@@ -29,6 +32,7 @@ pub enum Part {
     None,
     Head(HeadPose),
     Torso(TorsoPose),
+    Hand(HandPose),
 }
 
 /// One keyframe: Java's class and modality, the signal it comes from, its offset in seconds from the request's
@@ -61,8 +65,16 @@ pub struct Realized {
 pub struct Realizer {
     last_keyframe: f64,
     libraries: Libraries,
+    body: BodyState,
+}
+
+/// What a request leaves to the next one.
+#[derive(Debug, Clone)]
+struct BodyState {
     /// Where the last torso stayed: where the next one starts from.
     torso_rest: TorsoPose,
+    /// How long after a gaze starts the head follows, seconds (`GazeKeyframeGenerator.headLatency`).
+    head_latency: f64,
 }
 
 impl Realizer {
@@ -71,17 +83,26 @@ impl Realizer {
         Realizer {
             last_keyframe: now,
             libraries,
-            torso_rest: TorsoPose::default(),
+            body: BodyState {
+                torso_rest: TorsoPose::default(),
+                head_latency: 0.05,
+            },
         }
     }
 
     /// Realizes `signals` in blend mode at `now` (`Realizer.java:184-218`): the keyframes sorted by offset; the
     /// request starts at `now`, later by the first offset if it is negative; the last keyframe time is only raised,
-    /// to each keyframe's time and to the end of each audio and phoneme sequence.
-    pub fn realize(&mut self, signals: &[Signal], now: f64) -> Result<Realized, String> {
-        let mut torso_rest = self.torso_rest.clone();
-        let mut keyframes = keyframes(signals, &self.libraries, &mut torso_rest)?;
-        self.torso_rest = torso_rest;
+    /// to each keyframe's time and to the end of each audio and phoneme sequence. `neck_yaw` is how far the neck is
+    /// turned at `now`, in radians, negative to the right.
+    pub fn realize(
+        &mut self,
+        signals: &[Signal],
+        neck_yaw: f64,
+        now: f64,
+    ) -> Result<Realized, String> {
+        let mut body = self.body.clone();
+        let mut keyframes = keyframes(signals, &self.libraries, neck_yaw, &mut body)?;
+        self.body = body;
         // Java's comparator, `(int) Math.signum(a - b)`, in a stable sort.
         keyframes.sort_by(|a, b| a.offset.partial_cmp(&b.offset).unwrap_or(Ordering::Equal));
         let first = keyframes.first().map_or(0.0, |k| k.offset);
@@ -120,16 +141,15 @@ impl Realizer {
 fn keyframes(
     signals: &[Signal],
     libraries: &Libraries,
-    torso_rest: &mut TorsoPose,
+    neck_yaw: f64,
+    state: &mut BodyState,
 ) -> Result<Vec<Keyframe>, String> {
     let mut speeches = Vec::new();
     let mut laughs = Vec::new();
     let mut torsos = Vec::new();
-    let mut gaze_torsos = Vec::new();
     let mut face_frames = BTreeSet::new();
     let mut heads: Vec<&Signal> = Vec::new();
-    let mut head_shifts: Vec<Keyframe> = Vec::new();
-    let mut gaze_ends: Vec<f64> = Vec::new();
+    let mut gazes: Vec<Gaze> = Vec::new();
     let mut gestures: Vec<(&Signal, Scheduled)> = Vec::new();
     for signal in signals {
         match signal.modality {
@@ -137,18 +157,14 @@ fn keyframes(
             Modality::Laugh => laugh(signal, &mut laughs),
             Modality::Face => face(signal, &mut face_frames),
             Modality::Head => heads.push(signal),
-            Modality::Torso => {
-                let keys = torso_keys(signal, &libraries.torsos, torso_rest)?;
-                torsos.extend(keys.into_iter().map(|key| Keyframe {
-                    class: "TorsoKeyframe",
-                    modality: "torso",
-                    signal: key.signal,
-                    offset: key.offset,
-                    duration: None,
-                    part: Part::Torso(key.pose),
-                }));
+            Modality::Torso => torsos.extend(torso_move(signal, &libraries.torsos)?),
+            Modality::Gaze => {
+                // For good: Java's field stays 0 (known bug 4 of the contract).
+                if neck_yaw < 0.0 {
+                    state.head_latency = 0.0;
+                }
+                gazes.push(gaze(signal, state.head_latency)?);
             }
-            Modality::Gaze => gaze(signal, &mut head_shifts, &mut gaze_torsos, &mut gaze_ends)?,
             Modality::Gesture => {
                 let scheduled = schedule(signal, &libraries.gestuary)?;
                 gestures.extend(scheduled.map(|scheduled| (signal, scheduled)));
@@ -161,28 +177,24 @@ fn keyframes(
             }
         }
     }
-    let mut keyframes = Vec::new();
-    gesture(&mut gestures, &mut keyframes)?;
+    // The gazes give their moves to the generators of the head and the torso, after the planner's own. Java takes them
+    // by their end, which changes nothing: each leaves both at rest.
+    let mut shifts = Vec::new();
+    for gaze in &gazes {
+        shifts.extend(gaze.heads.clone());
+        torsos.extend(gaze.torsos.clone());
+    }
+    let mut keyframes = hands(gestures, &libraries.gestuary)?;
     keyframes.append(&mut speeches);
-    // The gaze's head shifts are keyframes of the head generator, which adds the other heads onto them: not ported yet,
-    // they stay side by side.
-    keyframes.extend(head_shifts);
-    let heads = head_keys(&heads, &libraries.heads, &libraries.head_turns)?;
-    keyframes.extend(heads.into_iter().map(|key| Keyframe {
-        class: "HeadKeyframe",
-        modality: "head",
-        signal: key.signal,
-        offset: key.offset,
-        duration: None,
-        part: Part::Head(key.pose),
-    }));
+    let heads = head_keys(&heads, shifts, &libraries.heads, &libraries.head_turns)?;
+    keyframes.extend(posed(heads, "HeadKeyframe", "head", Part::Head));
     keyframes.append(&mut laughs);
-    keyframes.append(&mut torsos);
-    keyframes.append(&mut gaze_torsos);
+    let torsos = torso_keys(torsos, &mut state.torso_rest);
+    keyframes.extend(posed(torsos, "TorsoKeyframe", "torso", Part::Torso));
     // The eyes' AU keyframes at each gaze's end, two per gaze: when the request has faces, the face generator takes
     // them into its interpolator, on their frame (`findExistingAU`); otherwise they stay as they are.
     let has_faces = signals.iter().any(|s| s.modality == Modality::Face);
-    for end in gaze_ends {
+    for Gaze { end, .. } in gazes {
         if has_faces {
             face_frames.insert(frame_of(end));
         } else {
@@ -212,10 +224,28 @@ fn keyframes(
     Ok(keyframes)
 }
 
-/// `GestureKeyframeGenerator.generateKeyframes` for gestures with a gestuary entry: each from its start to its end
-/// (its other phases lie between). Two gestures whose second starts less than 0.5 s after the first ends are
-/// coarticulated, with the rest poses' state: not ported in stage 1, refused.
-fn gesture(gestures: &mut [(&Signal, Scheduled)], out: &mut Vec<Keyframe>) -> Result<(), String> {
+fn posed<P>(
+    keys: Vec<Key<P>>,
+    class: &'static str,
+    modality: &'static str,
+    part: fn(P) -> Part,
+) -> impl Iterator<Item = Keyframe> {
+    keys.into_iter().map(move |key| Keyframe {
+        class,
+        modality,
+        signal: key.signal,
+        offset: key.offset,
+        duration: None,
+        part: part(key.pose),
+    })
+}
+
+/// `GestureKeyframeGenerator.generateKeyframes` for gestures with a gestuary entry. Two gestures whose second starts
+/// less than 0.5 s after the first ends are coarticulated: not ported, refused.
+fn hands(
+    mut gestures: Vec<(&Signal, Scheduled)>,
+    gestuary: &Gestuary,
+) -> Result<Vec<Keyframe>, String> {
     gestures.sort_by(|a, b| a.1.start.total_cmp(&b.1.start));
     for (i, (first, times)) in gestures.iter().enumerate() {
         if let Some((second, _)) = gestures[i + 1..]
@@ -223,43 +253,44 @@ fn gesture(gestures: &mut [(&Signal, Scheduled)], out: &mut Vec<Keyframe>) -> Re
             .find(|(_, second)| second.start < times.end + 0.5)
         {
             return Err(format!(
-                "realizer: gestures {} and {} would be coarticulated, not ported in stage 1",
+                "realizer: gestures {} and {} would be coarticulated, not ported",
                 first.id, second.id
             ));
         }
     }
-    for (signal, times) in gestures.iter() {
-        out.push(keyframe("GestureKeyframe", "gesture", signal, times.start));
-        out.push(keyframe("GestureKeyframe", "gesture", signal, times.end));
+    let rest = rest_pose(gestuary);
+    let mut next_object = 2;
+    let mut keys = Vec::new();
+    for (signal, times) in &gestures {
+        keys.extend(hand_keys(signal, times, &rest, &mut next_object));
     }
-    Ok(())
+    Ok(posed(keys, "GestureKeyframe", "gesture", Part::Hand).collect())
 }
 
 /// `GazeKeyframeGenerator.HEAD_ANGULAR_SPEED`, rad/s; a gaze without speed moves the head 5 times faster.
 const HEAD_ANGULAR_SPEED: f64 = 0.872665;
-/// `headLatency`'s first value (a field: it turns 0 once the head is already turned further than the gaze asks,
-/// which these gazes never do).
-const HEAD_LATENCY: f64 = 0.05;
 /// `ShouldersAngles.shoulderLatency`: `(0.25 · eye angle in degrees + 47.5) / 1000`, with the eyes at 0.
 const SHOULDER_LATENCY: f64 = 47.5 / 1000.0;
+
+/// What a gaze makes the body do.
+struct Gaze {
+    end: f64,
+    heads: [Move<HeadPose>; 2],
+    torsos: [Move<TorsoPose>; 2],
+}
 
 /// `GazeKeyframeGenerator.generateHeadTorsoEyeKeyframes` for the only gaze the planner makes here: no target,
 /// direction FRONT, offset angle 0, not a shift, of type GAZE (`:214-822`). In the scene of the test configuration
 /// (the agent at the origin, the default gaze target `(0, 1.55)` straight ahead of its head), Java finds a yaw of
 /// exactly 90° (`atan2(dz, 0)`), so it moves eyes, head and torso, with shoulder angles 0: the shoulders take no time
 /// and start `SHOULDER_LATENCY` later; the head takes `(90° · HEAD_YAW_LIMIT) / (5 · HEAD_ANGULAR_SPEED)`, with
-/// `HEAD_YAW_LIMIT` the 90° of `HeadIntervals.xml` (`VerticalTorsion` max). It adds two head direction shifts (to
-/// the target, then back), two torso signals (to the target, then back to rest, `offsetAngle < 20`) and the eyes'
-/// two AU keyframes at its end. A gaze with a target needs the scene's geometry: refused in stage 1.
-fn gaze(
-    signal: &Signal,
-    head_shifts: &mut Vec<Keyframe>,
-    out: &mut Vec<Keyframe>,
-    gaze_ends: &mut Vec<f64>,
-) -> Result<(), String> {
+/// `HEAD_YAW_LIMIT` the 90° of `HeadIntervals.xml` (`VerticalTorsion` max). Head and torso go to the target, then back
+/// to rest (`offsetAngle < 20`); the eyes' two AU keyframes are at its end. A gaze with a target needs the scene's
+/// geometry: refused.
+fn gaze(signal: &Signal, head_latency: f64) -> Result<Gaze, String> {
     if signal.target.as_deref().is_some_and(|t| !t.is_empty()) {
         return Err(format!(
-            "realizer: gaze {} has a target; its geometry is not ported in stage 1",
+            "realizer: gaze {} has a target; its geometry is not ported",
             signal.id
         ));
     }
@@ -267,7 +298,7 @@ fn gaze(
     let end = end_value(signal);
     if end == 0.0 {
         return Err(format!(
-            "realizer: gaze {} ends at 0, a case not ported in stage 1",
+            "realizer: gaze {} ends at 0, a case not ported",
             signal.id
         ));
     }
@@ -276,32 +307,56 @@ fn gaze(
     let ready = start + third;
     let relax = ready + third;
 
-    // Torso (`:528-705`): to the target from `start + 0.1`, held until a second after; back to rest from `relax`.
+    // Torso (`:528-705`): to the target from `start + 0.1`, held until a second after; back to rest from `relax`. Java
+    // gives the torsion no direction, which turns it to the right (known bug 1 of the contract).
     let shoulder_at_target = (start + SHOULDER_LATENCY).min(ready);
     let shoulder_back = relax.min(end);
-    for (from, to) in [
-        (start + 0.1, shoulder_at_target + 1.0),
-        (relax, shoulder_back + end - 0.2),
-    ] {
-        out.push(keyframe(
-            "TorsoKeyframe",
-            "torso",
-            signal,
-            from + SHOULDER_LATENCY,
-        ));
-        out.push(keyframe("TorsoKeyframe", "torso", signal, to));
-    }
+    let torso = |id: &str, from: f64, end, turn| Move {
+        signal: id.to_string(),
+        start: from + SHOULDER_LATENCY,
+        end,
+        to: TorsoPose {
+            vertical: Angle {
+                direction: None,
+                value: turn,
+            },
+            ..TorsoPose::default()
+        },
+    };
 
-    // Head (`:720-816`): each shift gives a keyframe at its start and one at its last phase (its end).
+    // Head (`:720-816`): half of the yaw, in radians where the library's ratios are meant (known bug 2).
     let head_move = (to_radians(90.0) * to_radians(90.0)).abs() / (HEAD_ANGULAR_SPEED * 5.0);
-    let head_at_target = (start + HEAD_LATENCY + head_move).min(ready);
+    let head_at_target = (start + head_latency + head_move).min(ready);
     let head_back = (relax + head_move).min(end);
-    for (from, to) in [(start + HEAD_LATENCY, head_at_target), (relax, head_back)] {
-        head_shifts.push(keyframe("HeadKeyframe", "head", signal, from));
-        head_shifts.push(keyframe("HeadKeyframe", "head", signal, to));
-    }
-    gaze_ends.push(end);
-    Ok(())
+    let head = |start, end, vertical| Move {
+        signal: "gazegenerator".to_string(),
+        start,
+        end,
+        to: HeadPose {
+            vertical,
+            ..HeadPose::default()
+        },
+    };
+    let left = Angle {
+        direction: Some(Direction::Leftward),
+        value: to_radians(90.0 / 2.0),
+    };
+    Ok(Gaze {
+        end,
+        heads: [
+            head(start + head_latency, head_at_target, left),
+            head(relax, head_back, Angle::default()),
+        ],
+        torsos: [
+            torso(
+                "gazegenerator",
+                start + 0.1,
+                shoulder_at_target + 1.0,
+                to_radians(90.0) / 4.0,
+            ),
+            torso("restgenerator", relax, shoulder_back + end - 0.2, 0.0),
+        ],
+    })
 }
 
 /// A signal's end after the realizer's temporizer: an end without value, or ≤ 0, is the start
