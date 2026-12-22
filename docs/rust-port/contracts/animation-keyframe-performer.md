@@ -274,8 +274,8 @@ rules in `../plans/2026-12-22-rust-core-stage-2.md`, Task 9; data in `../data/st
   an arm gesture, in all 5 passes, and nothing else; `check_stage2.py` refuses the same five next to Greta (one pass of
   these and 02, which it accepts). The goldens alone miss it in 03 (largest gap 1687, tolerance 3000).
 
-One rule was changed while running it and **waits for the maintainer**: "same number of frames" became "one apart at
-most, counted", for the reason given in known bug 1; the second check above was added in exchange.
+One rule was changed while running it, **confirmed by the maintainer on 2026-12-22**: "same number of frames" became
+"one apart at most, counted", for the reason given in known bug 1; the second check above was added in exchange.
 
 **Not verified**: the core next to a running Greta on Windows and Linux (its tests pass there in CI, with the values
 recorded from Java on macOS); a real synthesizer; the branches refused (open question 4).

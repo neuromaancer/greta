@@ -334,7 +334,7 @@ same requests, replayed TTS:
 2. **Java, same request**, both streams counted from their first frame: same number of frames, same masks and values ±1 on every channel that no planner draw moves:
    all but the neck (51–71) and 07. A request whose start is 20 ms into a frame, for either core, is counted and left
    out (known bug 1);
-   *Changed while running it, 2026-12-22, not yet confirmed by the maintainer:* "same number of frames" became "one
+   *Changed while running it, confirmed by the maintainer on 2026-12-22:* "same number of frames" became "one
    frame apart at most, counted and reported; the frames both have are compared". Two cores that draw and start on
    their own cannot meet the first wording: the boundary drawn at the end moves the end of a request (by up to 24 ms
    in the durations planned), and a request that lasts a whole number of frames gets one more or not by the rounding
@@ -355,8 +355,9 @@ passed: the 38, 12 of `check_stage2.py`, and 2 of `check_stage1.py` written sinc
 - [x] **Step 2:** Show that the check can fail: a build of the core with the elbow's angle changed by 2 % gives problems
   under rule 2 (not committed).
 - [x] **Step 3:** Run it: Greta with replayed TTS and `greta-core`, 5 passes; then the reference layer; stop both.
-- [ ] **Step 4:** Record the result, with what was **not** verified (Windows and Linux live, a real synthesizer), in the
-  contracts and `plan.md`; commit the data and docs, push, follow the CI run.
+- [x] **Step 4:** Record the result, with what was **not** verified (Windows and Linux live, a real synthesizer), in the
+  contracts and `plan.md`; commit the data and docs, push, follow the CI run. CI of `5f3c23ae`: Windows and Linux pass;
+  the macOS job got no runner from GitHub and did not run (the same checks pass on the Mac of the measurement).
 
 ## Not in this stage
 

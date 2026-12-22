@@ -398,7 +398,7 @@ plan `plans/2026-12-20-rust-core-stage-1.md`):
 - **Not verified**: the core next to a running Greta on Windows and Linux (its unit tests pass there); a real synthesizer
   (replay only; it will need its own thread).
 
-**Rust core, stage 2 (body), measured 2026-12-22 on macOS only; one rule waits for the maintainer (Task 9 below)**:
+**Rust core, stage 2 (body), accepted 2026-12-22 on macOS only** (on `rust-port`):
 contracts reviewed on 2026-12-22; plan `plans/2026-12-22-rust-core-stage-2.md`, approved the same day.
 Task 1 done: Java's body keyframes and frames recorded for 269 requests
 (`rust/crates/greta-core/tests/fixtures/body/`), equal to the goldens where both made the same choices.
@@ -418,7 +418,7 @@ and the gaze that looks at the neck behave as in Java. Next to a running Greta, 
 Task 9 done: acceptance next to Java (5 passes of the 16 FML, `scripts/check_stage2.py`): 80 requests, 0 problems, all
 203,904 values compared equal to Java's. From Java's start, some draw of the planner gives exactly Java's frames for all
 80 requests (`tests/live_draws.rs`). Stage 1's acceptance and the reference layer (52 tests) pass in the same session.
-- **To be confirmed by the maintainer**: the approved rule "same number of frames" became "one apart at most, counted"
+- **Decided 2026-12-22 (maintainer)**: the rule "same number of frames" became "one apart at most, counted"
   (18 requests of the run): Java alone varies by one frame from pass to pass
   (`contracts/animation-keyframe-performer.md`, known bug 1).
 - Refused in stage 2, with an error or a log line: the branches of open question 4 of that contract. None occurs in
