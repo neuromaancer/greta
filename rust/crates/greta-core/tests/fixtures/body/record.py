@@ -114,6 +114,28 @@ def sweep():
     return requests
 
 
+def spines():
+    """Heads and torsos that no recorded request has: heads that overlap, that add up to more than 1, that repeat or
+    are found by their lexeme, and torsos with angles, which the next torso starts from."""
+    requests = {
+        "above-one": [("head", "RightTurn", 0.5, 2.5, 16), ("head", "RightTurn", 0.5, 2.5, 16)],
+        "crossing": [("head", "LeftTurnUpward", 1.0, 3.2, 16), ("head", "RightTurnDownwardLeftTilt", 0.3, 2.0, 6)],
+        "repeated": [("head", "Nod_Big", 0.2, 6.2, 16), ("head", "LeftTilt", 1.0, 2.0, 6)],
+        "by-lexeme": [("head", "TILT", 0.1, 5.1, 16), ("head", "SHAKE", 0.1, 5.1, 3)],
+        "in-a-row": [("head", "ShakeLeftUpRight", 0.2, 1.0, 1), ("head", "shakerightdownleft", 1.0, 4.0, 16)],
+        "torso-angles": [("torso", "LinearForwardBackwardSwing", 0.2, 1.2, 0), ("torso", "You", 1.5, 2.0, 1)],
+        "torso-carried": [("torso", "LinearRLLateralSwing", 0.2, 1.0, 2), ("torso", "LinearRLVerticalSwing", 1.0, 2.0, 5),
+                          ("torso", "LeftVRightLForward", 2.2, 3.0, 4)],
+        "torso-after": [("torso", "NeutralPosition", 0.2, 1.2, 0)],
+    }
+    return [
+        (name, INTO_FRAME, '<bml composition="blend">\n' + "\n".join(
+            signal(tag, f"{tag[0]}_{i}", shape, (("start", start), ("end", end)), turn)
+            for i, (tag, shape, start, end, turn) in enumerate(signals)) + "\n</bml>")
+        for name, signals in requests.items()
+    ]
+
+
 def two_gestures():
     """The gestures of 04 and 05 in one request, the second starting 0.6 s after the end of the first."""
     first, second = (re.search(r"<gesture .*?</gesture>", recorded(name), re.S).group() for name in ("04-2", "05-2"))
@@ -134,6 +156,7 @@ def sessions():
         "pass3": (passes(3, INTO_FRAME), 1),
         "half": (passes(2, HALF_FRAME), 1),
         "sweep": (sweep(), 5),
+        "spines": (spines(), 5),
         "unknown-head": ([("unknown-head", INTO_FRAME, head)], 1),
         "unknown-torso": ([("unknown-torso", INTO_FRAME, torso), ("04-2", INTO_FRAME, recorded("04-2"))], 1),
         "two-gestures": (two_gestures(), 1),

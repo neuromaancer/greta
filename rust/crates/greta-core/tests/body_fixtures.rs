@@ -8,12 +8,13 @@ use common::camille;
 use greta_core::realizer::keyframes;
 use greta_core::signals::Modality;
 
-const ALONE: [&str; 7] = [
+const ALONE: [&str; 8] = [
     "pass1",
     "pass2",
     "pass3",
     "half",
     "sweep",
+    "spines",
     "unknown-head",
     "overlap-gestures",
 ];
@@ -54,6 +55,7 @@ fn body_fixtures_are_complete() {
         assert_eq!(names(&session(name)), recorded, "{name}");
     }
     assert_eq!(session("sweep").len(), 173);
+    assert_eq!(session("spines").len(), 8);
     assert_eq!(names(&session("unknown-head")), ["unknown-head"]);
     assert_eq!(names(&session("unknown-torso")), ["unknown-torso", "04-2"]);
     assert_eq!(names(&session("two-gestures")), ["two-gestures"]);
@@ -76,7 +78,12 @@ fn body_fixtures_are_complete() {
             );
             assert_eq!(request.extent.is_none(), empty, "{at}");
             assert_eq!(request.frame_count == 0, empty, "{at}");
-            assert_eq!(request.every, if *name == "sweep" { 5 } else { 1 }, "{at}");
+            let every = if ["sweep", "spines"].contains(name) {
+                5
+            } else {
+                1
+            };
+            assert_eq!(request.every, every, "{at}");
             assert_eq!(
                 request.frames.len(),
                 request.frame_count.div_ceil(request.every),
@@ -128,7 +135,7 @@ fn signals_have_the_extent_of_java() {
             compared += 1;
         }
     }
-    assert_eq!(compared, 4 * 15 + 173 + 1 + 2);
+    assert_eq!(compared, 4 * 15 + 173 + 8 + 1 + 2);
 }
 
 /// A few values as they stand in the files.
