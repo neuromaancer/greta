@@ -154,7 +154,7 @@ the feedback: **a request reported `stopped` or `dead` stops**. Java's code is n
 | 5 | **fixed**: without a pose to hold, HALT and OVERLAP are a plain `replace` | a request must not vanish |
 | 6 | **fixed**: each request takes the hold time of the `.ini` | |
 | 7 | **not reproduced**: the core reads one connection and handles its messages in order, so a cancel that arrives after its request finds it. The broker keeps the order between the two topics: of 50 cancels sent right after their request, and of 300 sent at once, the core lost none, Java all (`tests/live.rs`, 2026-12-22, macOS); an unknown id is logged, as in Java | |
-| 9 | the core sends `dead` as Java does; the client learns it, in a commit of its own | |
+| 9 | the core sends `dead` as Java does; the client takes it as an end since 2026-12-22 | |
 
 Details settled with the task plan (`plans/2026-12-22-rust-core-stage-4.md`, "Decisions the contract leaves open"): arms
 at rest are not at 0 and stay where they are when a `replace` without a gesture comes; and since the core handles its

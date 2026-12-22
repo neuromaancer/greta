@@ -273,11 +273,11 @@ constructor); tests `tests/body.rs`, `tests/character.rs` (new).
 **Files:** Modify `clients/python/greta_client/client.py`, `clients/python/README.md`; test
 `clients/python/tests/test_client.py`.
 
-- [ ] **Step 1:** Tests: `test_dead_ends_the_wait` (`speak`, `stop`, `dead` from Greta: `wait(rid, 1)` returns an event
+- [x] **Step 1:** Tests: `test_dead_ends_the_wait` (`speak`, `stop`, `dead` from Greta: `wait(rid, 1)` returns an event
   of type `dead`); `test_dead_before_the_start_fires_no_callback` (`on_speech_end` is for started requests only). The
   first fails with a timeout.
-- [ ] **Step 2:** Implement in `_handle_feedback`; the docstring of `wait` and the README's table name the three types.
-- [ ] **Step 3:** Tests pass; commit `fix(client): a dead request ends the wait`, push.
+- [x] **Step 2:** Implement in `_handle_feedback`; the docstring of `wait` and the README's table name the three types.
+- [x] **Step 3:** Tests pass; commit `fix(client): a dead request ends the wait`, push.
 
 ### Task 8: Acceptance next to Java
 

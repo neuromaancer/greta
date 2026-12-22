@@ -70,7 +70,7 @@ Every reference test waits for `end`/`stopped` (`tests/reference.py`, `capture`:
   (2.03 s after the previous `end`), `feedback-time` = the laugh's start. The reference `10-rire` (end `end`) fails
   when the race goes that way.
 
-`dead` callbacks are forwarded as they are; clients ignore types other than `start`/`end`/`stopped`
+`dead` callbacks are forwarded as they are; clients ignore types other than `start`/`end`/`stopped`/`dead`
 (**unverified** for clients other than `greta_client`).
 
 ## Open questions / unverified
