@@ -1,11 +1,11 @@
-//! The Rust core next to a running Greta: it reads the same FML requests from Greta's broker and publishes its audio,
-//! body and face frames and feedback on the `greta.shadow.` topics, so that nothing of Greta hears it
+//! The Rust core next to a running Greta: it reads the same FML requests and cancels from Greta's broker and publishes
+//! its audio, body and face frames and feedback on the `greta.shadow.` topics, so that nothing of Greta hears it
 //! (docs/rust-port/plan.md, step 7).
 //!
 //!     GRETA_TTS_REPLAY=tests/tts greta-core [--greta <checkout>] [--host localhost] [--port 61613]
 //!
 //! The checkout is the first of `--greta` (default: the current folder) and its parents holding `bin/Modular.xml`;
-//! `GRETA_TTS_REPLAY` is relative to it. Stage 1 has no synthesizer, so it refuses to start without that variable.
+//! `GRETA_TTS_REPLAY` is relative to it. The core has no synthesizer yet, so it refuses to start without that variable.
 //! `GRETA_CORE_SEED` repeats the random draws of a run. Runs until the broker closes the connection.
 
 use std::path::{Path, PathBuf};
@@ -60,7 +60,7 @@ async fn serve(args: Args) -> Result<(), String> {
         .find(|dir| dir.join("bin/Modular.xml").is_file())
         .ok_or_else(|| format!("no Greta checkout at {} or above", folder.display()))?;
     let store = store_from_env(std::env::var_os("GRETA_TTS_REPLAY").as_deref(), repo).ok_or(
-        "GRETA_TTS_REPLAY is not set: stage 1 only replays recorded sentences (e.g. tests/tts)",
+        "GRETA_TTS_REPLAY is not set: the core only replays recorded sentences (e.g. tests/tts)",
     )?;
     if !store.is_dir() {
         return Err(format!("no TTS recordings at {}", store.display()));

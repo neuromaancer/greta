@@ -1,13 +1,14 @@
-//! The core as a service on Greta's bus: FML requests in; audio, body and face frames and `start`/`end` feedback out.
+//! The core as a service on Greta's bus: FML requests and cancels in; audio, body and face frames and feedback out.
 //!
 //! [`Service`] decides what to publish, on the clock it is given; [`run`] connects it to a [`BusClient`]. One request
-//! is planned at a time, in arrival order, as in Java (`CancelableFMLReceiver`: planning runs in the listener), and
-//! requests may overlap once planned (blend). Stage 1 ignores cancels, and drops with a log line the requests it cannot
-//! play.
+//! is planned at a time, in arrival order, as in Java (`CancelableFMLReceiver`: planning runs in the listener); how a
+//! planned request joins those that still play is its [`Mode`]. A cancel waits for its turn too, and then stops every
+//! request sent before it. The requests that the core cannot play are dropped with a log line.
 //!
 //! Planning runs inside [`run`]'s loop, TTS included: with replayed sentences it takes milliseconds. A synthesizer that
 //! takes longer must leave this loop, since Java's callbacks have their own thread and do not wait for it.
 
+use std::collections::VecDeque;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use greta_bus::client::{BusClient, BusError};
@@ -26,7 +27,10 @@ use crate::face::Face;
 use crate::fml;
 use crate::mode::Mode;
 use crate::planner::plan;
-use crate::realizer::Realizer;
+use crate::realizer::{Realized, Realizer};
+
+/// How many requests a cancel can still name (`CancelableFMLReceiver.MAX_REMEMBERED_IDS`).
+const REMEMBERED: usize = 200;
 
 /// The core's state across requests.
 pub struct Service {
@@ -40,6 +44,8 @@ pub struct Service {
     face: Face,
     callbacks: Callbacks,
     requests: u64,
+    /// The ids of the last requests played, oldest first, over or not.
+    played: VecDeque<String>,
 }
 
 impl Service {
@@ -67,6 +73,7 @@ impl Service {
             face,
             callbacks: Callbacks::default(),
             requests: 0,
+            played: VecDeque::new(),
         })
     }
 
@@ -81,9 +88,13 @@ impl Service {
                     eprintln!("greta-core: request {id} dropped: {why}");
                     Vec::new()
                 }),
-            BusMessage::Cancel { request_id } => {
-                eprintln!("greta-core: cancel of {request_id} ignored (stage 1)");
+            BusMessage::Cancel { request_id } if !self.played.contains(request_id) => {
+                eprintln!("greta-core: cancel of unknown request {request_id}");
                 Vec::new()
+            }
+            BusMessage::Cancel { request_id } => {
+                let realized = self.realizer.rest(clock());
+                self.perform(&format!("cancel-{request_id}"), realized, clock)
             }
             // The core subscribes to nothing else.
             _ => Vec::new(),
@@ -119,8 +130,8 @@ impl Service {
         due.into_iter().flatten().min_by(f64::total_cmp)
     }
 
-    /// Plans and realizes one request (`CancelableFMLReceiver.onMessage`, `Realizer.performSignals`): its audio, then
-    /// its `start` if the clock is already past it.
+    /// Plans, realizes and performs one request (`CancelableFMLReceiver.onMessage`); an error, and nothing else changed,
+    /// if the core cannot play it.
     fn play(
         &mut self,
         content_id: Option<&str>,
@@ -131,17 +142,11 @@ impl Service {
         let id = root.id.as_deref().or(content_id).unwrap_or("FMLReceiver");
         if id.contains("stop") || id.contains("renew") {
             return Err(format!(
-                "id {id:?} is one of the Realizer's special cases, not ported in stage 1"
+                "id {id:?} is one of the Realizer's special cases, not ported"
             ));
         }
-        if root.mode != Mode::Blend {
-            eprintln!(
-                "greta-core: request {id}: {:?} not ported yet, blended",
-                root.mode
-            );
-        }
         for attribute in &root.ignored {
-            eprintln!("greta-core: request {id}: {attribute} ignored (stage 1)");
+            eprintln!("greta-core: request {id}: {attribute} ignored");
         }
         let intentions = fml::parse(xml).map_err(|e| e.to_string())?;
         let signals = plan(
@@ -156,14 +161,32 @@ impl Service {
         }
         let now = clock();
         let neck_yaw = self.body.neck_yaw(now);
-        let realized = self.realizer.realize(&signals, neck_yaw, now)?;
-        let (start, end) = (realized.absolute_start, realized.last_keyframe);
-        println!("request {id}: start {start:.3}, end {end:.3}");
+        let realized = self.realizer.compose(&signals, root.mode, neck_yaw, now)?;
         if !realized.unknown.is_empty() {
             let names = realized.unknown.join(", ");
             eprintln!("greta-core: request {id}: not in the face library: {names}");
         }
+        self.remember(id);
+        Ok(self.perform(id, realized, clock))
+    }
 
+    /// As Java's map does, an id played again keeps its place.
+    fn remember(&mut self, id: &str) {
+        if self.played.iter().any(|played| played == id) {
+            return;
+        }
+        self.played.push_back(id.to_string());
+        if self.played.len() > REMEMBERED {
+            self.played.pop_front();
+        }
+    }
+
+    /// Hands over what was realized (`Realizer.performSignals`). What to publish at once: its audio, then for a
+    /// `replace` what becomes of the others, then its `start` if the clock is already past it.
+    fn perform(&mut self, id: &str, realized: Realized, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
+        let (start, end) = (realized.absolute_start, realized.last_keyframe);
+        println!("request {id}: start {start:.3}, end {end:.3}");
+        let (replaces, now) = (matches!(realized.mode, Mode::Replace(_)), realized.now);
         let number = self.requests;
         self.requests += 1;
         let request = format!("{id}_{number}");
@@ -182,12 +205,15 @@ impl Service {
                 encode_audio(&self.topics, &audio, number)
             })
             .collect();
-        published.extend(
-            self.callbacks
-                .register(id, start, end, clock())
-                .map(|feedback| encode_feedback(&self.topics, &feedback)),
-        );
-        Ok(published)
+        let mut feedback = Vec::new();
+        if replaces {
+            // Those that started or ended before it, which nobody was told yet, did so.
+            feedback.extend(self.callbacks.poll(now));
+            feedback.extend(self.callbacks.stop_all(clock()));
+        }
+        feedback.extend(self.callbacks.register(id, start, end, clock()));
+        published.extend(feedback.iter().map(|f| encode_feedback(&self.topics, f)));
+        published
     }
 }
 

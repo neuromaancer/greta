@@ -6,6 +6,7 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::process::Stdio;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -13,7 +14,7 @@ use common::{fml, repo};
 use greta_bus::client::BusClient;
 use greta_bus::frames::ParamFrame;
 use greta_bus::messages::{Audio, BusMessage, Feedback, FeedbackKind, Topics};
-use greta_bus::requests::{RequestId, fml_request};
+use greta_bus::requests::{RequestId, cancel_request, fml_request};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::time::{Instant, timeout, timeout_at};
@@ -147,4 +148,68 @@ async fn shadow_01_has_java_audio_frames_and_end() {
     );
     // Acceptance rule 3 of the timing contract; rule 2 (the length) is measured over several passes.
     assert!((0.0..=40.0).contains(&late), "start {late} ms after audio");
+}
+
+/// The kind of each feedback of requests `r…` until nothing came for a second, by request.
+async fn told(bus: &mut BusClient, prefix: &str) -> BTreeMap<String, Vec<FeedbackKind>> {
+    let mut told: BTreeMap<String, Vec<FeedbackKind>> = BTreeMap::new();
+    let mut until = Instant::now() + Duration::from_secs(10);
+    while let Ok(message) = timeout_at(until, bus.next()).await {
+        if let BusMessage::Feedback(f) = message.expect("connection closed").unwrap()
+            && f.request_id.starts_with(prefix)
+        {
+            told.entry(f.request_id).or_default().push(f.kind);
+            until = Instant::now() + Duration::from_secs(1);
+        }
+    }
+    told
+}
+
+/// A client may take a request back in the same breath. Java loses some of these cancels (known bug 7 of
+/// `cancel-and-composition.md`); the core finds the request as long as the broker keeps the order of the two topics.
+#[tokio::test]
+#[ignore = "needs Greta running minimal-headless-activemq"]
+async fn a_cancel_right_after_its_request_finds_it() {
+    const TIMES: usize = 50;
+    let _core = core().await;
+    let mut sender = listen(Topics::default()).await;
+    let mut java = listen(Topics::default()).await;
+    let mut rust = listen(Topics::shadow()).await;
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let prefix = format!("rsrace{nanos:x}-");
+    let send = async {
+        for i in 0..TIMES {
+            let id = RequestId::new(&format!("{prefix}{i}")).unwrap();
+            let request = fml_request(sender.topics(), &id, &fml("02-phrase-neutre")).unwrap();
+            let cancel = cancel_request(sender.topics(), &id);
+            sender.send(request).await.unwrap();
+            sender.send(cancel).await.unwrap();
+            // Past the end of the rest pose, 0.8 s long; what the sender hears itself must not pile up.
+            let next = Instant::now() + Duration::from_millis(900);
+            while let Ok(message) = timeout_at(next, sender.next()).await {
+                message.expect("connection closed").unwrap();
+            }
+        }
+    };
+    let ((), java, rust) = tokio::join!(send, told(&mut java, &prefix), told(&mut rust, &prefix));
+
+    let lost = |told: &BTreeMap<String, Vec<FeedbackKind>>| {
+        let stopped =
+            |kind: &FeedbackKind| matches!(kind, FeedbackKind::Stopped | FeedbackKind::Dead);
+        let found = |i: &usize| {
+            let kinds = told.get(&format!("{prefix}{i}"));
+            kinds.is_some_and(|kinds| kinds.last().is_some_and(stopped))
+        };
+        (0..TIMES).filter(|i| !found(i)).collect::<Vec<_>>()
+    };
+    println!(
+        "cancels lost: Rust {:?}, Java {:?}",
+        lost(&rust),
+        lost(&java)
+    );
+    assert_eq!(rust.len(), TIMES, "requests told of");
+    assert_eq!(lost(&rust), [] as [usize; 0]);
 }

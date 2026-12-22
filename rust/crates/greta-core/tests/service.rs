@@ -59,14 +59,26 @@ impl Bench {
         read(self.service.poll(now))
     }
 
+    /// Moves the clock from message to message until `now`; what was published on the way.
+    fn play_until(&mut self, now: f64) -> Vec<BusMessage> {
+        let mut published = Vec::new();
+        while let Some(due) = self.service.next_due().filter(|due| due + 0.001 <= now) {
+            published.extend(self.poll_at(due + 0.001));
+        }
+        self.now.set(now);
+        published
+    }
+
     /// Moves the clock from message to message until half a second after an `end` with nothing but the face since,
     /// which goes on for ever; what was published on the way.
     fn play_to_the_end(&mut self) -> Vec<BusMessage> {
         let mut published = Vec::new();
         let (mut ended, mut last) = (false, 0.0);
+        let until = self.now.get() + 60.0;
         while let Some(due) = self.service.next_due()
             && !(ended && due > last + 0.5)
         {
+            assert!(due < until, "no end within a minute");
             for message in self.poll_at(due + 0.001) {
                 if let BusMessage::Feedback(feedback) = &message {
                     ended = feedback.kind == FeedbackKind::End;
@@ -93,6 +105,24 @@ fn request(id: &str, name: &str) -> BusMessage {
     BusMessage::Fml {
         content_id: Some(id.into()),
         fml: fml(name),
+    }
+}
+
+/// A request whose root says how it joins the others.
+fn composed(id: &str, name: &str, attributes: &str) -> BusMessage {
+    BusMessage::Fml {
+        content_id: Some(id.into()),
+        fml: fml(name).replacen("<fml-apml", &format!("<fml-apml {attributes}"), 1),
+    }
+}
+
+const APPEND: &str = r#"composition="append""#;
+const REPLACE: &str = r#"composition="replace""#;
+const HALT: &str = r#"composition="replace" reaction_type="HALT""#;
+
+fn cancel(id: &str) -> BusMessage {
+    BusMessage::Cancel {
+        request_id: id.into(),
     }
 }
 
@@ -127,6 +157,29 @@ fn faces(messages: &[BusMessage]) -> Vec<(&str, &ParamFrame)> {
         _ => None,
     });
     faces.collect()
+}
+
+/// When `request` got this feedback, in seconds.
+fn time_of(request: &str, wanted: FeedbackKind, messages: &[BusMessage]) -> f64 {
+    let mut times = messages.iter().filter_map(|message| match message {
+        BusMessage::Feedback(f) if f.request_id == request && f.kind == wanted => {
+            Some(f.time_ms as f64 / 1000.0)
+        }
+        _ => None,
+    });
+    let time = times.next();
+    time.unwrap_or_else(|| panic!("no {wanted:?} of {request}"))
+}
+
+/// The requests of the body and face frames.
+fn shown(messages: &[BusMessage]) -> Vec<&str> {
+    let ids = messages.iter().filter_map(|message| match message {
+        BusMessage::Bap { request_id, .. } | BusMessage::Fap { request_id, .. } => {
+            Some(request_id.as_str())
+        }
+        _ => None,
+    });
+    ids.collect()
 }
 
 /// `(request, kind)` of each feedback; the others are frames.
@@ -218,19 +271,6 @@ fn request_without_audio_ends() {
 }
 
 #[test]
-fn cancel_is_ignored_in_stage_1() {
-    let mut bench = Bench::new(tts());
-    let cancel = BusMessage::Cancel {
-        request_id: "r1".into(),
-    };
-    assert_eq!(bench.receive(&cancel), [], "nothing playing");
-    bench.receive(&request("r1", "01-salutation"));
-    assert_eq!(kinds(&bench.poll_at(10.5)), [("r1", FeedbackKind::Start)]);
-    assert_eq!(bench.receive(&cancel), []);
-    assert_eq!(kinds(&bench.play_to_the_end()), [("r1", FeedbackKind::End)]);
-}
-
-#[test]
 fn a_request_that_cannot_be_played_is_dropped_and_the_next_one_plays() {
     let mut bench = Bench::new(tts());
     let untyped = "<fml-apml><fml><performative id=\"p1\" start=\"0\" end=\"1\"/></fml></fml-apml>";
@@ -262,7 +302,7 @@ fn the_request_id_is_the_roots_then_the_headers_then_a_default() {
         (" id=\"root\"", Some("header"), "root"),
         ("", Some("header"), "header"),
         ("", None, "FMLReceiver"),
-        // Root attributes stage 1 does not know are logged and ignored.
+        // Root attributes that nobody reads are logged and ignored.
         (
             " composition=\"replace\" mood=\"x\"",
             Some("header"),
@@ -509,4 +549,227 @@ fn a_request_starts_when_its_planning_is_done() {
     );
     // Registered at 22, after its start: `start` goes out with the audio.
     assert_eq!(kinds(&published[1..]), [("r1", FeedbackKind::Start)]);
+}
+
+/// Not only the request it names, as in Java.
+#[test]
+fn a_cancel_stops_everything() {
+    use FeedbackKind::{End, Start, Stopped};
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("r1", "11-phrase-longue"));
+    bench.play_until(11.0);
+    bench.receive(&request("r2", "06-emotion-joie"));
+    bench.play_until(12.0);
+    let stopped = bench.receive(&cancel("r1"));
+    assert_eq!(kinds(&stopped), [("r1", Stopped), ("r2", Stopped)]);
+    assert_eq!(stopped.len(), 2, "no audio");
+    let after = bench.play_to_the_end();
+    assert_eq!(kinds(&after), [("cancel-r1", Start), ("cancel-r1", End)]);
+    let start = time_of("cancel-r1", Start, &after);
+    let end = time_of("cancel-r1", End, &after);
+    assert!((start - 12.0).abs() < 0.005, "{start}");
+    assert!((end - start - 0.8).abs() < 0.005, "{start} {end}");
+    assert_eq!(frames("r1", &after).len() + frames("r2", &after).len(), 0);
+    assert!(frames("cancel-r1", &after).len() >= 20);
+    // The lips of two frames were handed over already.
+    let faces = faces(&after);
+    let old = faces.iter().filter(|(id, _)| *id != "cancel-r1");
+    assert!(old.count() <= 2);
+}
+
+#[test]
+fn a_cancel_empties_the_queue() {
+    use FeedbackKind::{Dead, Stopped};
+    let queue = || {
+        let mut bench = Bench::new(tts());
+        bench.receive(&request("r1", "04-geste-battement"));
+        bench.play_until(10.2);
+        bench.receive(&composed("r2", "06-emotion-joie", APPEND));
+        bench.receive(&composed("r3", "11-phrase-longue", APPEND));
+        bench.play_until(10.5);
+        let stopped = bench.receive(&cancel("r3"));
+        assert_eq!(
+            kinds(&stopped),
+            [("r2", Dead), ("r3", Dead), ("r1", Stopped)]
+        );
+        let after = bench.play_until(10.6);
+        (bench, after)
+    };
+    let (mut bench, mut after) = queue();
+    after.extend(bench.play_to_the_end());
+    after.extend(bench.play_until(30.0));
+    let shown = shown(&after);
+    assert!(shown.len() > 400);
+    assert!(shown.iter().all(|id| !["r2", "r3"].contains(id)));
+
+    let (mut bench, _) = queue();
+    let now = bench.receive(&request("r4", "02-phrase-neutre"));
+    assert_eq!(audio(&now[0]).start_s, 10.6);
+
+    let (mut bench, _) = queue();
+    let next = bench.receive(&composed("r4", "02-phrase-neutre", APPEND));
+    let start = audio(&next[0]).start_s;
+    assert!((start - 11.2986).abs() < 1e-3, "{start}");
+}
+
+#[test]
+fn a_finished_request_can_be_cancelled() {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("r1", "02-phrase-neutre"));
+    bench.play_to_the_end();
+    bench.receive(&request("r2", "11-phrase-longue"));
+    let now = bench.now.get();
+    bench.play_until(now + 1.0);
+    let stopped = bench.receive(&cancel("r1"));
+    assert_eq!(kinds(&stopped), [("r2", FeedbackKind::Stopped)]);
+    let after = bench.play_to_the_end();
+    assert_eq!(kinds(&after)[1], ("cancel-r1", FeedbackKind::End));
+}
+
+/// What a cancel plays cannot be cancelled either, as in Java.
+#[test]
+fn an_unknown_cancel_changes_nothing() {
+    let mut bench = Bench::new(tts());
+    assert_eq!(bench.receive(&cancel("r1")), []);
+    assert_eq!(bench.service.next_due(), None);
+    bench.receive(&request("r1", "01-salutation"));
+    bench.play_until(10.5);
+    assert_eq!(bench.receive(&cancel("r2")), []);
+    // Refused, so never played.
+    bench.receive(&request("stop-r3", "01-salutation"));
+    assert_eq!(bench.receive(&cancel("stop-r3")), []);
+    let after = bench.play_to_the_end();
+    assert_eq!(kinds(&after), [("r1", FeedbackKind::End)]);
+    bench.receive(&cancel("r1"));
+    bench.play_to_the_end();
+    assert_eq!(bench.receive(&cancel("cancel-r1")), []);
+    let now = bench.now.get();
+    assert!(kinds(&bench.play_until(now + 2.0)).is_empty());
+}
+
+/// Playing it again does not help it, as in Java.
+#[test]
+fn the_201st_request_forgets_the_first() {
+    let mut bench = Bench::new(tts());
+    for i in (0..200).chain([0, 200]) {
+        bench.receive(&request(&format!("r{i}"), "10-rire"));
+    }
+    bench.play_to_the_end();
+    assert_eq!(bench.service.next_due(), None);
+    bench.receive(&cancel("r0"));
+    assert_eq!(bench.service.next_due(), None);
+    bench.receive(&cancel("r1"));
+    let after = bench.play_to_the_end();
+    assert_eq!(
+        kinds(&after),
+        [
+            ("cancel-r1", FeedbackKind::Start),
+            ("cancel-r1", FeedbackKind::End)
+        ]
+    );
+}
+
+/// The audio, what stops, then the `start` when it is past already (`Realizer.java:230-241`).
+#[test]
+fn a_replace_stops_the_others_then_starts() {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("r1", "11-phrase-longue"));
+    bench.play_until(12.0);
+    let reads = Cell::new(0);
+    let message = composed("r2", "02-phrase-neutre", REPLACE);
+    let out = read(bench.service.handle(&message, &|| {
+        reads.set(reads.get() + 1);
+        12.0 + 0.001 * f64::from(reads.get())
+    }));
+    assert_eq!(audio(&out[0]).request_id, "r2");
+    assert_eq!(
+        kinds(&out[1..]),
+        [("r1", FeedbackKind::Stopped), ("r2", FeedbackKind::Start)]
+    );
+    bench.now.set(12.01);
+    let after = bench.play_to_the_end();
+    assert_eq!(kinds(&after), [("r2", FeedbackKind::End)]);
+    assert!(frames("r1", &after).is_empty());
+}
+
+/// What is over when the `replace` comes, but was not told yet, ended.
+#[test]
+fn a_replace_tells_the_end_that_came_before_it() {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("r1", "04-geste-battement"));
+    let played = bench.play_to_the_end();
+    let end = time_of("r1", FeedbackKind::End, &played);
+
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("r1", "04-geste-battement"));
+    bench.play_until(end - 0.1);
+    bench.now.set(end + 0.02);
+    let out = bench.receive(&composed("r2", "10-rire", REPLACE));
+    assert_eq!(kinds(&out), [("r1", FeedbackKind::End)]);
+}
+
+/// A client can load it before it is heard. It starts before the one before is told to have ended, as in Java.
+#[test]
+fn an_appended_request_sends_its_audio_at_once() {
+    use FeedbackKind::{End, Start};
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("r1", "02-phrase-neutre"));
+    bench.play_until(10.5);
+    let out = bench.receive(&composed("r2", "02-phrase-neutre", APPEND));
+    assert_eq!(out.len(), 1);
+    let start_s = audio(&out[0]).start_s;
+    assert!(start_s > 11.5, "{start_s}");
+    let after = bench.play_to_the_end();
+    assert_eq!(kinds(&after), [("r2", Start), ("r1", End), ("r2", End)]);
+    for time in [time_of("r2", Start, &after), time_of("r1", End, &after)] {
+        assert!((time - start_s).abs() < 0.002, "{time}, audio {start_s}");
+    }
+}
+
+/// Nobody would speak at all.
+#[test]
+fn a_refused_replace_stops_nothing() {
+    let refused = [
+        // A gaze with a target.
+        r#"<fml-apml composition="replace"><fml><deictic id="d1" type="youpoint" target="Agent:Bob" start="0.5" end="2" importance="1.0"/></fml></fml-apml>"#,
+        r#"<fml-apml composition="replace"><fml>"#,
+    ];
+    for bad in refused {
+        let mut bench = Bench::new(tts());
+        bench.receive(&request("r1", "11-phrase-longue"));
+        bench.play_until(11.0);
+        let message = BusMessage::Fml {
+            content_id: Some("bad".into()),
+            fml: bad.into(),
+        };
+        assert_eq!(bench.receive(&message), [], "{bad}");
+        let after = bench.play_to_the_end();
+        assert_eq!(kinds(&after), [("r1", FeedbackKind::End)], "{bad}");
+        assert!(shown(&after).iter().all(|id| *id == "r1"));
+        assert!(frames("r1", &after).len() > 100);
+    }
+}
+
+#[test]
+fn a_replace_over_nothing_tells_nobody() {
+    let mut bench = Bench::new(tts());
+    let out = bench.receive(&composed("r1", "02-phrase-neutre", REPLACE));
+    assert_eq!((out.len(), audio(&out[0]).start_s), (1, 10.0));
+    bench.play_to_the_end();
+    let out = bench.receive(&composed("r2", "02-phrase-neutre", REPLACE));
+    assert_eq!(out.len(), 1, "r1 is over");
+}
+
+/// Java throws: no audio, no frame, no feedback (known bug 5 of the contract).
+#[test]
+fn halt_over_nothing_plays() {
+    let mut bench = Bench::new(tts());
+    let out = bench.receive(&composed("r1", "04-geste-battement", HALT));
+    assert_eq!(audio(&out[0]).request_id, "r1");
+    let played = bench.play_to_the_end();
+    assert_eq!(
+        kinds(&played),
+        [("r1", FeedbackKind::Start), ("r1", FeedbackKind::End)]
+    );
+    assert!(frames("r1", &played).len() > 40);
 }

@@ -251,7 +251,7 @@ constructor); tests `tests/body.rs`, `tests/character.rs` (new).
 - Order of what is published for a `replace` and a cancel: its audio, `dead` and `stopped` of the others, then its own
   `start` if it is already past (`R/Realizer.java:230-241`).
 
-- [ ] **Step 1:** Tests: `a_cancel_stops_everything` (11, 06 blended over it, cancel of 11: `stopped` twice, `start` and
+- [x] **Step 1:** Tests: `a_cancel_stops_everything` (11, 06 blended over it, cancel of 11: `stopped` twice, `start` and
   `end` of `cancel-r1` 0.80 s apart, no other `end`, no body frame of either after the first of `cancel-r1`);
   `a_cancel_empties_the_queue` (04, two appended, cancel of the second: `dead`, `dead`, `stopped`; no frame of theirs
   after; the next `blend` starts at once, the next `append` when the rest pose ends);
@@ -261,12 +261,12 @@ constructor); tests `tests/body.rs`, `tests/character.rs` (new).
   `a_refused_replace_stops_nothing` (a gaze with a target, bad XML: what plays gets its `end`);
   `a_replace_over_nothing_tells_nobody`; `halt_over_nothing_plays` (bug 5: audio, `start`, `end`).
   `cancel_is_ignored_in_stage_1` goes. They fail: cancels are ignored.
-- [ ] **Step 2:** Implement; the log line about ignored attributes no longer names a stage.
-- [ ] **Step 3:** `tests/live.rs` (ignored): `a_cancel_right_after_its_request_finds_it` (02 and its cancel sent
+- [x] **Step 2:** Implement; the log line about ignored attributes no longer names a stage.
+- [x] **Step 3:** `tests/live.rs` (ignored): `a_cancel_right_after_its_request_finds_it` (02 and its cancel sent
   together, 50 times, 0.9 s apart: every one is reported `stopped` or `dead`, none `end`). Run it next to a Greta with
   replayed TTS. If one is lost, the broker does not keep the order between the two topics: stop, write it into the
   contract (bug 7) and ask the maintainer before adding a memory of early cancels.
-- [ ] **Step 4:** Tests pass; commit `feat(greta-core): cancel, replace and append on the bus`, push.
+- [x] **Step 4:** Tests pass; commit `feat(greta-core): cancel, replace and append on the bus`, push.
 
 ### Task 7: `dead` in the Python client
 
