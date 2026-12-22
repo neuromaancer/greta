@@ -143,13 +143,10 @@ async fn core(
     );
     let begun = Instant::now();
     let clock = move || begun.elapsed().as_millis() as f64 / 1000.0;
-    let stop = async {
-        // Goes on when the bench is dropped.
-        if stopped.await.is_err() {
-            std::future::pending::<()>().await;
-        }
-    };
-    run(&mut bus, &mut service, preparer, &clock, stop).await
+    tokio::select! {
+        ended = run(&mut bus, &mut service, preparer, &clock) => ended.map(|never| match never {}),
+        Ok(()) = stopped => Ok(()),
+    }
 }
 
 /// A bench where `r1` plays and the voice is busy with the sentence of `r2`; and how to let it finish.

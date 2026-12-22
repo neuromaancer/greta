@@ -1,4 +1,4 @@
-//! The core next to a running Greta. Ignored by default (CI has no Greta); run with
+//! The core beside a running Greta (`--shadow`). Ignored by default (CI has no Greta); run with
 //!     GRETA_TTS_REPLAY=tests/tts ./run.sh minimal-headless-activemq      (see the greta-build-test skill)
 //!     uv run python tests/wait_greta.py
 //!     cargo test -p greta-core --test live -- --ignored --test-threads=1
@@ -26,7 +26,7 @@ async fn core() -> Child {
     let mut child = Command::new(env!("CARGO_BIN_EXE_greta-core"))
         .arg("--greta")
         .arg(repo())
-        .args(["--host", "127.0.0.1"])
+        .args(["--shadow", "--host", "127.0.0.1"])
         .env("GRETA_TTS_REPLAY", "tests/tts")
         .stdout(Stdio::piped())
         .kill_on_drop(true)
@@ -35,7 +35,7 @@ async fn core() -> Child {
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let ready = async {
         while let Some(line) = lines.next_line().await.unwrap() {
-            if line.starts_with("greta-core on ") {
+            if line.starts_with("greta-core ready on ") {
                 return true;
             }
         }

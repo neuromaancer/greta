@@ -1,7 +1,7 @@
 """Capture the body frames of both cores for the same requests, for check_stage2.py.
 
     GRETA_TTS_REPLAY=tests/tts rust/target/debug/greta-launcher --wait minimal-headless-activemq &
-    GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core &
+    GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core --shadow &
     uv run python rust/crates/greta-core/scripts/capture_stage2.py --passes 5 --out <folder>
 
 Plays every tests/fml/*.xml (or those of --fml), in name order, --passes times, with the pauses of

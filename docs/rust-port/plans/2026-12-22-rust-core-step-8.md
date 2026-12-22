@@ -269,11 +269,11 @@ impl Service {
     pub fn next_job(&mut self) -> Option<Vec<Intention>>;
     pub fn prepared(&mut self, signals: Result<Vec<Signal>, String>, clock: &dyn Fn() -> f64) -> Vec<Outgoing>;
 }
-/// Until the broker closes the connection or `stop` completes.
-pub async fn run(bus: &mut BusClient, service: &mut Service, preparer: Preparer, clock: &dyn Fn() -> f64,
-                 stop: impl Future<Output = ()>) -> Result<(), String>;
+/// Until something fails, or the future is dropped (Task 7: that is how the program stops it).
+pub async fn run(bus: &mut BusClient, service: &mut Service, preparer: Preparer,
+                 clock: &dyn Fn() -> f64) -> Result<Infallible, String>;
 ```
-- `run` keeps the `Preparer` on a thread of its own, and does not wait for it when `stop` completes. If that thread ends
+- `run` keeps the `Preparer` on a thread of its own, and does not wait for it when it is dropped. If that thread ends
   by itself, `run` returns an error: a core that cannot plan must not look alive.
 - A request starts when it is prepared, as in Java. A cancel is known if its id waits, is being prepared, or was played.
 
@@ -356,15 +356,15 @@ impl Options { pub fn read(args: impl Iterator<Item = String>) -> Result<Options
   `greta-core ready on <address>: <where the speech comes from>`.
 - Exit code 0 after Ctrl+C or SIGTERM, 1 for any error, 2 for bad options. However it ends, it stops the worker first.
 
-- [ ] **Step 1:** Tests of `Options::read`: the defaults, each option, the two wrong combinations.
-- [ ] **Step 2:** `tests/program.rs` starts the program with `--port 0` and reads the port from the `ready` line:
+- [x] **Step 1:** Tests of `Options::read`: the defaults, each option, the two wrong combinations.
+- [x] **Step 2:** `tests/program.rs` starts the program with `--port 0` and reads the port from the `ready` line:
   `it_plays_on_the_real_topics` (01: the recording's audio, body and face frames, `start`, `end`, by `BusClient`);
   `a_second_one_is_refused` (exit code 1, the message names the port, the first still answers);
   `without_a_voice_it_does_not_start` (`GRETA_TTS_WORKER` names a program that does not exist: exit code 1);
   `it_speaks_through_a_worker` (`GRETA_TTS_WORKER` = `greta-tts-worker`, found next to the program; skipped with a
   message when it is not built); on Unix `sigterm_ends_it_with_0` (its worker's PID is gone, too).
-- [ ] **Step 3:** Implement. `tests/live.rs` and the three usages start the core with `--shadow`.
-- [ ] **Step 4:** `BUILD.md`: a section "Greta without Java": build, start with recordings, start with Azure, options,
+- [x] **Step 3:** Implement. `tests/live.rs` and the three usages start the core with `--shadow`.
+- [x] **Step 4:** `BUILD.md`: a section "Greta without Java": build, start with recordings, start with Azure, options,
   how to go back to Java. Commit `feat(greta-core): the headless core runs without Java`, push.
 
 ### Task 8: The reference tests without Java

@@ -62,6 +62,24 @@ The `-activemq` configs and `minimal-headless` load Camille with OAC = 1 (`Confi
 
 Send an FML: in the **FML File Reader** window (preloaded with `Examples/DemoEN/1-Welcome.xml`), click **Send**.
 
+## Greta without Java (`greta-core`)
+
+The Rust program `greta-core` does what `minimal-headless-activemq` does, broker included, without Java: same port, same topics, same messages, so the Python client and the reference tests work with both. No JDK, no Ant, no jars; only Rust (stable, <https://rustup.rs>), and uv for real speech.
+
+```
+cargo build --release --manifest-path rust/Cargo.toml -p greta-core
+GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core      # recorded sentences only (the tests)
+rust/target/release/greta-core                                 # any sentence, with Azure (key: see "AzureTTS")
+```
+
+PowerShell: `$env:GRETA_TTS_REPLAY = "tests/tts"; rust\target\release\greta-core.exe`. It is ready when it prints `greta-core ready on 127.0.0.1:61613: …`, and says there where the speech comes from; Ctrl+C ends it.
+
+- **Speech**: the program that `GRETA_TTS_WORKER` names, else the recordings in `GRETA_TTS_REPLAY`, else the same Python worker as Java (`uv run`, with the same key files). If the voice cannot be had, the core says why and does not start.
+- **Options**: `--greta <checkout>` (default: the current folder), `--character <file>` (relative to `bin/`), `--port`, `--listen <address>`. By default only programs on this machine can connect; `--listen 0.0.0.0` opens the port to the network, without any password.
+- **Only one Greta at a time** holds here too: a taken port is refused. `greta-core --shadow` is the exception, for comparing: it joins the broker of a Java Greta that runs, and answers on the topics after `greta.shadow.`.
+- **Back to Java**: stop the core and start `./run.sh minimal-headless-activemq` as before; nothing of it has changed.
+- **Not in it**: windows, Unity (`minimal-visual`), other voices than Azure's. An FML that it cannot play is answered with `dead` at once, and the reason is in its output. All differences: `docs/rust-port/contracts/headless-core-switch.md`.
+
 ## AzureTTS
 
 Greta runs the Python worker `bin/Common/Data/AzureTTS/azuretts_server.py` with `uv run`, in that folder's own uv project (`pyproject.toml`, `uv.lock`, Python 3.11; separate from the client so the Azure SDK stays out of it). No conda, no `.bat`.

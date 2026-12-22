@@ -34,8 +34,8 @@ pub struct Program {
 }
 
 impl Program {
-    /// The one that `GRETA_TTS_WORKER` names in `worker` (a relative path starts at `repo`), else Greta's Python worker;
-    /// both in its folder, as `AzureTTS.workerProcess`.
+    /// The one that `GRETA_TTS_WORKER` names in `worker` (a relative path starts at `repo`), else Greta's Python
+    /// worker; both in its folder, as `AzureTTS.workerProcess`.
     pub fn from_env(worker: Option<&OsStr>, repo: &Path) -> Program {
         let python = [
             "run",
@@ -120,7 +120,10 @@ impl Worker {
 
     /// Ends the worker for good, from any thread.
     pub fn stopper(&self) -> Stopper {
-        Stopper(self.child.clone())
+        Stopper {
+            child: self.child.clone(),
+            audio: self.audio.clone(),
+        }
     }
 
     /// Starts the worker; returns once it is ready.
@@ -246,13 +249,18 @@ impl Drop for Worker {
 
 /// Ends a [`Worker`] for good, also while it gets ready or speaks: that sentence fails, and so do those after it.
 #[derive(Clone)]
-pub struct Stopper(Arc<Mutex<State>>);
+pub struct Stopper {
+    child: Arc<Mutex<State>>,
+    audio: PathBuf,
+}
 
 impl Stopper {
     pub fn stop(&self) {
-        let mut state = self.0.lock().unwrap();
+        let mut state = self.child.lock().unwrap();
         state.stopped = true;
         state.end();
+        // Left by a sentence that was cut short; the worker's owner may not get to it any more.
+        let _ = fs::remove_file(&self.audio);
     }
 }
 

@@ -1,14 +1,15 @@
 //! The core as a service on Greta's bus: FML requests and cancels in; audio, body and face frames and feedback out.
 //!
 //! [`Service`] decides what to publish, on the clock it is given; [`run`] connects it to a [`BusClient`] and to the
-//! [`Preparer`]. One request is prepared at a time, in arrival order, as in Java (`CancelableFMLReceiver`: planning runs
-//! in the listener); how it then joins those that still play is its [`Mode`]. A cancel does not wait: it stops every
-//! request sent before it, those that are not prepared yet included. The requests that the core cannot play are answered
-//! with `dead`, and a log line.
+//! [`Preparer`]. One request is prepared at a time, in arrival order, as in Java (`CancelableFMLReceiver`: planning
+//! runs in the listener); how it then joins those that still play is its [`Mode`]. A cancel does not wait: it stops
+//! every request sent before it, those that are not prepared yet included. The requests that the core cannot play are
+//! answered with `dead`, and a log line.
 //!
 //! A sentence takes seconds to make, so the preparer has a thread of its own, and what plays goes on meanwhile.
 
 use std::collections::VecDeque;
+use std::convert::Infallible;
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -129,8 +130,8 @@ impl Service {
             .unwrap_or_else(|why| self.refuse(&request.id, &why, clock()))
     }
 
-    /// Stops everything sent before, if one of it is called `id`: `dead` for the requests not prepared yet, in the order
-    /// they came, then what a `replace` tells of the others; the rest pose follows.
+    /// Stops everything sent before, if one of it is called `id`: `dead` for the requests not prepared yet, in the
+    /// order they came, then what a `replace` tells of the others; the rest pose follows.
     fn cancel(&mut self, id: &str, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
         let waiting = self.waiting.iter().map(|(request, _)| request);
         let mut unprepared = self.preparing.iter().chain(waiting);
@@ -288,19 +289,37 @@ fn tts_format() -> AudioFormat {
     }
 }
 
-/// Runs `service` on `bus` until the broker closes the connection, or `stop` completes. A request that `preparer` still
-/// works on is then left to its thread.
+/// Runs `service` on `bus` until something fails, or this future is dropped; a request that `preparer` still works on
+/// is then left to its thread.
 pub async fn run(
     bus: &mut BusClient,
     service: &mut Service,
     preparer: Preparer,
     clock: &dyn Fn() -> f64,
-    stop: impl Future<Output = ()>,
-) -> Result<(), String> {
-    let (jobs, prepared) = start(preparer)?;
-    tokio::select! {
-        ended = serve(bus, service, jobs, prepared, clock) => ended,
-        () = stop => Ok(()),
+) -> Result<Infallible, String> {
+    const DIED: &str = "the planning has stopped by itself";
+    let (jobs, mut prepared) = start(preparer)?;
+    loop {
+        let due = service.next_due();
+        let published = tokio::select! {
+            message = bus.next() => match message {
+                None => return Err("the broker closed the connection".into()),
+                Some(Ok(message)) => service.handle(&message, clock),
+                Some(Err(BusError::Message(why))) => {
+                    eprintln!("greta-core: message skipped: {why}");
+                    continue;
+                }
+                Some(Err(e)) => return Err(e.to_string()),
+            },
+            signals = prepared.recv() => service.prepared(signals.ok_or(DIED)?, clock),
+            () = tokio::time::sleep(wait(due, clock())) => service.poll(clock()),
+        };
+        if let Some(intentions) = service.next_job() {
+            jobs.send(intentions).map_err(|_| DIED)?;
+        }
+        for out in published {
+            bus.send(out).await.map_err(|e| e.to_string())?;
+        }
     }
 }
 
@@ -323,38 +342,6 @@ fn start(
     let thread = thread::Builder::new().name("preparer".into()).spawn(work);
     thread.map_err(|e| format!("no thread for the planning: {e}"))?;
     Ok((jobs, prepared))
-}
-
-async fn serve(
-    bus: &mut BusClient,
-    service: &mut Service,
-    jobs: Sender<Vec<Intention>>,
-    mut prepared: UnboundedReceiver<Prepared>,
-    clock: &dyn Fn() -> f64,
-) -> Result<(), String> {
-    const DIED: &str = "the planning has stopped by itself";
-    loop {
-        let due = service.next_due();
-        let published = tokio::select! {
-            message = bus.next() => match message {
-                None => return Ok(()),
-                Some(Ok(message)) => service.handle(&message, clock),
-                Some(Err(BusError::Message(why))) => {
-                    eprintln!("greta-core: message skipped: {why}");
-                    continue;
-                }
-                Some(Err(e)) => return Err(e.to_string()),
-            },
-            signals = prepared.recv() => service.prepared(signals.ok_or(DIED)?, clock),
-            () = tokio::time::sleep(wait(due, clock())) => service.poll(clock()),
-        };
-        if let Some(intentions) = service.next_job() {
-            jobs.send(intentions).map_err(|_| DIED)?;
-        }
-        for out in published {
-            bus.send(out).await.map_err(|e| e.to_string())?;
-        }
-    }
 }
 
 /// How long to sleep before polling: until a millisecond after `due`, since feedback goes out once the clock is past

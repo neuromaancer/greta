@@ -1,7 +1,7 @@
 """Capture the frames, the audio and the feedback of both cores for the same requests, for the checks of all stages.
 
     GRETA_TTS_REPLAY=tests/tts rust/target/debug/greta-launcher --wait minimal-headless-activemq &
-    GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core &
+    GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core --shadow &
     uv run python rust/crates/greta-core/scripts/capture_stage3.py --passes 5 --out <folder>
 
 Plays the requests as capture_stage2.py does. <folder>/ gets

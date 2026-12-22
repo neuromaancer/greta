@@ -100,14 +100,9 @@ impl Drop for Broker {
     }
 }
 
-/// Binds the port. Connecting to it first is needed: on macOS a second program can bind `127.0.0.1` beside one that
-/// listens on every address, as ActiveMQ does, and the clients would be split between both.
-fn open(listen: Listen, port: u16) -> Result<Vec<TcpListener>, String> {
-    let taken = || format!("port {port} is taken: another Greta (or another program) is running");
-    let refused = |e: io::Error| match e.kind() {
-        io::ErrorKind::AddrInUse => taken(),
-        _ => format!("port {port} cannot be opened: {e}"),
-    };
+/// An error if something listens on `port` already. Connecting to it is needed: on macOS a second program can bind
+/// `127.0.0.1` beside one that listens on every address, as ActiveMQ does, and the clients would be split between both.
+pub fn check_port(listen: Listen, port: u16) -> Result<(), String> {
     let mut hosts = vec!["127.0.0.1".to_string(), "::1".to_string()];
     if let Listen::Address(ip) = listen
         && !ip.is_unspecified()
@@ -116,8 +111,21 @@ fn open(listen: Listen, port: u16) -> Result<Vec<TcpListener>, String> {
     }
     let busy = |host: &String| !busy_ports(host, &[port], Duration::from_millis(500)).is_empty();
     if port != 0 && hosts.iter().any(busy) {
-        return Err(taken());
+        return Err(taken(port));
     }
+    Ok(())
+}
+
+fn taken(port: u16) -> String {
+    format!("port {port} is taken: another Greta (or another program) is running")
+}
+
+fn open(listen: Listen, port: u16) -> Result<Vec<TcpListener>, String> {
+    check_port(listen, port)?;
+    let refused = |e: io::Error| match e.kind() {
+        io::ErrorKind::AddrInUse => taken(port),
+        _ => format!("port {port} cannot be opened: {e}"),
+    };
     let bind = |ip: IpAddr, port: u16| -> io::Result<TcpListener> {
         let listener = TcpListener::bind((ip, port))?;
         listener.set_nonblocking(true)?;
@@ -133,7 +141,7 @@ fn open(listen: Listen, port: u16) -> Result<Vec<TcpListener>, String> {
             Ok(second) => return Ok(vec![first, second]),
             // The port that was free for one family is not for the other: another one.
             Err(e) if e.kind() == io::ErrorKind::AddrInUse && port == 0 => {}
-            Err(e) if e.kind() == io::ErrorKind::AddrInUse => return Err(taken()),
+            Err(e) if e.kind() == io::ErrorKind::AddrInUse => return Err(taken(port)),
             // No IPv6 here.
             Err(_) => return Ok(vec![first]),
         }

@@ -56,6 +56,13 @@ senders' contracts, already compared with Java's. The core's clock starts at 0 w
 - `greta-launcher` and `run.sh` stay as they are: they start Java. The core needs neither, having no JVM, no Java
   version and no second port to check. `tests/wait_greta.py` works with both.
 
+**Done on 2026-12-22** (`src/bin/greta-core.rs`, `src/options.rs`; tests `tests/program.rs`, which start the program on
+a free port). How to use it: `BUILD.md`, "Greta without Java". Settled there:
+
+- A taken port is refused before anything is loaded; `--port 0` takes a free one, told in the `ready` line.
+- `--host` goes with `--shadow` only, `--listen` without it only; anything else is exit code 2 and the usage.
+- It can be ended while the voice still gets ready, which takes minutes when the Python worker installs its packages.
+
 ## Real speech
 
 Without this the core speaks the recorded sentences of `tests/tts` and no other, and cannot replace Java in use.
@@ -77,6 +84,9 @@ Without this the core speaks the recorded sentences of `tests/tts` and no other,
   cancel that has not started never does, and gets `dead`.
 - **A worker that stays silent** for 30 s is ended and restarted, and its request gets `dead`. Java waits for ever
   (`clients/python/README.md`: "keep a timeout: TTS can hang").
+
+**Done on 2026-12-22** (`greta-tts/src/process.rs`, contract `azuretts-worker.md`, "Driven by the Rust core";
+`greta-core/src/prepare.rs`, contract `cancel-and-composition.md`, "Planning beside the frames").
 
 CereProc (step 4) and an Azure client in Rust would later take the place of the worker, behind the same trait.
 

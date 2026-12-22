@@ -1,7 +1,7 @@
 """Play cancels and compositions to both cores at once, for check_stage4.py and tests/live_compositions.rs.
 
     GRETA_TTS_REPLAY=tests/tts rust/target/debug/greta-launcher --wait minimal-headless-activemq &
-    GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core &
+    GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core --shadow &
     uv run python rust/crates/greta-core/scripts/capture_stage4.py --passes 3 --out <folder>
 
 The scenarios are those of docs/rust-port/data/stage4-java-2026-12-22.tsv, by the same names, but for `an id with stop`,

@@ -268,7 +268,7 @@ mod accidents {
     /// While it speaks, and while it gets ready; again and again, since it may be about to start a program of its own.
     #[test]
     fn stopping_ends_a_busy_worker() {
-        let busy = format!("{START} echo > busy; sleep 1000");
+        let busy = format!("{START} echo half > $file; echo > busy; sleep 1000");
         let starting = "echo $$ > starts; echo > busy; sleep 1000";
         for (name, text) in [("busy", busy.as_str()), ("starting", starting)].repeat(20) {
             let dir = folder(&format!("stopped-{name}"));
@@ -276,11 +276,18 @@ mod accidents {
             let stopper = worker.stopper();
             let speaking = thread::spawn(move || {
                 let first = worker.synthesize("<speak/>", "v").unwrap_err();
-                (first, worker.synthesize("<speak/>", "v").unwrap_err())
+                let then = worker.synthesize("<speak/>", "v").unwrap_err();
+                (first, then, worker)
             });
             until("not busy", || dir.join("busy").exists().then_some(()));
             stopper.stop();
-            let (first, then) = speaking.join().unwrap();
+            let sounds = std::fs::read_dir(&*dir).unwrap();
+            let sounds = sounds.filter(|file| {
+                let name = file.as_ref().unwrap().file_name();
+                name.to_string_lossy().ends_with(".wav")
+            });
+            assert_eq!(sounds.count(), 0, "{name}: half a sound is left");
+            let (first, then, _worker) = speaking.join().unwrap();
             assert!(first.contains("was stopped"), "{name}: {first}");
             assert!(then.contains("was stopped"), "{name}: {then}");
             let starts = numbers(&dir.join("starts"));
