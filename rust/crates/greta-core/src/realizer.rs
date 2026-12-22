@@ -1,13 +1,13 @@
 //! The Behavior Realizer's timing (`Realizer.performSignals`, contract `behavior-realizer-timing.md`): when a
 //! request starts, which audio plays when, and when its last keyframe is, which the `end` feedback waits for. The
-//! keyframes of the head, the torso and the hands have their poses too (contract `behavior-realizer-body.md`); of the
-//! others only the times are Java's.
+//! keyframes of the body and the face have their values too (contracts `behavior-realizer-body.md`,
+//! `behavior-realizer-face.md`), a speech its phonemes; of the others only the times are Java's.
 
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
 
 use crate::body::data::Intervals;
-use crate::face::units::FaceLibrary;
+use crate::face::face_keys;
+use crate::face::units::{ActionUnits, FaceLibrary};
 use crate::gesture::{Gestuary, HandPose, Scheduled, hand_keys, rest_pose, schedule};
 use crate::math::to_radians;
 use crate::signals::{Modality, Signal};
@@ -37,6 +37,7 @@ pub enum Part {
     Torso(TorsoPose),
     Hand(HandPose),
     Phonemes(Vec<Phoneme>),
+    Face(Box<ActionUnits>),
 }
 
 /// One keyframe: Java's class and modality, the signal it comes from, its offset in seconds from the request's
@@ -62,6 +63,8 @@ pub struct Realized {
     pub audio: Vec<(f64, Vec<u8>)>,
     /// In time order.
     pub keyframes: Vec<Keyframe>,
+    /// The names of faces and gazes that the face library does not have, each once: these faces do not move.
+    pub unknown: Vec<String>,
 }
 
 /// The realizer's state across requests.
@@ -131,11 +134,21 @@ impl Realizer {
                 audio.push((at, spoken.wav.clone()));
             }
         }
+        let mut unknown: Vec<String> = Vec::new();
+        for signal in signals {
+            if matches!(signal.modality, Modality::Face | Modality::Gaze)
+                && self.libraries.faces.get(&signal.lexeme).is_none()
+                && !unknown.contains(&signal.lexeme)
+            {
+                unknown.push(signal.lexeme.clone());
+            }
+        }
         Ok(Realized {
             absolute_start,
             last_keyframe: self.last_keyframe,
             audio,
             keyframes,
+            unknown,
         })
     }
 }
@@ -151,7 +164,6 @@ fn keyframes(
     let mut speeches = Vec::new();
     let mut laughs = Vec::new();
     let mut torsos = Vec::new();
-    let mut face_frames = BTreeSet::new();
     let mut heads: Vec<&Signal> = Vec::new();
     let mut gazes: Vec<Gaze> = Vec::new();
     let mut gestures: Vec<(&Signal, Scheduled)> = Vec::new();
@@ -159,7 +171,8 @@ fn keyframes(
         match signal.modality {
             Modality::Speech => speech(signal, &mut speeches),
             Modality::Laugh => laugh(signal, &mut laughs),
-            Modality::Face => face(signal, &mut face_frames),
+            // Its keys and those of the eyes come last.
+            Modality::Face => {}
             Modality::Head => heads.push(signal),
             Modality::Torso => torsos.extend(torso_move(signal, &libraries.torsos)?),
             Modality::Gaze => {
@@ -195,34 +208,14 @@ fn keyframes(
     keyframes.append(&mut laughs);
     let torsos = torso_keys(torsos, &mut state.torso_rest);
     keyframes.extend(posed(torsos, "TorsoKeyframe", "torso", Part::Torso));
-    // The eyes' AU keyframes at each gaze's end, two per gaze: when the request has faces, the face generator takes
-    // them into its interpolator, on their frame (`findExistingAU`); otherwise they stay as they are.
-    let has_faces = signals.iter().any(|s| s.modality == Modality::Face);
-    for Gaze { end, .. } in gazes {
-        if has_faces {
-            face_frames.insert(frame_of(end));
-        } else {
-            for _ in 0..2 {
-                keyframes.push(Keyframe {
-                    class: "AUKeyFrame",
-                    modality: "face",
-                    signal: String::new(),
-                    offset: end,
-                    duration: None,
-                    part: Part::None,
-                });
-            }
-        }
-    }
-    // `FaceKeyframeGenerator.generateKeyframes`: one AU keyframe per frame of the interpolator, at its time.
-    for frame in face_frames {
+    for (offset, units) in face_keys(signals, &libraries.faces) {
         keyframes.push(Keyframe {
             class: "AUKeyFrame",
             modality: "face",
             signal: String::new(),
-            offset: frame as f64 * FRAME_DURATION,
+            offset,
             duration: None,
-            part: Part::None,
+            part: Part::Face(Box::new(units)),
         });
     }
     Ok(keyframes)
@@ -278,7 +271,6 @@ const SHOULDER_LATENCY: f64 = 47.5 / 1000.0;
 
 /// What a gaze makes the body do.
 struct Gaze {
-    end: f64,
     heads: [Move<HeadPose>; 2],
     torsos: [Move<TorsoPose>; 2],
 }
@@ -289,7 +281,7 @@ struct Gaze {
 /// exactly 90° (`atan2(dz, 0)`), so it moves eyes, head and torso, with shoulder angles 0: the shoulders take no time
 /// and start `SHOULDER_LATENCY` later; the head takes `(90° · HEAD_YAW_LIMIT) / (5 · HEAD_ANGULAR_SPEED)`, with
 /// `HEAD_YAW_LIMIT` the 90° of `HeadIntervals.xml` (`VerticalTorsion` max). Head and torso go to the target, then back
-/// to rest (`offsetAngle < 20`); the eyes' two AU keyframes are at its end. A gaze with a target needs the scene's
+/// to rest (`offsetAngle < 20`); the eyes are in `face_keys`. A gaze with a target needs the scene's
 /// geometry: refused.
 fn gaze(signal: &Signal, head_latency: f64) -> Result<Gaze, String> {
     if signal.target.as_deref().is_some_and(|t| !t.is_empty()) {
@@ -346,7 +338,6 @@ fn gaze(signal: &Signal, head_latency: f64) -> Result<Gaze, String> {
         value: to_radians(90.0 / 2.0),
     };
     Ok(Gaze {
-        end,
         heads: [
             head(start + head_latency, head_at_target, left),
             head(relax, head_back, Angle::default()),
@@ -365,29 +356,11 @@ fn gaze(signal: &Signal, head_latency: f64) -> Result<Gaze, String> {
 
 /// A signal's end after the realizer's temporizer: an end without value, or ≤ 0, is the start
 /// (`Temporizer.java:143-148`).
-fn end_value(signal: &Signal) -> f64 {
+pub(crate) fn end_value(signal: &Signal) -> f64 {
     signal
         .end
         .filter(|&end| end > 0.0 && end.is_finite())
         .unwrap_or(signal.start_value())
-}
-
-/// `Constants.FRAME_DURATION_SECONDS`.
-const FRAME_DURATION: f64 = 1.0 / 25.0;
-
-/// `FaceKeyframeGenerator.generateAUAPFrameFromAUItems`: the frame of a time, `(int)(time · 25)`.
-fn frame_of(time: f64) -> i64 {
-    (time * 25.0) as i64
-}
-
-/// A face blends five frames into the AU interpolator, one frame per number: start, attack, decay, sustain, end
-/// (`FaceKeyframeGenerator`, `FaceSignal.schedule`). Attack, decay and sustain lie between start and end (checked on
-/// the 31 recorded requests without gaze), so stage 1 places only the two that bound the face; the others come
-/// with the face's values. Frames are kept with or without action units: empty ones are only cleaned before the
-/// faces are blended (`findExistingAU`).
-fn face(signal: &Signal, frames: &mut BTreeSet<i64>) {
-    frames.insert(frame_of(signal.start_value()));
-    frames.insert(frame_of(end_value(signal)));
 }
 
 fn keyframe(class: &'static str, modality: &'static str, signal: &Signal, offset: f64) -> Keyframe {

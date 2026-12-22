@@ -138,6 +138,10 @@ impl Service {
         let realized = self.realizer.realize(&signals, neck_yaw, now)?;
         let (start, end) = (realized.absolute_start, realized.last_keyframe);
         println!("request {id}: start {start:.3}, end {end:.3}");
+        if !realized.unknown.is_empty() {
+            let names = realized.unknown.join(", ");
+            eprintln!("greta-core: request {id}: not in the face library: {names}");
+        }
 
         let number = self.requests;
         self.requests += 1;

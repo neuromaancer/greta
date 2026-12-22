@@ -213,16 +213,16 @@ test `tests/face_units.rs`.
 
 **Interfaces:**
 - Consumes: `Timeline`, `FaceLibrary`.
-- Produces: `Part::Face(ActionUnits)` on every `AUKeyFrame`; `Realized::unknown: Vec<String>`, the names without an
+- Produces: `Part::Face(Box<ActionUnits>)` on every `AUKeyFrame`; `Realized::unknown: Vec<String>`, the names without an
   entry, each once: the service logs them on one line per request. `Realizer::realize` keeps its signature.
 
-- [ ] **Step 1:** Tests: `face_keyframes_match_java` (`pass1`–`pass3`, `whole`, `names`, `faces`: order, offset, units);
+- [x] **Step 1:** Tests: `face_keyframes_match_java` (`pass1`–`pass3`, `whole`, `names`, `faces`: order, offset, units);
   `an_unknown_expression_is_named_and_the_face_stays_still` (`faceexp=frown` and `gaze=look_at`: empty keyframes, AU
   61–64 at 0 for the gaze, both names in `unknown`); `the_eyes_grow_with_the_time` (known bugs 1 and 2: `gaze=look_down`
   from 0 s to 3.212 s ends with AU64 at 1606, both sides). They fail: no values.
-- [ ] **Step 2:** Implement: the times of a face (contract's table), its 5 keys, the 4 of a gaze with an entry and the 2
+- [x] **Step 2:** Implement: the times of a face (contract's table), its 5 keys, the 4 of a gaze with an entry and the 2
   of one without, `findExistingAU`; they take the place of `face_frames`, `face()` and `frame_of` in `src/realizer.rs`.
-- [ ] **Step 3:** Tests pass, those of `tests/realizer.rs` unchanged (times and ends as before; their BML has no gaze
+- [x] **Step 3:** Tests pass, those of `tests/realizer.rs` unchanged (times and ends as before; their BML has no gaze
   with a name), and `keys_end_where_the_timing_says` without its `on_a_frame`: the 4 keys of a gaze with an entry are on
   frames; commit
   `feat(greta-core): values of the face and eyes keyframes`, push.

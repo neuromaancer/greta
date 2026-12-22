@@ -71,4 +71,5 @@ before the tick of its frame, the others after it. The Lip Model keeps its own t
   left out: they are those of 15.
 - **Against the stage-1 port** (`tests/face_fixtures.rs`): its timing gives Java's last keyframe of the face for all the
   requests of `names` and `faces` but 7: a gaze alone whose name has an entry ends on a frame in Java, and up to 40 ms
-  later in stage 1, whose recorded BML had lost the names.
+  later in stage 1, whose recorded BML had lost the names. Since task 5 of stage 3 the Rust core ends them there
+  too.

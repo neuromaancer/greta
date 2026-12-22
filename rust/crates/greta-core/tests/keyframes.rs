@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use common::body::session;
-use common::{camille, number, repo};
+use common::{camille, face, number, repo};
 use greta_core::body::joints::joint;
+use greta_core::face::units::{ActionUnits, Side};
 use greta_core::gesture::{Gestuary, HandPose};
 use greta_core::math::{Quat, Vec3};
 use greta_core::realizer::{Keyframe, Libraries, Part, Realizer};
@@ -123,7 +124,9 @@ fn body(keyframes: &[Keyframe]) -> Vec<Keyframe> {
         };
         named && keyframes.iter().any(stroke)
     };
-    let kept = |k: &&Keyframe| k.part != Part::None && !twice(k);
+    let of_the_body =
+        |k: &Keyframe| matches!(k.part, Part::Head(_) | Part::Torso(_) | Part::Hand(_));
+    let kept = |k: &&Keyframe| of_the_body(k) && !twice(k);
     keyframes.iter().filter(kept).cloned().collect()
 }
 
@@ -431,4 +434,103 @@ fn hands_rest_along_the_body_or_in_the_default_pose() {
         <hand side="LEFT" openness="0.5"><handShape value="fist"/></hand></phase></gesture>"#;
     let own = ("fist".to_string(), 0.25, 0.5);
     assert_eq!(rest("along.xml", along), [own, default]);
+}
+
+/// Offset and units of each `AUKeyFrame`.
+fn units_of(keyframes: &[Keyframe]) -> Vec<(f64, &ActionUnits)> {
+    let of_the_face = keyframes.iter().filter(|k| k.class == "AUKeyFrame");
+    of_the_face
+        .map(|k| match &k.part {
+            Part::Face(units) => (k.offset, &**units),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+/// The faces and eyes of the recorded requests, of every name in Camille's lexicon, and of made-up requests with
+/// overlapping faces: the same keys, in the same order, with the same units.
+#[test]
+fn face_keyframes_match_java() {
+    let mut compared = 0;
+    for name in ["pass1", "pass2", "pass3", "whole", "names", "faces"] {
+        let mut realizer = Realizer::new(0.0, camille().libraries);
+        for request in face::session(name) {
+            let at = format!("{name} {}", request.name);
+            let realized = realizer
+                .realize(&request.signals, 0.0, request.clock)
+                .unwrap_or_else(|e| panic!("{at}: {e}"));
+            assert_eq!(realized.absolute_start, request.start, "{at}");
+            let rust = units_of(&realized.keyframes);
+            assert_eq!(rust.len(), request.keys.len(), "{at}");
+            for ((offset, units), (java_offset, java_units)) in rust.iter().zip(&request.keys) {
+                assert!(
+                    near(*offset, *java_offset),
+                    "{at}: {offset}, Java {java_offset}"
+                );
+                assert_eq!(face::listed(units), *java_units, "{at}: at {offset}");
+            }
+            compared += rust.len();
+        }
+    }
+    assert!(compared > 900, "{compared}");
+}
+
+fn face_or_gaze(modality: Modality, name: &str, end: f64) -> Signal {
+    Signal {
+        id: format!("{}_0", modality.name()),
+        modality,
+        end: Some(end),
+        ..head(name)
+    }
+}
+
+/// `faceexp=frown`, the boundary face, and `gaze=look_at` are in the lexicon but not in the face library: their keys
+/// are there, without units, and what is said about them names them once.
+#[test]
+fn an_unknown_expression_is_named_and_the_face_stays_still() {
+    let frown = face_or_gaze(Modality::Face, "faceexp=frown", 0.5);
+    let gaze = face_or_gaze(Modality::Gaze, "gaze=look_at", 3.0);
+    let signals = [frown.clone(), gaze, frown];
+    let mut realizer = Realizer::new(0.0, camille().libraries);
+    let realized = realizer.realize(&signals, 0.0, 0.0).unwrap();
+    assert_eq!(realized.unknown, ["faceexp=frown", "gaze=look_at"]);
+    let keys = units_of(&realized.keyframes);
+    let (eyes, face) = keys.split_last().unwrap();
+    assert!(face.iter().all(|(_, units)| units.is_empty()), "{face:?}");
+    assert_eq!((face[0].0, face.last().unwrap().0), (0.0, 0.48));
+    assert_eq!(eyes.0, 3.0);
+    let both_at_0 = (61..=64).flat_map(|unit| [(unit, 'r', 0), (unit, 'l', 0)]);
+    assert_eq!(face::listed(eyes.1), both_at_0.collect::<Vec<_>>());
+
+    let joy = face_or_gaze(Modality::Face, "faceexp=joy", 2.0);
+    let known = realizer.realize(&[joy], 0.0, 10.0).unwrap();
+    assert!(known.unknown.is_empty());
+}
+
+/// Known bugs 1 and 2 of `behavior-realizer-face.md`: Java takes the time in seconds for the strength of the eyes, and
+/// leaves them there.
+#[test]
+fn the_eyes_grow_with_the_time() {
+    let gaze = face_or_gaze(Modality::Gaze, "gaze=look_down", 3.212);
+    let mut realizer = Realizer::new(0.0, camille().libraries);
+    let realized = realizer.realize(&[gaze], 0.0, 0.0).unwrap();
+    let keys = units_of(&realized.keyframes);
+    let down = |side| {
+        keys.iter()
+            .map(|(_, units)| units.get(64, side).unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(down(Side::Left), [0, 535, 1070, 1606]);
+    assert_eq!(down(Side::Right), down(Side::Left));
+    assert!(near(keys[3].0, 3.2), "on its frame: {}", keys[3].0);
+}
+
+/// `FaceSignal.checkTimming` throws: the face is not scheduled and has no key.
+#[test]
+fn a_face_that_ends_before_it_starts_is_left_out() {
+    let mut joy = face_or_gaze(Modality::Face, "faceexp=joy", 0.5);
+    joy.start = Some(1.0);
+    let mut realizer = Realizer::new(0.0, camille().libraries);
+    let realized = realizer.realize(&[joy], 0.0, 0.0).unwrap();
+    assert!(realized.keyframes.is_empty(), "{:?}", realized.keyframes);
 }

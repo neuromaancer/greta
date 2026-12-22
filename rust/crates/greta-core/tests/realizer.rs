@@ -223,10 +223,12 @@ fn same_extent(class: &str, modalities: &[Modality], without_gaze: bool) -> usiz
             continue;
         }
         let (signals, _) = planned(&java.name);
-        let ours: Vec<Signal> = signals
-            .into_iter()
-            .filter(|s| modalities.contains(&s.modality))
-            .collect();
+        let mut ours = signals;
+        ours.retain(|s| modalities.contains(&s.modality));
+        for gaze in ours.iter_mut().filter(|s| s.modality == Modality::Gaze) {
+            // Java's realizer got these requests from their BML, which does not carry the name of a gaze.
+            gaze.lexeme.clear();
+        }
         let rust = extent(
             realizer
                 .realize(&ours, 0.0, 0.0)

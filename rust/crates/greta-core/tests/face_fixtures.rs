@@ -121,31 +121,24 @@ fn every_pair_of_sounds_is_there() {
     }
 }
 
-/// The signals read from the files are those Java computed from: the timing of stage 1 ends the face where Java does,
-/// which may be the end of the request. But for a gaze alone whose name has an entry Java's keys are on frames
-/// (`GazeKeyframeGenerator.java:850,984`), and stage 1, whose recorded BML had lost the names, ends it up to a frame
-/// later. That goes with the keys of the eyes (task 5 of the plan), and `on_a_frame` with it.
+/// The signals read from the files are those Java computed from: the timing ends the face where Java does, which may be
+/// the end of the request.
 #[test]
 fn keys_end_where_the_timing_says() {
     let mut realizer = Realizer::new(0.0, camille().libraries);
     let mut compared = 0;
-    let mut on_a_frame = Vec::new();
     for name in ["names", "faces"] {
         for request in session(name) {
             let realized = realizer
                 .realize(&request.signals, 0.0, request.clock)
                 .unwrap_or_else(|e| panic!("{name} {}: {e}", request.name));
-            let mut last = realized
+            let last = realized
                 .keyframes
                 .iter()
                 .filter(|k| k.class == "AUKeyFrame")
                 .map(|k| k.offset)
                 .fold(f64::NEG_INFINITY, f64::max);
             let java = request.keys.last().unwrap().0;
-            if (last - java).abs() >= 1e-9 {
-                last = f64::from((last * 25.0) as i32) * 0.04;
-                on_a_frame.push(request.signals[0].lexeme.clone());
-            }
             assert!(
                 (last - java).abs() < 1e-9,
                 "{name} {}: {last}, Java {java}",
@@ -155,18 +148,6 @@ fn keys_end_where_the_timing_says() {
         }
     }
     assert_eq!(compared, 128 + 11);
-    assert_eq!(
-        on_a_frame,
-        [
-            "gaze=look_left",
-            "gaze=eyes_closed",
-            "gaze=look_right",
-            "faceexp=neutral",
-            "gaze=look_down_left",
-            "gaze=look_down_right",
-            "gaze=look_up"
-        ]
-    );
 }
 
 /// Java's lip blender gave one frame per number; only what the port decided otherwise has no request.

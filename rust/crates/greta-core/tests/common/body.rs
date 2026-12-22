@@ -165,10 +165,11 @@ pub fn signals(bml: &str) -> Vec<Signal> {
         .into_iter()
         .map(|recorded| {
             let time = |name: &str| recorded.times.iter().find(|t| t.0 == name).map(|t| t.1);
-            let value = |name: &str| {
+            let given = |name: &str| {
                 let found = recorded.expressivity.iter().find(|e| e.0 == name);
-                found.map_or(0.0, |e| e.1)
+                found.map(|e| e.1)
             };
+            let value = |name: &str| given(name).unwrap_or(0.0);
             Signal {
                 modality: match recorded.modality.as_str() {
                     "speech" => Modality::Speech,
@@ -185,7 +186,8 @@ pub fn signals(bml: &str) -> Vec<Signal> {
                 ready: time("ready"),
                 relax: time("relax"),
                 expressive: Expressive {
-                    intensity: value("intensity"),
+                    // `ParametricSignal`'s own when the BML has none, as for a gaze.
+                    intensity: given("intensity").unwrap_or(1.0),
                     spc: value("SPC.value"),
                     tmp: value("TMP.value"),
                     fld: value("FLD.value"),

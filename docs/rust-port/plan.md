@@ -438,3 +438,5 @@ Task 3 done: the action units, the face library and the FAPs of each unit (`src/
 all 192 expressions and 384 units.
 Task 4 done: the timeline of action units (`src/face/timeline.rs`), equal to Java's in 2,800 readings of 40 random
 scripts, and for the face frames of 199 requests.
+Task 5 done: the keyframes of the face and the eyes (`src/face/keys.rs`), equal to Java's for the recorded requests,
+the 128 names of the lexicon and 11 made-up requests; names that the face library lacks are logged, one line a request.
