@@ -84,7 +84,7 @@ fn the_rust_worker_answers_javas_requests_exactly_like_the_python_worker() {
 
     let python = std::fs::read_to_string(fixture("responses.txt"))
         .unwrap()
-        .replace("<repo>", repo.to_str().unwrap());
+        .replace("<repo>/tests/tts", store.to_str().unwrap()); // with the system's separators
     let rust = String::from_utf8(out).unwrap();
     assert_eq!(rust.lines().count(), 688);
     assert_eq!(rust, python);
