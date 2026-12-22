@@ -1,12 +1,16 @@
 """Asks a STOMP broker what it does, frame by frame, and writes the answers as a table (contract stomp-broker.md).
 
     uv run python rust/crates/greta-bus/scripts/probe_broker.py [--port 61613] [--greta] [--out answers.tsv]
+                                                                [--against other.tsv]
 
 It speaks raw STOMP on its own `probe.` topics, so it can run next to a Greta that is idle. Two brokers do the same when
 their tables are the same: session ids, message ids and times are masked, and what depends on the machine (delays, how
 much a stalled reader is owed) goes into the lines whose scenario starts with `~`, not meant to be equal.
 
 `--greta` adds the one question for Greta's own receiver: an FML with a `content-length`, then without.
+
+`--against` prints where the answers differ from an earlier table, but for what the contract lets the Rust broker do
+otherwise in every answer (B5, B8, no STOMP 1.0). The exit code is 1 if there is any difference.
 """
 from __future__ import annotations
 
@@ -22,6 +26,10 @@ QUIET = 0.6  # s without a frame: nothing more is coming
 MASKED = {"session", "message-id", "timestamp", "ack"}  # `ack` and the ids hold the name of the machine
 
 Row = tuple[str, str, str]
+
+
+class Refused(Exception):
+    """The broker did not accept the CONNECT; `args[0]` is its answer."""
 
 
 def frame(command: str, headers: dict[str, str] | list[tuple[str, str]] = (), body: bytes = b"") -> bytes:
@@ -46,7 +54,9 @@ class Peer:
         peer = await cls.open(port)
         peer.write(frame("CONNECT", {"accept-version": version, "host": "localhost"} | headers))
         got = await peer.next(5)
-        assert got and got[0] == "CONNECTED", got
+        if not got or got[0] != "CONNECTED":
+            peer.close()
+            raise Refused(got)
         return peer
 
     def write(self, data: bytes) -> None:
@@ -196,7 +206,10 @@ async def messages(port: int) -> list[Row]:
     }
     readers = {}
     for version in ("1.0", "1.1", "1.2"):
-        readers[version] = await Peer.connected(port, version)
+        try:
+            readers[version] = await Peer.connected(port, version)
+        except Refused:
+            continue
         await readers[version].subscribe("probe.messages")
     for sender in ("1.1", "1.2"):
         peer = await Peer.connected(port, sender)
@@ -226,7 +239,10 @@ async def subscriptions(port: int) -> list[Row]:
     """What a subscription is answered, then what it gets of a message sent by another client."""
 
     async def case(title: str, topic: str, *frames: bytes, version: str = "1.2", sends: int = 1) -> list[Row]:
-        peer = await Peer.connected(port, version)
+        try:
+            peer = await Peer.connected(port, version)
+        except Refused as answer:
+            return [("subscription", title, show(answer.args[0]))]
         for data in frames:
             peer.write(data)
         first = await peer.all()
@@ -485,19 +501,65 @@ async def probe(port: int, greta: bool) -> list[Row]:
     return [row for group in groups for row in group]
 
 
+def read_table(path: Path) -> list[Row]:
+    lines = path.read_text(encoding="utf-8").splitlines()[1:]
+    return [tuple(line.split("\t")) for line in lines]
+
+
+def comparable(rows: list[Row], greta: bool) -> dict[tuple[str, str], tuple[str, str]]:
+    """The answer to each question, first without what the contract lets differ, then as it was."""
+    answers = {}
+    for scenario, case, answer in rows:
+        if scenario.startswith("~") or (scenario == "greta" and not greta):
+            continue
+        cases = [case]
+        if scenario == "message" and "for the sender" not in case:
+            # One line for every version, or one for each, depending on the broker; 1.0 is not compared.
+            name, _, versions = case.rpartition(", ")
+            if versions == "every version":
+                cases = [f"{name}, {a} to {b}" for a in ("1.1", "1.2") for b in ("1.1", "1.2")]
+            elif versions.endswith("to 1.0"):
+                continue
+        frames = []
+        for one in answer.split(" ## "):
+            command, *fields = one.split(" | ")
+            allowed = ("server:", "expires:0", "priority:4", "timestamp:")  # B8, and the name of the broker
+            if command == "ERROR":  # B5: the text, and no body
+                allowed, fields = ("message:", "content-type:"), fields[:-1]
+            frames.append([command, *(field for field in fields if not field.startswith(allowed))])
+        answers |= {(scenario, one): (repr(frames), answer) for one in cases}
+    return answers
+
+
+def differences(ours: list[Row], theirs: list[Row], greta: bool = False) -> list[tuple[str, str, str, str]]:
+    """Scenario, case and both answers wherever they differ."""
+    a, b = comparable(ours, greta), comparable(theirs, greta)
+    missing = "", "missing"
+    questions = dict.fromkeys([*b, *a])  # in the order of the tables
+    pairs = [(question, a.get(question, missing), b.get(question, missing)) for question in questions]
+    return [(*question, one[1], other[1]) for question, one, other in pairs if one[0] != other[0]]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=61613)
     parser.add_argument("--greta", action="store_true", help="also ask Greta's FML receiver")
     parser.add_argument("--out", type=Path, help="write the table there instead of printing it")
+    parser.add_argument("--against", type=Path, help="print where the answers differ from this table")
     args = parser.parse_args()
     rows = asyncio.run(probe(args.port, args.greta))
     text = "scenario\tcase\tanswer\n" + "".join("\t".join(row) + "\n" for row in rows)
     if args.out:
         args.out.write_text(text, encoding="utf-8")
         print(f"{len(rows)} answers in {args.out}")
-    else:
+    elif not args.against:
         print(text, end="")
+    if args.against:
+        found = differences(rows, read_table(args.against), args.greta)
+        for scenario, case, one, other in found:
+            print(f"{scenario}: {case}\n    here:  {one}\n    there: {other}")
+        print(f"{len(found)} differences from {args.against}")
+        return 1 if found else 0
     return 0
 
 

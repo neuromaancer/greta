@@ -45,3 +45,5 @@
   `contracts/stomp-broker.md` (macOS 27.3 arm64, Corretto 8u514, `minimal-headless-activemq`, replayed TTS). Written by
   `rust/crates/greta-bus/scripts/probe_broker.py --greta`: scenario, case, answer (frames on one line, ids and times
   masked). Lines that begin with `~` are measurements, the others are meant to be the same on every run.
+- `broker-rust-2026-12-22.tsv`: the same questions to the Rust broker alone (`greta-bus/examples/broker.rs`, release
+  build, macOS 27.3 arm64), without `--greta`. The differences and their rules are in the same contract.

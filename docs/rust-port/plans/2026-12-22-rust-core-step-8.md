@@ -206,9 +206,9 @@ impl Drop for Broker { /* closes every connection and ends the thread */ }
 - One thread with a current-thread runtime; per connection one task that reads and one that writes from a queue without
   bound, whose waiting bytes are counted (decision 3). `TCP_NODELAY`; small frames leave in one packet.
 
-- [ ] **Step 1:** Move `busy_ports` with its tests, nothing else. Commit
+- [x] **Step 1:** Move `busy_ports` with its tests, nothing else. Commit
   `refactor(greta-bus): the port check moves here`.
-- [ ] **Step 2:** Tests in `tests/broker.rs`: `bus_clients_talk_through_it` (an `Outgoing` of every kind of
+- [x] **Step 2:** Tests in `tests/broker.rs`: `bus_clients_talk_through_it` (an `Outgoing` of every kind of
   `messages.rs` arrives equal; audio with its length); `the_python_client_is_answered` (its bytes from the contract, by
   a raw socket); `a_taken_port_is_refused` (a listener on `[::]`, then one on `127.0.0.1`; the message names the port);
   `a_restart_gets_the_port_at_once` (with a client still connected); `localhost_works_on_both_families`;
@@ -216,16 +216,17 @@ impl Drop for Broker { /* closes every connection and ends the thread */ }
   `the_error_arrives_before_the_end` (the client sends 1 MiB more after its mistake and still reads the `ERROR`);
   `a_client_that_breaks_off_disturbs_nobody`; `a_stalled_reader_holds_up_nobody` (40 MB: the other reader gets all, in
   order, and so does the stalled one when it reads again); `a_stalled_reader_is_cut_off` (100 messages of 1 MiB, more
-  than 64 even with what the system buffers: the other reader gets all, the stalled one's connection ends);
+  than 64 even with what the system buffers: the other reader, which reads every 10, gets all, the stalled one's
+  connection ends);
   `dropping_it_ends_the_connections`.
-- [ ] **Step 3:** Implement. Commit `feat(greta-bus): a STOMP broker`.
-- [ ] **Step 4:** `probe_broker.py --against <table>`: leaves out of both tables what B5 and B8 allow (`server`;
+- [x] **Step 3:** Implement. Commit `feat(greta-bus): a STOMP broker`.
+- [x] **Step 4:** `probe_broker.py --against <table>`: leaves out of both tables what B5 and B8 allow (`server`;
   `expires:0`, `priority:4` and `timestamp`; the text of an `ERROR`), the lines with `~`, and the `greta` lines unless
   `--greta` is given, and prints the lines that still differ. Test it with `tests/test_probe_broker.py`: equal tables,
   one changed answer, one missing line.
-- [ ] **Step 5:** Run the probe on `cargo run --release -p greta-bus --example broker`. Save the table, write each line
+- [x] **Step 5:** Run the probe on `cargo run --release -p greta-bus --example broker`. Save the table, write each line
   that differs into the contract with its rule. A line without a rule is a bug: fix it, test first.
-- [ ] **Step 6:** Commit `test(greta-bus): the Rust broker answers the probe`, push.
+- [x] **Step 6:** Commit `test(greta-bus): the Rust broker answers the probe`, push.
 
 ### Task 4: A request that cannot be played gets `dead`
 

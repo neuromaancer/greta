@@ -127,6 +127,22 @@ of `rust.yml`, and the probe.
 3. The unit tests of the Python client pass unchanged, and `clients/python` is not changed.
 4. The 16 reference tests (`headless-core-switch.md`).
 
+### The Rust broker questioned (2026-12-22)
+
+`rust/crates/greta-bus/examples/broker.rs`, release build, on the machine of C2; its answers are in
+`../data/broker-rust-2026-12-22.tsv`. `probe_broker.py --against` leaves out what B5 and B8 change in every answer and
+what a 1.0 client reads, and counts 57 lines that differ:
+
+| Rule | Lines | Which |
+|---|---|---|
+| no STOMP 1.0 | 6 | `CONNECT` 1.0 and without `accept-version`; the 1.0 subscriptions, by destination too |
+| B6 | 7 | the answer to a wished heart-beat, no beats, a silent client is not cut off |
+| B7, and then B4 | 27 | an `id` twice, `ack` other than `auto`, queue, name without `/topic/`, wildcards, comma, a header without a colon, undefined escape, `ACK`, `BEGIN`; after each the connection has ended |
+| B4 | 15 | an `ERROR` in both brokers, after which ActiveMQ goes on: second `CONNECT`, `SEND` or `SUBSCRIBE` without a destination, `SUBSCRIBE` without an `id`, `UNSUBSCRIBE` of nothing, `SEND` before `CONNECT` |
+| first frame | 2 | `GET / HTTP/1.1` is refused at once; ActiveMQ waits for a NUL first |
+
+Everything else is the same: all messages with their headers, receipts, order, sizes up to 64 MiB, the stalled reader.
+
 ## Decisions (2026-12-22)
 
 1. Listen on this machine only by default (B1)? **Yes**; `--listen` for the rest.
