@@ -115,7 +115,10 @@ yaw θ of 90°. Then:
 null in every recorded request (174 of 174 gesture keyframes of the probe).
 
 The keyframes of one gesture **share the `Hand` objects** of its poses: `-stroke` of the last pose and `-relax` have
-the same one. The performer changes positions in place (its contract, "TCB"), so both move.
+the same one. The performer changes positions in place (its contract, "TCB"), so both move. The rest pose is shared
+too (`S/signals/gesture/GestureSignal.java:802-808`, `getRestPoseAt`): `-start` and `-end` of all gestures of a request
+have the same two `Hand` objects. With one gesture they are the first and last keyframes, which TCB leaves alone; with
+two gestures some are in the middle (read, not exercised: no test FML has two gestures).
 
 Not reached by the 16 FML, and refused by stage 1 (`gesture.rs`): `rest` gestures, two gestures less than 0.5 s apart
 (coarticulation, `:238-301`), ideational units (`:197-208`), pointing at a target (`:77-163`), trajectories, touch
