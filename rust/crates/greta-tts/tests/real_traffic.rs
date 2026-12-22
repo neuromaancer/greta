@@ -31,7 +31,8 @@ fn every_request_java_sent_maps_to_its_recording() {
                 let adapted = adapt(python_strip(&body), &req.voice);
                 let k = key(&adapted);
                 let recorded = std::fs::read_to_string(store().join(format!("{k}.ssml")))
-                    .unwrap_or_else(|e| panic!("request {count}: no recording {k}: {e}"));
+                    .unwrap_or_else(|e| panic!("request {count}: no recording {k}: {e}"))
+                    .replace("\r\n", "\n"); // a text file: Git checks it out with CRLF on Windows
                 assert_eq!(recorded, format!("{adapted}\n"), "request {count}");
             }
         }
