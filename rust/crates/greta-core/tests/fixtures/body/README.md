@@ -51,7 +51,7 @@ Text, LF. In each, `request <name> <clock> <start>` begins a request: Greta's cl
   `channels <c1> <c2> …` each time the set of channels changes, and a line `<number> <v1> <v2> …` per frame, with Java's
   absolute frame number. Channel 0 (`null_bap`) is never sent and left out. A frame that sets nothing has only its number.
 - `math.tsv`: method, inputs, result, tab-separated, of `greta.core.util.math.Quaternion`: 50 seeded draws per method,
-  then identity, half turns, opposites, near and equal ends, `t` past 1, gimbal lock. The methods are named as in
+  then identity, half turns and turns 0.001 rad from them, opposites, near and equal ends, `t` past 1, gimbal lock. The methods are named as in
   `src/math.rs`; quaternions are `x y z w`, a basis is its three vectors, Euler angles go in as degrees (`float`) and come
   out as radians.
 - `ik.tsv`: `joint <name> <local position> <world position>` of the skeleton, then per arm 40 targets:

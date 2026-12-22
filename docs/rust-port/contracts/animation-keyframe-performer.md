@@ -246,6 +246,9 @@ boundary heads are never checked. The arms and hands are well checked.
    (`BodyAnimationBapBlender.java:151`): they work because the objects are the same.
 6. The spline of TCB leaves the current point out; with FLD 1 the stroke's position is replaced by it.
 7. A `blend` request replaces the frames of a running one instead of mixing with them.
+8. The rotation between two bases (`Quaternion.fromRotatedBasis`, used by the IK) turns the wrong way round the half turn:
+   within 0.0032 rad of 180°, when X is the main axis, `w` has the wrong sign (`Quaternion.java:292`), an error of 0.0063 rad
+   at most. Observed with the table `math.tsv`; whether any recorded request reaches it is **unverified**.
 
 ## Open questions / unverified
 

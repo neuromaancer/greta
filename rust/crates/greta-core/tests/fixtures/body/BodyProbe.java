@@ -449,6 +449,14 @@ public class BodyProbe {
         bases(new Vec3d[] {x, minus(y), minus(z)}, rest, lines); // half turns: no trace to divide by
         bases(new Vec3d[] {minus(x), y, minus(z)}, rest, lines);
         bases(new Vec3d[] {minus(x), minus(y), z}, rest, lines);
+        for (Vec3d axis : new Vec3d[] {new Vec3d(1, 0.4, -0.3), new Vec3d(-0.3, 1, 0.4), new Vec3d(0.4, -0.3, 1)}) {
+            for (double angle : new double[] {Math.PI, Math.PI - 0.001, Math.PI + 0.001}) { // and next to it
+                Quaternion turn = new Quaternion(axis, angle);
+                bases(new Vec3d[] {turn.rotate(x), turn.rotate(y), turn.rotate(z)}, rest, lines);
+            }
+        }
+        Quaternion longer = new Quaternion(2, -4, 4, 8);
+        lines.add("inverse\t" + numbers(" ", of(longer)) + "\t" + numbers(" ", of(longer.inverse())));
         return lines;
     }
 
