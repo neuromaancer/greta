@@ -13,7 +13,7 @@ use crate::realizer::{Keyframe, Part};
 
 /// How many BAP a frame has, `null_bap` aside.
 pub(super) const BAPS: usize = 295;
-pub(super) const FRAMES_PER_SECOND: f64 = 25.0;
+pub(crate) const FRAMES_PER_SECOND: f64 = 25.0;
 const FRAME: f64 = 1.0 / FRAMES_PER_SECOND;
 /// Of two keyframes of the same part closer than this, the second is left out.
 const TOO_CLOSE: f64 = 0.01;
@@ -185,6 +185,11 @@ fn pose_at(poses: &[KeyPose], time: f64, joints: &mut Joints) {
     }
 }
 
+/// The number of the frame nearest to `time`.
+pub(super) fn number_at(time: f64) -> i32 {
+    (time * FRAMES_PER_SECOND + 0.5) as i32
+}
+
 /// `writeBAPFrame`.
 fn write(time: f64, joints: &Joints) -> ParamFrame {
     let mut values = vec![None; BAPS];
@@ -200,7 +205,7 @@ fn write(time: f64, joints: &Joints) -> ParamFrame {
         }
     }
     ParamFrame {
-        number: (time * FRAMES_PER_SECOND + 0.5) as i32,
+        number: number_at(time),
         values,
     }
 }

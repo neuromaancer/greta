@@ -54,7 +54,7 @@ impl Service {
         now: f64,
     ) -> Result<Service, String> {
         let realizer = Realizer::new(now, character.libraries.clone());
-        let body = Body::new(Converter::new(character.body.clone())?);
+        let body = Body::new(Converter::new(character.body.clone())?, character.holds);
         let face = Face::new(character.units.clone(), character.lips.clone());
         Ok(Service {
             topics,

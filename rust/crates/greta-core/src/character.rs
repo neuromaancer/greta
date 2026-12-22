@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use crate::body::compose::Holds;
 use crate::body::data::{BodyData, Files};
+use crate::body::frames::FRAMES_PER_SECOND;
 use crate::expressivity::{Expressivity, Qualifiers};
 use crate::face::lips::{LipModel, LipSettings};
 use crate::face::units::{AuLibrary, FaceLibrary};
@@ -22,6 +24,7 @@ pub struct Character {
     pub qualifiers: Qualifiers,
     pub libraries: Libraries,
     pub body: BodyData,
+    pub holds: Holds,
     pub units: AuLibrary,
     pub lips: LipModel,
 }
@@ -31,9 +34,10 @@ const DEFAULT_INI: &str = "Common/Data/characters/default.ini";
 
 impl Character {
     /// Reads `LEXICON`, `BASELINE`, `QUALIFIERS`, `GESTUARY`, `HEADGESTURES`, `TORSOGESTURES`, `FACELIBRARY`,
-    /// `AULIBRARY`, `LIP_DATA`, the weights and tensions of the lips and the files of the body of `ini` (relative to
-    /// `bin`, e.g. `Common/Data/characters/Camille_deterministic.ini`), each falling back to `default.ini`; the default
-    /// file of each is the one `default.ini` names (`getDefaultValueString`).
+    /// `AULIBRARY`, `LIP_DATA`, the weights and tensions of the lips, how long an interrupted gesture is held and the
+    /// files of the body of `ini` (relative to `bin`, e.g. `Common/Data/characters/Camille_deterministic.ini`), each
+    /// falling back to `default.ini`; the default file of each is the one `default.ini` names
+    /// (`getDefaultValueString`).
     pub fn load(bin: &Path, ini: &Path) -> Result<Character, String> {
         let own = read_ini(&bin.join(ini))?;
         let default = read_ini(&bin.join(DEFAULT_INI))?;
@@ -72,6 +76,20 @@ impl Character {
             tension_upper: lip("BASETENSIONSUP")? as f32,
             tension_lower: lip("BASETENSIONINF")? as f32,
         };
+        // Seconds, none if no file has the key.
+        let hold = |key: &str| -> Result<i32, String> {
+            let text = own.get(key).or_else(|| default.get(key));
+            let Some(text) = text.filter(|text| !text.is_empty()) else {
+                return Ok(0);
+            };
+            let value: Result<f64, _> = text.parse();
+            let seconds = value.map_err(|_| format!("{key} is not a number: {text:?}"))?;
+            Ok((seconds * FRAMES_PER_SECOND) as i32)
+        };
+        let holds = Holds {
+            hold: hold("INTERRUPTION_GESTURE_HOLD_DUR")?,
+            retract: hold("INTERRUPTION_GESTURE_RETRACT_DUR")?,
+        };
         let body = BodyData::load(&Files {
             skeleton: paths("IK_SKELETON")?.0,
             hand_shapes,
@@ -91,6 +109,7 @@ impl Character {
                 faces: FaceLibrary::load(&faces, &default_faces)?,
             },
             body,
+            holds,
             units: AuLibrary::load(&units, &default_units)?,
             lips: LipModel::load(&paths("LIP_DATA")?.0, &lips)?,
         })

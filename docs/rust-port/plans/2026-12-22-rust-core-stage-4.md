@@ -123,15 +123,15 @@ lines before porting a part. "Bug n" below is the number in the first one's tabl
   the files of the other sessions do not change. Readers: `pub mode: String` on both `Request`s, `blend` when left out;
   `common::face::stream(name: &str)` takes the session's name.
 
-- [ ] **Step 1:** Extend the probes and both `record.py`; record the new sessions twice, expected: identical files.
+- [x] **Step 1:** Extend the probes and both `record.py`; record the new sessions twice, expected: identical files.
   Record the old sessions once, expected: `git diff` shows nothing.
-- [ ] **Step 2:** Tests: `the_rest_pose_is_the_one_seen_on_the_bus` (channels 32 to 180, 69 of them, 38 at 0, 46 at
+- [x] **Step 2:** Tests: `the_rest_pose_is_the_one_seen_on_the_bus` (channels 32 to 180, 69 of them, 38 at 0, 46 at
   66000, 47 at -84799, as in the capture of 2026-12-22; it lasts 0.80 s ± 0.01); `a_halt_lasts_seventy_frames_at_least`
   (25 + 10 + 25 + 10 after the first number); `modes_are_complete` (every request has frames). They fail until the
   readers take the fourth field.
-- [ ] **Step 3:** Write the sessions, their number of frames and the rest pose's keyframes into the READMEs, and the
+- [x] **Step 3:** Write the sessions, their number of frames and the rest pose's keyframes into the READMEs, and the
   keyframes into the contract in place of its first "unverified" point.
-- [ ] **Step 4:** Commit `test(greta-core): cancel and composition fixtures recorded from Java`, push.
+- [x] **Step 4:** Commit `test(greta-core): cancel and composition fixtures recorded from Java`, push.
 
 ### Task 2: The mode of a request
 
@@ -147,7 +147,7 @@ lines before porting a part. "Bug n" below is the number in the first one's tabl
   Mode` and `Realized::now: f64`; `Callbacks::stop_all(&mut self, now: f64) -> Vec<Feedback>`; `Request::mode` of the
   fixture readers becomes a `Mode`.
 
-- [ ] **Step 1:** Tests. `tests/fml.rs`: `the_root_gives_the_mode` (`replace`; `REPLACE` is `Blend`; `append` with
+- [x] **Step 1:** Tests. `tests/fml.rs`: `the_root_gives_the_mode` (`replace`; `REPLACE` is `Blend`; `append` with
   `reaction_type="HALT"` is `Append`; `replace` with `halt`, `Overlap`, `REPLAN`, `x`); the two assertions that a
   composition is ignored now say it is not; `reaction_duration` and `social_attitude` still are.
   `tests/realizer.rs`: `append_starts_when_the_last_one_ends` (4 s from 10.0, appended at 11.0: start 14.0; at 20.0:
@@ -157,8 +157,8 @@ lines before porting a part. "Bug n" below is the number in the first one's tabl
   `tests/callbacks.rs`: `stopping_all_tells_the_waiting_first` (two pending, two started: `dead`, `dead`, `stopped`,
   `stopped`, in the order registered; then nothing is due, no `end` comes); `silent_ids_stop_silently` (`rest1`).
   They fail: no type.
-- [ ] **Step 2:** Implement (`Realizer.java:184-218`, `CallbackSender.java:189-197`).
-- [ ] **Step 3:** Tests pass; commit `feat(greta-core): start and feedback by composition mode`, push.
+- [x] **Step 2:** Implement (`Realizer.java:184-218`, `CallbackSender.java:189-197`).
+- [x] **Step 3:** Tests pass; commit `feat(greta-core): start and feedback by composition mode`, push.
 
 ### Task 3: The rest pose of a cancel
 
@@ -169,14 +169,14 @@ lines before porting a part. "Bug n" below is the number in the first one's tabl
 - Produces: `Realizer::rest(&mut self, now: f64) -> Realized`: the keyframes of `rest=along` from `now`, in
   `Mode::Replace(Reaction::None)`, `last_keyframe` its end; without that gesture in the gestuary, no keyframes.
 
-- [ ] **Step 1:** Tests: `rest_keyframes_match_java` (session `rest`: names, times, hands, wrists, objects);
+- [x] **Step 1:** Tests: `rest_keyframes_match_java` (session `rest`: names, times, hands, wrists, objects);
   `rest_lasts_what_java_says` (its end, and an `append` after it starts there);
   `a_rest_gesture_in_a_request_is_still_refused`; `the_next_torso_starts_upright_after_a_rest` (03's torso, `rest`,
   then a torso: its first keyframe is that of a new realizer, decision 3; a `replace` with a torso of its own starts
   from the old one, as in Java). They fail: no function.
-- [ ] **Step 2:** Implement: the schedule of a gesture given only its start (`GestureSignal.java:364-371`, `:559-565`:
+- [x] **Step 2:** Implement: the schedule of a gesture given only its start (`GestureSignal.java:364-371`, `:559-565`:
   preparation, stroke, no hold, retraction), poses as `GestureKeyframeGenerator.java:177-181` propagates them.
-- [ ] **Step 3:** Tests pass; commit `feat(greta-core): the rest pose of a cancel`, push.
+- [x] **Step 3:** Tests pass; commit `feat(greta-core): the rest pose of a cancel`, push.
 
 ### Task 4: The body in every mode
 
@@ -193,13 +193,13 @@ constructor); tests `tests/body.rs`, `tests/character.rs` (new).
   test too.
 - `Body` keeps the last value of every channel instead of the neck's 21; `neck_yaw` reads it there.
 
-- [ ] **Step 1:** Move the neck's memory to all channels, no behaviour changed; tests pass; commit
+- [x] **Step 1:** Move the neck's memory to all channels, no behaviour changed; tests pass; commit
   `refactor(greta-core): the body keeps the last value of every channel`.
-- [ ] **Step 2:** Tests against Java, in `tests/body.rs`: `append_matches_java`, `halt_matches_java`,
+- [x] **Step 2:** Tests against Java, in `tests/body.rs`: `append_matches_java`, `halt_matches_java`,
   `overlap_matches_java` (sessions of those names, every frame; except, with HALT and OVERLAP, channels Java leaves at
   a tenth, which must be 0, and those of decision 4); `replace_matches_java` (sessions `replace` and `rest`, frame 2 on:
   equal wherever Java sets the channel in the old frame and the new one, and everywhere after the 10th).
-- [ ] **Step 3:** Tests of what the port fixes: `a_fade_is_ten_equal_steps` (04 cancelled at 1 s: channel 38 from
+- [x] **Step 3:** Tests of what the port fixes: `a_fade_is_ten_equal_steps` (04 cancelled at 1 s: channel 38 from
   -155962 to 0, each frame 15596 ± 1 further, the first one included);
   `a_turned_head_comes_back` (07 cancelled at 1.2 s: all 21 neck channels exactly 0 in the 10th frame, `neck_yaw` 0);
   `a_short_request_fades_for_ten_frames` (a `replace` of 2 frames over 04: 10 frames, the arms at 0 in the last);
@@ -207,11 +207,11 @@ constructor); tests `tests/body.rs`, `tests/character.rs` (new).
   than in a single fade, ± 1); `arms_at_rest_stay` (04 over, then a `replace` of speech alone: no arm channel is sent);
   `halt_over_nothing_is_a_replace`; `halt_holds_after_an_overlap` (25 held frames).
   `tests/character.rs`: `holds_come_from_the_ini` (Camille 25 and 25, Alice 0 and 0).
-- [ ] **Step 4:** They fail: every mode blends. Implement: `replace` takes away what waits from the first new number on
+- [x] **Step 4:** They fail: every mode blends. Implement: `replace` takes away what waits from the first new number on
   and puts the faded frames there, at least 10; HALT and OVERLAP leave the first new frame out, as Java does, and are a
   plain `replace` without a stored frame for the second or with fewer than 2 frames. The one frame whose head and torso
   Java empties by accident (`B:338-346`) is empty there too: a channel that is not set keeps its value.
-- [ ] **Step 5:** Tests pass; commit `feat(greta-core): replace, append, HALT and OVERLAP of the body`, push.
+- [x] **Step 5:** Tests pass; commit `feat(greta-core): replace, append, HALT and OVERLAP of the body`, push.
 
 ### Task 5: The face and the lips in every mode
 

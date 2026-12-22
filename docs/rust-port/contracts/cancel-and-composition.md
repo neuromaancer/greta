@@ -161,6 +161,12 @@ at rest are not at 0 and stay where they are when a `replace` without a gesture 
 messages in order, a cancel stops every request sent before it. In Java a request that is still being planned when the
 cancel of another one comes survives it (observed, 4 of 4).
 
+Found while porting the body, all about its fade: it begins with the first frame that can still go out. In Java it
+counts from the request's first frame, which is out already half of the time; the first step is then a double one. A
+fade that comes during another one starts from where the body is, since both at once would go nearly twice as fast. And a
+`blend` or `append` that comes during a fade, HALT and OVERLAP included, leaves it the channels it does not set itself;
+otherwise a cancel followed at once by a request without a gesture would leave the arms half way.
+
 Unchanged from stage 1: ids with `stop` or `renew` are refused. New: the rest gesture of the cancel, only that one;
 rest gestures in FML stay refused.
 
