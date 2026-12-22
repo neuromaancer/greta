@@ -60,13 +60,14 @@ not guaranteed.
 ## State, side effects, randomness
 
 Shared mutable `semaineMap` (`:36`, `:56`, `:84`); silent loss when disconnected (`Sender.java:98-100`). No stdout
-dump, unlike the FAP Sender. Values come from body animation, which has random noise (`docs/determinisme-headless.md`)
-— upstream of this module.
+dump, unlike the FAP Sender. Values come from body animation, upstream of this module; on this path it draws nothing at
+random (*corrected 2026-12-22*, `animation-keyframe-performer.md`).
 
 ## Observed by
 
-`tests/golden/*/baps.npz` (16 FML): frame numbers, masks and values (±3000, ±1 frame, ≤ 10 % of frames off per channel,
-frame count ±2; `tests/tolerances.toml`). Not observed: headers other than `content-id`, the commands.
+`tests/golden/*/baps.npz` (16 FML): frame numbers and values (±3000, ±1 frame, ≤ 10 % of frames off per channel, frame
+count ±2; `tests/tolerances.toml`). Not observed: the masks, which the goldens hold but `tests/reference.py` does not
+compare (*corrected 2026-12-22*), headers other than `content-id`, the commands.
 
 ## Known bugs (kept by the port)
 

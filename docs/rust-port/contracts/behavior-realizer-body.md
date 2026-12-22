@@ -1,6 +1,6 @@
 # Contract: Behavior Realizer, body keyframes
 
-Status: draft (2026-12-22, for the maintainer's review). Rust core, stage 2.
+Status: reviewed (2026-12-22, by the maintainer; the proposed answers accepted). Rust core, stage 2.
 Source: `core/BehaviorRealizer/src/greta/core/behaviorrealizer/` (class `greta.core.behaviorrealizer.Realizer`, jar
 `BehaviorRealizer.jar`) with the signals, keyframes and libraries of `core/Signals/src/greta/core/` (`Signals.jar`).
 Used by supported configs: all five; described here on the path of `minimal-headless-activemq`.
@@ -181,9 +181,9 @@ see. The keyframes themselves are in no golden. The stage-1 fixtures
 ## Open questions / unverified
 
 1. Unused branches (gaze with a target, pointing, coarticulation, `rest` gestures, trajectories, shoulders): port them
-   in stage 2, or go on refusing them with a clear error as in stage 1? **Proposed**: refuse; no golden or recorded
+   in stage 2, or go on refusing them with a clear error as in stage 1? **Decided 2026-12-22**: refuse; no golden or recorded
    request can check them, and a refusal is visible while a wrong port is not. Shoulders: same.
-2. **Proposed** check of the port: compare its keyframes (time, values, PWR, phase type) with those of Greta's own
+2. Check of the port, **decided 2026-12-22**: compare its keyframes (time, values, PWR, phase type) with those of Greta's own
    realizer on the 48 recorded BML, by extending `RealizerProbe.java`; the goldens alone are too loose.
 3. The feedback from the emitted neck to the gaze means the port needs the current BAP frame inside the core. Its
    only effect on this path is `headLatency` (without a target the influence is EYES, `:345-358`).

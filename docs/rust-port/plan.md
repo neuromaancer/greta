@@ -100,7 +100,7 @@ decides, independent of the port).
 | `core/BehaviorRealizer` | 5 | 6,367 | Behavior Realizer | **Port** (step 7) | BML → keyframes, TTS, callbacks. Highest risk (timing, history of the gaze bug) |
 | `core/BodyAnimationPerformer` | 5 | 6,137 | Animation Keyframe Performer | **Port** (step 7) | Body keyframes → BAP |
 | `core/AnimationCore` | 5 | 11,307 | (library) | **Port** what step 7 needs | Skeleton and IK used by body animation |
-| `auxiliary/AnimationDynamics` | 5 | 74,988 | (library) | **Port** what step 7 needs | Needed by BodyAnimationPerformer. Size suggests a bundled third-party library: **unverified**, to check before step 7 (Q13) |
+| `auxiliary/AnimationDynamics` | 5 | 74,988 | (library) | **Not ported** (2026-12-22) | 91 % is a copy of JOML (MIT); the body path loads none of its classes (Q13) |
 | `core/LipModel` | 5 | 2,797 | Lip Model | **Port** (step 7) | Phonemes → lip FAP |
 | `core/Feedbacks` | 5 | 1,747 | (Feedbacks window, MODIFF_VQ config only) | **Port** the callback logic with the Realizer (step 7); window not ported | Start/end/stopped feedback is part of the output |
 | `core/Util` | 5 | 20,502 | Character Manager, Environment | **Port in parts**, inside the crates that need them | IDs, clock, ini and XML helpers; no big-bang port |
@@ -307,7 +307,8 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
 12. **Keyframe fixtures for step 7**: allow a test-only Java addition that dumps keyframes (no behaviour change),
     or rely only on end-to-end comparison?
 13. **`auxiliary/AnimationDynamics`** is 74,988 Java lines: what is it (bundled third-party library?), and what is
-    its license? To check before step 7.
+    its license? To check before step 7. **Answered 2026-12-22**: 91 % is a copy of JOML (MIT); the body path loads none
+    of its classes, so it is not ported (`contracts/animation-keyframe-performer.md`, "Size of the code").
 14. **Configs**: add the Rust-port configs to `tests/supported_configs.txt` as they appear?
 15. **Furhat** (`GretaFurhatInterface`, needed to compile AzureTTS and CereProc): out of scope for the Rust core?
 16. **Shadow destination naming** (`greta.shadow.<topic>`): fine, or another convention?

@@ -1,6 +1,6 @@
 # Contract: Animation Keyframe Performer
 
-Status: draft (2026-12-22, for the maintainer's review). Rust core, stage 2.
+Status: reviewed (2026-12-22, by the maintainer; the proposed answers accepted). Rust core, stage 2.
 Source: `core/BodyAnimationPerformer/src/greta/core/animation/performer/AnimationKeyframePerformer.java` (class
 `greta.core.animation.performer.AnimationKeyframePerformer`), jar `BodyAnimationPerformer.jar`; Modular lib
 `greta_body_animation_performer` (`bin/Modular.xml:1088-1090`, `:1293-1296`).
@@ -247,19 +247,19 @@ boundary heads are never checked. The arms and hands are well checked.
 ## Open questions / unverified
 
 1. **How exact must the port be?** Everything above is plain arithmetic, so equality is possible, except where Java's
-   `Math.sin`, `cos`, `acos`, `asin`, `atan2` and Rust's differ in the last bit. **Proposed**: test the port against
-   fixtures of the probe (all 48 recorded requests: frame numbers, masks, values), with masks and numbers equal and
-   values within ±1 unit, and keep the goldens as they are for the whole chain. Decision of the maintainer.
+   `Math.sin`, `cos`, `acos`, `asin`, `atan2` and Rust's differ in the last bit. **Decided 2026-12-22**: the port is
+   tested against fixtures of the probe, committed with it (all 48 recorded requests: frame numbers, masks, values), with
+   masks and numbers equal and values within ±1 unit; the goldens stay as they are for the whole chain.
 2. **Tolerance of the goldens**: 3000 hides nine FML. Tightening `tests/tolerances.toml` needs the maintainer's approval
-   (`golden-rules`), and the boundary draw alone gives up to 1476. **Proposed**: leave it, since question 1 covers more.
+   (`golden-rules`), and the boundary draw alone gives up to 1476. **Decided 2026-12-22**: unchanged, since question 1 covers more.
 3. **Known bug 1**: reproduce it (the fixtures then need the start time, which they have), or number the frames by
-   counting? **Proposed**: reproduce, as every other bug; removing it is a later, separate change.
-4. **Unused branches** (trajectories, touch points, scripted rest poses, shoulder): **proposed** refused with an error,
-   as in stage 1, not ported blind. `replace`, interruption and cancel: stage 4, as planned.
+   counting? **Decided 2026-12-22**: reproduce, as every other bug; removing it is a later, separate change.
+4. **Unused branches** (trajectories, touch points, scripted rest poses, shoulder): **decided 2026-12-22**: refused with
+   an error, as in stage 1, not ported blind. `replace`, interruption and cancel: stage 4, as planned.
 5. **Correct the "arm noise" note** in `docs/determinisme-headless.md` and `tests/tolerances.toml` (comment only)?
-   **Proposed**: yes for the first; the second is under `golden-rules`, so only on the maintainer's word.
+   **Decided 2026-12-22**: the first is corrected; `tests/tolerances.toml` stays untouched.
 6. **MODIFF_VQ config**: it has a "Body Head Noise" module (`BodyAnimationNoiseGenerator`, `bin/Modular.xml:695-696`),
-   which the four minimal configs do not have. **Proposed**: out of scope, the Rust core replaces the minimal ActiveMQ
-   path; its own contract if that config is ever ported.
+   which the four minimal configs do not have. **Decided 2026-12-22**: out of scope, the Rust core replaces the minimal
+   ActiveMQ path; its own contract if that config is ever ported.
 7. **Unverified**: the probe's result on Linux; two body requests that overlap in time (every recorded request runs
    alone); `Shoulder.compute` and the unused branches against real output.

@@ -1,6 +1,6 @@
 # Contract: MPEG4 Animatable (BAP side) and the way of a body frame
 
-Status: draft (2026-12-22, for the maintainer's review). Rust core, stage 2.
+Status: reviewed (2026-12-22, by the maintainer; the proposed answers accepted). Rust core, stage 2.
 Source: `core/MPEG4/src/greta/core/animation/mpeg4/MPEG4Animatable.java` (class
 `greta.core.animation.mpeg4.MPEG4Animatable`), `bap/` beside it, and
 `core/Util/src/greta/core/util/animationparameters/APFrameList.java`; jars `MPEG4.jar`, `Util.jar`; Modular module
@@ -78,7 +78,7 @@ not the Animatable. Its only effect on them is the start of a gaze's head (0.05 
 one frame, inside the tolerance.
 
 `tests/reference.py` compares values and the frame count, **not masks** (`animation-keyframe-performer.md`, "Observed
-by"). The table of `activemq-bap-sender.md`, "Observed by", says that masks are compared: to correct.
+by").
 
 ## Known bugs (kept by the port)
 
@@ -88,9 +88,8 @@ by"). The table of `activemq-bap-sender.md`, "Observed by", says that masks are 
 
 ## Open questions / unverified
 
-1. **Does the Rust core need an Animatable?** **Proposed**: only the current neck pose, as internal state of the body
+1. **Does the Rust core need an Animatable?** **Decided 2026-12-22**: only the current neck pose, as internal state of the body
    part, for the gaze. No scene, no position, until gazes with a target are ported.
-2. **Correct `activemq-bap-sender.md`** (masks are not compared; the values have no noise on this path)? **Proposed**:
-   yes, when these drafts are reviewed.
-3. **Is the Frame Recorder needed?** **Proposed**: no. The goldens and the reference tests read the topic, no test reads
+2. `activemq-bap-sender.md` said that masks are compared and that the values have noise: **corrected 2026-12-22**.
+3. **Is the Frame Recorder needed?** **Decided 2026-12-22**: no. The goldens and the reference tests read the topic, no test reads
    `output/headless/baps.tsv`.

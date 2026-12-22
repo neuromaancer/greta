@@ -44,7 +44,7 @@ Rust core (steps 6-7 merged), stage 1 — reviewed 2026-12-20:
 | Behavior Planner | [behavior-planner.md](behavior-planner.md) |
 | Behavior Realizer, timing and audio | [behavior-realizer-timing.md](behavior-realizer-timing.md) (also the stage-1 acceptance) |
 
-Rust core, stage 2 (body: BAP frames) — **drafts** of 2026-12-22, to be reviewed by the maintainer:
+Rust core, stage 2 (body: BAP frames) — reviewed by the maintainer on 2026-12-22:
 
 | Part | Contract |
 |---|---|
