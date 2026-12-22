@@ -428,4 +428,8 @@ Task 9 done: acceptance next to Java (5 passes of the 16 FML, `scripts/check_sta
 
 **Rust core, stage 3 (face and lips: FAP frames): contracts reviewed on 2026-12-22**, the proposed answers accepted
 (`contracts/behavior-realizer-face.md`, `face-keyframe-performer.md`, `lip-model.md`, `lip-blender.md`). Plan
-`plans/2026-12-22-rust-core-stage-3.md`, 9 tasks, **waiting for the maintainer's approval**; no code before it.
+`plans/2026-12-22-rust-core-stage-3.md`, 9 tasks, approved the same day.
+Task 1 done: what Java computes for the face and the lips (`rust/crates/greta-core/tests/fixtures/face/`): the 45 recorded
+requests with audio, every face and gaze name of the lexicon, every pair of phonemes, 8 requests through the whole chain.
+It explains 1,621 of the 1,630 golden frames; the 9 others hold the face of the FML before. A gaze alone, if its name has
+an entry, ends up to 40 ms earlier in Java than in stage 1's timing: task 5 makes it exact.
