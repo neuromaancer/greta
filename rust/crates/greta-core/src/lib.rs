@@ -17,5 +17,6 @@ mod select;
 pub mod service;
 pub mod signals;
 pub mod speech;
+pub mod spine;
 pub mod time;
 mod xml;

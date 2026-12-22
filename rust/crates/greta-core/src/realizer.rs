@@ -1,18 +1,34 @@
 //! The Behavior Realizer's timing (`Realizer.performSignals`, contract `behavior-realizer-timing.md`): when a
-//! request starts, which audio plays when, and when its last keyframe is, which the `end` feedback waits for. The
-//! keyframes' values (frames) come in later stages; their times are those of Java's keyframe generators.
+//! request starts, which audio plays when, and when its last keyframe is, which the `end` feedback waits for. Heads and
+//! torsos have their values too (contract `behavior-realizer-body.md`); of the other keyframes only the times are
+//! Java's.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
+use crate::body::data::Intervals;
 use crate::gesture::{Gestuary, span};
 use crate::math::to_radians;
 use crate::signals::{Modality, Signal};
+use crate::spine::{HeadPose, SpineLibrary, TorsoPose, head_keys, torso_keys};
 
 /// What the realizer reads for a character: the poses that its signals name.
 #[derive(Debug, Clone, Default)]
 pub struct Libraries {
     pub gestuary: Gestuary,
+    pub heads: SpineLibrary,
+    pub torsos: SpineLibrary,
+    /// How far the head turns: how long a head movement takes depends on it.
+    pub head_turns: Intervals,
+}
+
+/// The pose of a keyframe.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Part {
+    /// Not of the body, or not ported yet.
+    None,
+    Head(HeadPose),
+    Torso(TorsoPose),
 }
 
 /// One keyframe: Java's class and modality, the signal it comes from, its offset in seconds from the request's
@@ -24,6 +40,7 @@ pub struct Keyframe {
     pub signal: String,
     pub offset: f64,
     pub duration: Option<f64>,
+    pub part: Part,
 }
 
 /// What one request gives.
@@ -35,6 +52,8 @@ pub struct Realized {
     pub last_keyframe: f64,
     /// Each audio, in time order: when it starts and its WAV bytes.
     pub audio: Vec<(f64, Vec<u8>)>,
+    /// In time order.
+    pub keyframes: Vec<Keyframe>,
 }
 
 /// The realizer's state across requests.
@@ -42,6 +61,8 @@ pub struct Realized {
 pub struct Realizer {
     last_keyframe: f64,
     libraries: Libraries,
+    /// Where the last torso stayed: where the next one starts from.
+    torso_rest: TorsoPose,
 }
 
 impl Realizer {
@@ -50,6 +71,7 @@ impl Realizer {
         Realizer {
             last_keyframe: now,
             libraries,
+            torso_rest: TorsoPose::default(),
         }
     }
 
@@ -57,7 +79,9 @@ impl Realizer {
     /// request starts at `now`, later by the first offset if it is negative; the last keyframe time is only raised,
     /// to each keyframe's time and to the end of each audio and phoneme sequence.
     pub fn realize(&mut self, signals: &[Signal], now: f64) -> Result<Realized, String> {
-        let mut keyframes = keyframes(signals, &self.libraries)?;
+        let mut torso_rest = self.torso_rest.clone();
+        let mut keyframes = keyframes(signals, &self.libraries, &mut torso_rest)?;
+        self.torso_rest = torso_rest;
         // Java's comparator, `(int) Math.signum(a - b)`, in a stable sort.
         keyframes.sort_by(|a, b| a.offset.partial_cmp(&b.offset).unwrap_or(Ordering::Equal));
         let first = keyframes.first().map_or(0.0, |k| k.offset);
@@ -86,13 +110,18 @@ impl Realizer {
             absolute_start,
             last_keyframe: self.last_keyframe,
             audio,
+            keyframes,
         })
     }
 }
 
 /// The keyframes of `signals`, modality by modality in the order of Java's generators (`Realizer.java:87-97`), which
 /// the sort by offset keeps for those at the same time.
-pub fn keyframes(signals: &[Signal], libraries: &Libraries) -> Result<Vec<Keyframe>, String> {
+fn keyframes(
+    signals: &[Signal],
+    libraries: &Libraries,
+    torso_rest: &mut TorsoPose,
+) -> Result<Vec<Keyframe>, String> {
     let mut speeches = Vec::new();
     let mut laughs = Vec::new();
     let mut torsos = Vec::new();
@@ -108,7 +137,17 @@ pub fn keyframes(signals: &[Signal], libraries: &Libraries) -> Result<Vec<Keyfra
             Modality::Laugh => laugh(signal, &mut laughs),
             Modality::Face => face(signal, &mut face_frames),
             Modality::Head => heads.push(signal),
-            Modality::Torso => torso(signal, &mut torsos),
+            Modality::Torso => {
+                let keys = torso_keys(signal, &libraries.torsos, torso_rest)?;
+                torsos.extend(keys.into_iter().map(|key| Keyframe {
+                    class: "TorsoKeyframe",
+                    modality: "torso",
+                    signal: key.signal,
+                    offset: key.offset,
+                    duration: None,
+                    part: Part::Torso(key.pose),
+                }));
+            }
             Modality::Gaze => gaze(signal, &mut head_shifts, &mut gaze_torsos, &mut gaze_ends)?,
             Modality::Gesture => {
                 let (start, end, filled) = span(signal, &libraries.gestuary)?;
@@ -127,10 +166,18 @@ pub fn keyframes(signals: &[Signal], libraries: &Libraries) -> Result<Vec<Keyfra
     let mut keyframes = Vec::new();
     gesture(&mut gestures, &mut keyframes)?;
     keyframes.append(&mut speeches);
-    // The gaze's head shifts are keyframes of the head generator; the other heads add their start and end where they
-    // extend them (`HeadKeyframeGenerator`), which the extent below does not need to tell apart.
+    // The gaze's head shifts are keyframes of the head generator, which adds the other heads onto them: not ported yet,
+    // they stay side by side.
     keyframes.extend(head_shifts);
-    head(&heads, &mut keyframes);
+    let heads = head_keys(&heads, &libraries.heads, &libraries.head_turns)?;
+    keyframes.extend(heads.into_iter().map(|key| Keyframe {
+        class: "HeadKeyframe",
+        modality: "head",
+        signal: key.signal,
+        offset: key.offset,
+        duration: None,
+        part: Part::Head(key.pose),
+    }));
     keyframes.append(&mut laughs);
     keyframes.append(&mut torsos);
     keyframes.append(&mut gaze_torsos);
@@ -148,6 +195,7 @@ pub fn keyframes(signals: &[Signal], libraries: &Libraries) -> Result<Vec<Keyfra
                     signal: String::new(),
                     offset: end,
                     duration: None,
+                    part: Part::None,
                 });
             }
         }
@@ -160,44 +208,10 @@ pub fn keyframes(signals: &[Signal], libraries: &Libraries) -> Result<Vec<Keyfra
             signal: String::new(),
             offset: frame as f64 * FRAME_DURATION,
             duration: None,
+            part: Part::None,
         });
     }
     Ok(keyframes)
-}
-
-/// `HeadKeyframeGenerator.generateKeyframes` for heads that are not direction shifts (the planner makes none): a
-/// keyframe at the earliest start and one at the latest end; each head's phases lie between and come with the
-/// head's values.
-fn head(heads: &[&Signal], out: &mut Vec<Keyframe>) {
-    let Some(first) = heads
-        .iter()
-        .min_by(|a, b| a.start_value().total_cmp(&b.start_value()))
-    else {
-        return;
-    };
-    let last = heads
-        .iter()
-        .max_by(|a, b| end_value(a).total_cmp(&end_value(b)))
-        .unwrap_or(first);
-    out.push(keyframe("HeadKeyframe", "head", first, first.start_value()));
-    out.push(keyframe("HeadKeyframe", "head", last, end_value(last)));
-}
-
-/// `TorsoKeyframeGenerator.generateKeyframes`: per torso, a keyframe at its start and one at its last phase, which
-/// `SpineSignal.schedulePhases` sets at its end; the phases between come with the torso's values.
-fn torso(signal: &Signal, out: &mut Vec<Keyframe>) {
-    out.push(keyframe(
-        "TorsoKeyframe",
-        "torso",
-        signal,
-        signal.start_value(),
-    ));
-    out.push(keyframe(
-        "TorsoKeyframe",
-        "torso",
-        signal,
-        end_value(signal),
-    ));
 }
 
 /// `GestureKeyframeGenerator.generateKeyframes` for gestures with a gestuary entry: each from its start to its end
@@ -326,6 +340,7 @@ fn keyframe(class: &'static str, modality: &'static str, signal: &Signal, offset
         signal: signal.id.clone(),
         offset,
         duration: None,
+        part: Part::None,
     }
 }
 

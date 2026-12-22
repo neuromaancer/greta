@@ -8,7 +8,7 @@ use common::{Recorded, VOICE, camille, fml, recorded, tts};
 use greta_core::draw::ReplayDraw;
 use greta_core::fml::parse;
 use greta_core::planner::plan;
-use greta_core::realizer::{Libraries, Realizer, keyframes};
+use greta_core::realizer::{Libraries, Realizer};
 use greta_core::signals::{Expressive, Modality, Signal};
 use greta_core::speech::Spoken;
 
@@ -30,6 +30,12 @@ fn speech(id: &str, start: f64, seconds: f64, phonemes: f64) -> Signal {
             phonemes,
         }),
     }
+}
+
+/// Why the realizer refuses `signals`.
+fn refused(signals: &[Signal], libraries: Libraries) -> String {
+    let realized = Realizer::new(0.0, libraries).realize(signals, 0.0);
+    realized.unwrap_err()
 }
 
 /// The signals the planner makes for a Task 1 fixture, Java's choices replayed from its BML.
@@ -191,7 +197,7 @@ fn extent(offsets: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
 /// Compares, for every request, the extent of Java's keyframes of `class` with the Rust core's from the planned
 /// signals of `modalities`; requests with a gaze are skipped when `without_gaze` (its keyframes come with the gaze).
 fn same_extent(class: &str, modalities: &[Modality], without_gaze: bool) -> usize {
-    let libraries = camille().libraries;
+    let mut realizer = Realizer::new(0.0, camille().libraries);
     let mut compared = 0;
     for java in java_realizer() {
         if without_gaze && java.signals.iter().any(|s| s == "GazeSignal") {
@@ -203,8 +209,10 @@ fn same_extent(class: &str, modalities: &[Modality], without_gaze: bool) -> usiz
             .filter(|s| modalities.contains(&s.modality))
             .collect();
         let rust = extent(
-            keyframes(&ours, &libraries)
+            realizer
+                .realize(&ours, 0.0)
                 .unwrap()
+                .keyframes
                 .into_iter()
                 .filter(|k| k.class == class)
                 .map(|k| k.offset),
@@ -272,7 +280,7 @@ fn a_gaze_with_a_target_is_refused() {
     gaze.modality = Modality::Gaze;
     gaze.audio = None;
     gaze.target = Some("Bob".to_string());
-    let error = keyframes(&[gaze], &Libraries::default()).unwrap_err();
+    let error = refused(&[gaze], Libraries::default());
     assert!(error.contains("target"), "{error}");
 }
 
@@ -302,7 +310,7 @@ fn chained_gestures_are_refused() {
     second.id = "p2_0".to_string();
     second.ready = Some(gesture.relax.unwrap() + 0.2);
     second.relax = Some(gesture.relax.unwrap() + 1.2);
-    let error = keyframes(&[gesture, second], &camille().libraries).unwrap_err();
+    let error = refused(&[gesture, second], camille().libraries);
     assert!(error.contains("coarticulat"), "{error}");
 }
 
@@ -344,10 +352,10 @@ fn rest_gestures_and_start_end_gestures_are_refused() {
         .clone();
     let mut rest = gesture.clone();
     rest.lexeme = "rest=Akimbo".to_string();
-    let error = keyframes(&[rest], &camille().libraries).unwrap_err();
+    let error = refused(&[rest], camille().libraries);
     assert!(error.contains("rest gesture"), "{error}");
     let mut timed = gesture.clone();
     (timed.start, timed.end, timed.ready, timed.relax) = (Some(0.5), Some(2.0), None, None);
-    let error = keyframes(&[timed], &camille().libraries).unwrap_err();
+    let error = refused(&[timed], camille().libraries);
     assert!(error.contains("ready and relax"), "{error}");
 }

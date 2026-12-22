@@ -18,6 +18,15 @@ request by-lexeme
 <head id="h_0" lexeme="TILT" start="0.100" end="5.100"><description priority="1" type="gretabml"><reference>TILT</reference><intensity>1.000</intensity><SPC.value>1.000</SPC.value><TMP.value>1.000</TMP.value><FLD.value>1.000</FLD.value><PWR.value>0.800</PWR.value><REP.value>0.000</REP.value><OPN.value>0.000</OPN.value><TEN.value>0.000</TEN.value></description></head>
 <head id="h_1" lexeme="SHAKE" start="0.100" end="5.100"><description priority="1" type="gretabml"><reference>SHAKE</reference><intensity>0.600</intensity><SPC.value>0.500</SPC.value><TMP.value>0.300</TMP.value><FLD.value>-0.600</FLD.value><PWR.value>-0.500</PWR.value><REP.value>1.000</REP.value><OPN.value>0.000</OPN.value><TEN.value>0.000</TEN.value></description></head>
 </bml>
+request same-end
+<bml composition="blend">
+<head id="h_0" lexeme="LeftTilt" start="1.000" end="3.000"><description priority="1" type="gretabml"><reference>LeftTilt</reference><intensity>1.000</intensity><SPC.value>1.000</SPC.value><TMP.value>0.600</TMP.value><FLD.value>0.400</FLD.value><PWR.value>0.000</PWR.value><REP.value>0.500</REP.value><OPN.value>0.000</OPN.value><TEN.value>0.000</TEN.value></description></head>
+<head id="h_1" lexeme="Nod_Big" start="0.200" end="3.000"><description priority="1" type="gretabml"><reference>Nod_Big</reference><intensity>1.000</intensity><SPC.value>1.000</SPC.value><TMP.value>1.000</TMP.value><FLD.value>1.000</FLD.value><PWR.value>0.800</PWR.value><REP.value>0.000</REP.value><OPN.value>0.000</OPN.value><TEN.value>0.000</TEN.value></description></head>
+</bml>
+request no-time
+<bml composition="blend">
+<head id="h_0" lexeme="Nod_Big" start="1.000" end="1.000"><description priority="1" type="gretabml"><reference>Nod_Big</reference><intensity>1.000</intensity><SPC.value>1.000</SPC.value><TMP.value>1.000</TMP.value><FLD.value>1.000</FLD.value><PWR.value>0.800</PWR.value><REP.value>0.000</REP.value><OPN.value>0.000</OPN.value><TEN.value>0.000</TEN.value></description></head>
+</bml>
 request in-a-row
 <bml composition="blend">
 <head id="h_0" lexeme="ShakeLeftUpRight" start="0.200" end="1.000"><description priority="1" type="gretabml"><reference>ShakeLeftUpRight</reference><intensity>0.600</intensity><SPC.value>1.000</SPC.value><TMP.value>-0.700</TMP.value><FLD.value>0.000</FLD.value><PWR.value>0.200</PWR.value><REP.value>-0.100</REP.value><OPN.value>0.000</OPN.value><TEN.value>0.000</TEN.value></description></head>

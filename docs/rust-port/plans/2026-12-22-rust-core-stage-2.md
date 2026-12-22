@@ -187,21 +187,27 @@ checking.
   `pub struct TorsoPose { pub sagittal: Angle, pub vertical: Angle, pub lateral: Angle, pub rotations: Vec<(JointId,
   Quat)>, pub pwr: f64 }`; `Keyframe` gets `pub part: Part`, `pub enum Part { None, Head(HeadPose), Torso(TorsoPose),
   Hand(HandPose) }` (`HandPose`: Task 5);
-  `pub struct Libraries { pub gestuary: Gestuary, pub heads: SpineLibrary, pub torsos: SpineLibrary }` (`Default`,
-  `Clone`); `Realizer::new(now: f64, libraries: Libraries)`; `Character::libraries` replaces `Character::gestuary`.
-- `Realizer` keeps the head's and the torso's default position across requests.
+  `pub struct Libraries { pub gestuary: Gestuary, pub heads: SpineLibrary, pub torsos: SpineLibrary, pub head_turns:
+  Intervals }` (`Default`, `Clone`); `Realizer::new(now: f64, libraries: Libraries)`; `Character::libraries` replaces
+  `Character::gestuary`; `Realized::keyframes`, in time order (the function `keyframes` is private now).
+- `Realizer` keeps the torso's default position across requests. The head's is always at rest, since every head ends
+  there (a gaze that is a shift, which the planner never makes, would change it): not kept.
 
-- [ ] **Step 1:** Refactor commit, no behaviour change: `Libraries`; the generators run in Java's order (gesture, speech,
+- [x] **Step 1:** Refactor commit, no behaviour change: `Libraries`; the generators run in Java's order (gesture, speech,
   head, laugh, torso, then eyes and face). Existing tests pass unchanged except the constructor's argument.
-- [ ] **Step 2:** Tests, on whole sessions so that the default positions carry over: `head_keyframes_match_java` and
+- [x] **Step 2:** Tests, on whole sessions so that the default positions carry over: `head_keyframes_match_java` and
   `torso_keyframes_match_java` (`pass1`–`pass3`: order, id, offset, values, PWR; the FML with a gaze, 07 and 15, wait
   for Task 5); `sweep_heads_and_torsos`; `limit_jumps_above_one` (1.0 → 1.0, 1.01 → 1.101);
   `unknown_head_rests` (a reference and a lexeme in no library: two keyframes, at its start and end, with the default
   position); `unknown_torso_is_left_out` (no torso keyframe, the others as without it, and 04 after it as in
   `pass2`). They fail: no values.
-- [ ] **Step 3:** Implement `SignalFiller`'s head and torso, `SpineSignal.schedulePhases` with the `float` casts of
+- [x] **Step 3:** Implement `SignalFiller`'s head and torso, `SpineSignal.schedulePhases` with the `float` casts of
   `timeBeetween`, then the two generators (`addMovement`, `limit`; the copies lose their PWR).
-- [ ] **Step 4:** Tests pass; commit `feat(greta-core): values of the head and torso keyframes`, push.
+- Added while doing it: a recorded session `spines` (10 requests) for what the recorded requests do not have: heads that
+  overlap, repeat, share their end or last no time, and torsos with angles. The tests are one per session
+  (`recorded_…`, `…_of_the_lexicon_…`, `overlapping_heads_and_turned_torsos_match_java`), heads and torsos together, so
+  that their order counts too. A torso with a `<Collapse>` is refused: no lexicon names one.
+- [x] **Step 4:** Tests pass; commit `feat(greta-core): values of the head and torso keyframes`, push.
 
 ### Task 5: Gaze and gesture keyframes
 

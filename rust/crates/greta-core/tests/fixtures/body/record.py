@@ -122,6 +122,8 @@ def spines():
         "crossing": [("head", "LeftTurnUpward", 1.0, 3.2, 16), ("head", "RightTurnDownwardLeftTilt", 0.3, 2.0, 6)],
         "repeated": [("head", "Nod_Big", 0.2, 6.2, 16), ("head", "LeftTilt", 1.0, 2.0, 6)],
         "by-lexeme": [("head", "TILT", 0.1, 5.1, 16), ("head", "SHAKE", 0.1, 5.1, 3)],
+        "same-end": [("head", "LeftTilt", 1.0, 3.0, 6), ("head", "Nod_Big", 0.2, 3.0, 16)],
+        "no-time": [("head", "Nod_Big", 1.0, 1.0, 16)],
         "in-a-row": [("head", "ShakeLeftUpRight", 0.2, 1.0, 1), ("head", "shakerightdownleft", 1.0, 4.0, 16)],
         "torso-angles": [("torso", "LinearForwardBackwardSwing", 0.2, 1.2, 0), ("torso", "You", 1.5, 2.0, 1)],
         "torso-carried": [("torso", "LinearRLLateralSwing", 0.2, 1.0, 2), ("torso", "LinearRLVerticalSwing", 1.0, 2.0, 5),

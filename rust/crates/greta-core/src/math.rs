@@ -122,9 +122,14 @@ impl Quat {
         .normalized()
     }
 
-    /// `fromEulerXYZByAngle`: roll (X), pitch (Y) and yaw (Z), applied in this order around fixed axes.
+    /// `fromEulerXYZByAngle`: `from_euler_xyz_radians`, in degrees.
     pub fn from_euler_xyz(degrees: [f32; 3]) -> Quat {
-        let [r, p, y] = degrees.map(|angle| to_radians(f64::from(angle)) / 2.0);
+        Quat::from_euler_xyz_radians(degrees.map(|angle| to_radians(f64::from(angle))))
+    }
+
+    /// `fromEulerXYZ`: roll (X), pitch (Y) and yaw (Z), applied in this order around fixed axes.
+    pub fn from_euler_xyz_radians(radians: [f64; 3]) -> Quat {
+        let [r, p, y] = radians.map(|angle| angle / 2.0);
         let (sin_r, cos_r) = (r.sin(), r.cos());
         let (sin_p, cos_p) = (p.sin(), p.cos());
         let (sin_y, cos_y) = (y.sin(), y.cos());
@@ -247,6 +252,12 @@ impl Quat {
             y: pitch,
             z: (2.0 * (w * z + x * y)).atan2(1.0 - 2.0 * (y * y + z * z)),
         }
+    }
+
+    /// By how much a unit quaternion turns, radians from 0 to π.
+    pub fn angle(self) -> f64 {
+        let angle = 2.0 * self.w.acos();
+        if angle <= PI { angle } else { 2.0 * PI - angle }
     }
 
     fn dot(self, other: Quat) -> f64 {

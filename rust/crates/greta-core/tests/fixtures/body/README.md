@@ -22,7 +22,7 @@ otherwise.
 | `pass1`, `pass2`, `pass3` | 16 each | 1882, 1880, 1880 | the 48 recorded BML of `../java/` |
 | `half` | 16 | 1870 | pass 2, 20 ms into a frame (known bug 1 of `animation-keyframe-performer.md`) |
 | `sweep` | 173 | 11973 | every gesture (173), head (38) and torso (29) that `lexicon_Camille.xml` names and a library has, one of each per request; times, SPC, TMP, FLD, PWR and REP go through fixed lists, which reach the five ease functions. Only every 5th frame is kept |
-| `spines` | 8 | 645 | heads that overlap, add up to more than 1, repeat, or are found by their lexeme; torsos with angles, which the next torso starts from. No recorded request has any of these. Only every 5th frame is kept |
+| `spines` | 10 | 716 | heads that overlap, add up to more than 1, repeat, or are found by their lexeme; a head that lasts no time, which gives no frame; torsos with angles, which the next torso starts from. No recorded request has any of these. Only every 5th frame is kept |
 | `unknown-head` | 1 | 64 | 03 with a head that no library has |
 | `unknown-torso` | 2 | — | 03 with a torso that no library has, then 04: Java throws for both (known bug 8 of `behavior-realizer-body.md`, which the port fixes) |
 | `two-gestures` | 1 | 186 | the gestures of 04 and 05 in one request, the second starting 0.65 s after the end of the first |

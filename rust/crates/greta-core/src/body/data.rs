@@ -158,7 +158,7 @@ fn read_hand_shapes(root: Node) -> Result<HashMap<String, [Fingers; 2]>, String>
 }
 
 /// How far the head or the torso turns each way, degrees (`HeadIntervals`, `TorsoIntervals`: the `<max>`).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Intervals {
     pub forward: f64,
     pub backward: f64,

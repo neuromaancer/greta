@@ -2,11 +2,12 @@
 //! of `tests/fixtures/body/math.tsv`, computed by Greta's own classes.
 
 use std::collections::BTreeMap;
+use std::f64::consts::PI;
 
 use greta_core::math::{Quat, Vec3};
 
-/// Java's and Rust's `sin`, `cos`, `acos`, `asin` and `atan2` may differ in the last bit; the methods without them, made
-/// of `+ − × ÷ √`, may not differ at all.
+/// Java's and Rust's `sin`, `cos`, `acos`, `asin` and `atan2` may differ in the last bit; the methods without them,
+/// made of `+ − × ÷ √`, may not differ at all.
 const TOLERANCE: f64 = 1e-12;
 const EXACT: [&str; 3] = ["from_bases", "inverse", "mul"];
 
@@ -29,6 +30,20 @@ fn quat(q: &[f64]) -> Quat {
 
 fn numbers(text: &str) -> Vec<f64> {
     text.split(' ').map(|n| n.parse().unwrap()).collect()
+}
+
+/// The shorter way round, whatever the sign of the quaternion.
+#[test]
+fn angle_is_at_most_a_half_turn() {
+    let axis = vec3(&[1.0, 2.0, -2.0]);
+    for (turn, angle) in [(0.0, 0.0), (1.0, 1.0), (5.0, 2.0 * PI - 5.0)] {
+        let q = Quat::from_axis_angle(axis, turn);
+        assert!(
+            (q.angle() - angle).abs() < TOLERANCE,
+            "{turn}: {}",
+            q.angle()
+        );
+    }
 }
 
 #[test]

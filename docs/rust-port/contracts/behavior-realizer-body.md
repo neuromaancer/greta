@@ -45,11 +45,16 @@ stable sort by offset (`:153`); eyes and face; sort again (`:171`); shift by the
    blended with the value interpolated at its time, and each existing keyframe inside it is blended with the movement
    interpolated there. `SpineDirection` add/multiply: `S/signals/SpineDirection.java:84-123`.
 5. `limit`: a value above 1 becomes `1 + value/10` (`:306-310`).
-6. The last keyframe is the **default position of the next request** (`:128`, `:159-163`).
+6. The last keyframe is the **default position of the next request** (`:128`, `:159-163`). It is always at rest: every
+   non-shift ends in a zero phase, and so does a gaze that is not a gaze shift.
 
 Parameters are lost on the way: the copy constructor of `HeadKeyframe` copies no expressivity
 (`S/keyframes/HeadKeyframe.java:63-72`), so every keyframe of steps 2 (start), 3 and 4 has PWR 0 and is interpolated
 linearly. All head keyframes of the 48 recorded requests have PWR 0 (probe).
+
+A head whose reference (after its `=`) is no id of the library is looked up by its lexeme (`SignalFiller`,
+`HeadLibrary.findOneForLexeme`): `NOD` and `SHAKE` of Camille's lexicon. Several entries share these lexemes; the first
+in the order of Java's `HashMap` wins, `Nod_Big` and `ShakeRightLeft` (fixture `sweep`).
 
 **Phases of a head** (`S/signals/SpineSignal.java:234-385`, filled by `SignalFiller`): a zero phase `start`, the
 library's phases × repetitions, and, unless it is a shift, a zero phase `end`. Then:
@@ -191,7 +196,8 @@ see. The keyframes themselves are in no golden. The stage-1 fixtures
    give nothing after it: no audio, no frame, no `end`, one exception in the log per request). Only a restart helps.
    18 torso shapes of `lexicon_Camille.xml` are in this case, among others for the intentions
    `emotion-relief`, `emotion-panic_fear`, `emotion-embarrassment` and `turntaking-takethefloor`; no test FML draws one.
-   An unknown head has no phase either, but only gets its start and end keyframes at the default position (read).
+   An unknown head has no phase either, but only gets its start and end keyframes at the default position (fixture
+   `unknown-head`).
 
 ## Open questions / unverified
 

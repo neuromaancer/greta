@@ -5,7 +5,7 @@ mod common;
 
 use common::body::{Request, session};
 use common::camille;
-use greta_core::realizer::keyframes;
+use greta_core::realizer::Realizer;
 use greta_core::signals::Modality;
 
 const ALONE: [&str; 8] = [
@@ -55,7 +55,7 @@ fn body_fixtures_are_complete() {
         assert_eq!(names(&session(name)), recorded, "{name}");
     }
     assert_eq!(session("sweep").len(), 173);
-    assert_eq!(session("spines").len(), 8);
+    assert_eq!(session("spines").len(), 10);
     assert_eq!(names(&session("unknown-head")), ["unknown-head"]);
     assert_eq!(names(&session("unknown-torso")), ["unknown-torso", "04-2"]);
     assert_eq!(names(&session("two-gestures")), ["two-gestures"]);
@@ -77,7 +77,9 @@ fn body_fixtures_are_complete() {
                 "{at}"
             );
             assert_eq!(request.extent.is_none(), empty, "{at}");
-            assert_eq!(request.frame_count == 0, empty, "{at}");
+            // Nor has a request that lasts no time any frame.
+            let no_frame = empty || request.name == "no-time";
+            assert_eq!(request.frame_count == 0, no_frame, "{at}");
             let every = if ["sweep", "spines"].contains(name) {
                 5
             } else {
@@ -100,7 +102,7 @@ fn body_fixtures_are_complete() {
                     .frames
                     .iter()
                     .any(|f| f.values.iter().any(Option::is_some)),
-                !request.keyframes.is_empty(),
+                !request.keyframes.is_empty() && !no_frame,
                 "{at}"
             );
         }
@@ -111,15 +113,17 @@ fn body_fixtures_are_complete() {
 /// keyframe that Java's realizer had. Not for the coarticulated gestures, nor for the gazes that lose their latency.
 #[test]
 fn signals_have_the_extent_of_java() {
-    let libraries = camille().libraries;
+    let mut realizer = Realizer::new(0.0, camille().libraries);
     let mut compared = 0;
     for name in ALONE {
         for request in session(name) {
             let Some((first, last)) = request.extent else {
                 continue;
             };
-            let offsets: Vec<f64> = keyframes(&request.signals, &libraries)
+            let offsets: Vec<f64> = realizer
+                .realize(&request.signals, request.clock)
                 .unwrap_or_else(|e| panic!("{name} {}: {e}", request.name))
+                .keyframes
                 .iter()
                 .map(|k| k.offset)
                 .collect();
@@ -135,7 +139,7 @@ fn signals_have_the_extent_of_java() {
             compared += 1;
         }
     }
-    assert_eq!(compared, 4 * 15 + 173 + 8 + 1 + 2);
+    assert_eq!(compared, 4 * 15 + 173 + 10 + 1 + 2);
 }
 
 /// A few values as they stand in the files.
