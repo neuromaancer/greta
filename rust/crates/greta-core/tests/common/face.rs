@@ -5,7 +5,7 @@ use greta_core::face::units::{ActionUnits, Side};
 use greta_core::signals::Signal;
 use greta_core::speech::{Phoneme, Sound};
 
-use super::body::{blocks, path, read, recorded, signals};
+use super::body::{blocks, path, read, recorded, request_line, signals};
 use super::number;
 
 /// The FAPs a frame has, slot 0 aside.
@@ -57,16 +57,18 @@ pub struct Request {
     pub clock: f64,
     /// Java's `absoluteStartTime`.
     pub start: f64,
-    /// From the BML, with what it cannot carry put back: the name of a gaze, the TMP of a face, the start of 12's
+    /// How it joins the ones before: `blend`, `append` or `replace`.
+    pub mode: String,
+    /// None for `rest`, what a cancel plays, which Java makes without a BML. From the BML, with what it cannot carry put back: the name of a gaze, the TMP of a face, the start of 12's
     /// second speech. A speech has no audio.
     pub signals: Vec<Signal>,
     /// Per speech, its offset and its phonemes: type and seconds.
     pub phonemes: Vec<(f64, Vec<(String, f64)>)>,
     /// The keyframes of the action units, in Java's order.
     pub keys: Vec<(f64, Units)>,
-    /// The frames of the Simple AU Performer; empty in `stream`.
+    /// The frames of the Simple AU Performer; empty in `stream` and `modes`.
     pub face: Vec<ParamFrame>,
-    /// The frames of the Lip Model, per speech; empty in `stream`.
+    /// The frames of the Lip Model, per speech; empty in `stream` and `modes`.
     pub lips: Vec<Vec<ParamFrame>>,
 }
 
@@ -95,19 +97,19 @@ pub fn session(name: &str) -> Vec<Request> {
     requests
 }
 
-/// The requests of `stream`, and what the lip blender gave out, each frame with the request it was sent for; `None`
+/// The requests of `stream` or `modes`, and what the lip blender gave out, each frame with the request it was sent for; `None`
 /// when Java made up an id.
-pub fn stream() -> (Vec<Request>, Vec<(Option<String>, ParamFrame)>) {
+pub fn stream(name: &str) -> (Vec<Request>, Vec<(Option<String>, ParamFrame)>) {
     let mut reader = FrameReader::default();
     let mut id = None;
     let mut frames = Vec::new();
-    for line in read("face/stream.fap").lines() {
+    for line in read(&format!("face/{name}.fap")).lines() {
         match line.strip_prefix("out ") {
             Some(request) => id = (request != "-").then(|| request.to_string()),
             None => frames.extend(reader.read(line).map(|frame| (id.clone(), frame))),
         }
     }
-    (keys("stream"), frames)
+    (keys(name), frames)
 }
 
 /// The requests of `<session>.keys`, still without frames.
@@ -119,18 +121,17 @@ fn keys(name: &str) -> Vec<Request> {
     blocks(&read(&format!("face/{name}.keys")))
         .into_iter()
         .map(|(header, lines)| {
-            let [request, clock, start] = header.as_slice() else {
-                panic!("{name}: {header:?}");
-            };
+            let ([request, clock, start], mode) = request_line(&header);
             let bml = match own.iter().find(|(header, _)| header[0] == *request) {
                 Some((_, lines)) => lines.join("\n"),
-                None if without_bml => String::new(),
+                None if without_bml || request == "rest" => String::new(),
                 None => recorded(request),
             };
             let mut request = Request {
                 name: request.clone(),
                 clock: number(clock),
                 start: number(start),
+                mode: mode.to_string(),
                 signals: signals(&bml),
                 phonemes: Vec::new(),
                 keys: Vec::new(),

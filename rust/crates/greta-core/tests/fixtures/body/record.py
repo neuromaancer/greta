@@ -182,8 +182,33 @@ def two_gestures():
     return [("two-gestures", INTO_FRAME, together([first, second]))]
 
 
+def modes():
+    """The sessions of a request that does not blend with the one before it. "rest" is what a cancel plays, in place of a
+    BML. One JVM per session: OVERLAP changes the hold of later HALTs (known bug 6 of cancel-and-composition.md)."""
+    def first(name):
+        return name, INTO_FRAME, recorded(name)
+
+    def then(name, when, mode):
+        return name, when, recorded(name), mode
+
+    def brief(mode):
+        return "brief", "+1", together(
+            [signal("gesture", "g_0", "iconic=TouchHands", (("ready", 0.05), ("relax", 0.35)), 0)]), mode
+
+    return {
+        "rest": ([("rest", INTO_FRAME, "rest"), first("04-2"), ("rest", "+1", "rest", "replace")], 1),
+        "append": ([first("04-2"), then("05-2", "+1", "append"), then("03-2", "+0.2", "append")], 1),
+        "replace": ([first("04-2"), then("05-2", "+1", "replace"), first("07-2"), then("04-2", "+1.2", "replace"),
+                     first("05-2"), brief("replace")], 1),
+        "halt": ([first("04-2"), then("05-2", "+1", "halt"), first("05-2"), brief("halt"),
+                  first("07-2"), then("04-2", "+1.2", "halt")], 1),
+        "overlap": ([first("04-2"), then("05-2", "+1", "overlap"), first("05-2"), brief("overlap")], 1),
+    }
+
+
 def sessions():
-    """{session: (requests, every)}; a request is (name, when it starts, BML); only each `every`th frame is kept."""
+    """{session: (requests, every)}; a request is (name, when it starts, BML), and its mode if it is not `blend`; only
+    each `every`th frame is kept."""
     pointing = recorded("03-2")
     head = replaced(pointing, ("<reference>Nod_Big<", "<reference>no_such_head<"),
                     ('lexeme="NOD"', 'lexeme="no_such_head"'))
@@ -204,6 +229,7 @@ def sessions():
         "overlap-gestures": ([("04-2", INTO_FRAME, recorded("04-2")), ("05-2", "+1", recorded("05-2"))], 1),
         "overlap-gaze": ([("07-2", INTO_FRAME, recorded("07-2")), ("07-2", "+3.4", recorded("07-2")),
                           ("15-2", INTO_FRAME, recorded("15-2"))], 1),
+        **modes(),
     }
 
 
@@ -235,17 +261,18 @@ def record(chosen):
             if chosen and name not in chosen:
                 continue
             listing = []
-            for i, (request, when, bml) in enumerate(requests):
+            for i, (request, when, bml, *mode) in enumerate(requests):
                 (tmp / f"{i}.bml").write_text(bml, encoding="utf-8")
-                listing.append(f"{request}\t{when}\t{tmp / f'{i}.bml'}\n")
+                listing.append(f"{request}\t{when}\t{'rest' if bml == 'rest' else tmp / f'{i}.bml'}\t"
+                               f"{mode[0] if mode else 'blend'}\n")
             (tmp / "list").write_text("".join(listing), encoding="utf-8")
             said = probe("session", str(tmp / "list"), str(HERE / name), str(every))
             if name == "sweep" and "There is no entry" in said:
                 sys.exit("the sweep has a shape that no library has")
-            made = [(request, bml) for request, _, bml in requests
-                    if not (HERE.parent / "java" / f"{request}.json").exists()]
+            made = {request: bml for request, _, bml, *_ in requests
+                    if bml != "rest" and not (HERE.parent / "java" / f"{request}.json").exists()}
             if made:
-                text = "".join(f"request {request}\n{bml.strip()}\n" for request, bml in made)
+                text = "".join(f"request {request}\n{bml.strip()}\n" for request, bml in made.items())
                 (HERE / f"{name}.bml").write_text(text, encoding="utf-8", newline="\n")
             print(name, len(requests), "requests")
 

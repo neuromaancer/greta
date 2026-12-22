@@ -15,7 +15,7 @@ identical files. The result on Linux and Windows is **unverified**.
 ## Sessions
 
 Each request starts 13 ms into a 40 ms frame, one second or more after the end of the previous one, unless told
-otherwise. Except in `stream`, each has an empty timeline to itself: its frames are what it gives alone.
+otherwise. Except in `stream` and `modes`, each has an empty timeline to itself: its frames are what it gives alone.
 
 | Session | Requests | Face, lip frames | Content |
 |---|---|---|---|
@@ -26,6 +26,7 @@ otherwise. Except in `stream`, each has an empty timeline to itself: its frames 
 | `phonemes` | 21 | —; 1604 | no BML: all 256 ordered pairs of the 16 types of phoneme that a viseme can give, in 8 requests; 8 random lists; a consonant and a vowel, a single vowel, a list without pauses, one that ends in two, one of pauses only |
 | `tension` | 21 | —; 1604 | `phonemes` with the lip tension of `default.ini` (50 above, 70 below) instead of Camille's (0, 0) |
 | `stream` | 8 | 764 blended | the whole chain in one timeline: 07; 08 one second later; 15, 16, the laugh of 10 and a `joy` without speech, each once the one before is over; 12, and 03 three seconds later, during its second sentence |
+| `modes` | 10 | 906 blended | as `stream`, with requests that do not blend: 14, 02 two seconds later, `replace`; 08, 15 one second later, `replace`; 07, 03 one second later, `append`; `joy`, `surprise` one second later, `replace`; `joy`, and one second later what a cancel plays (`rest`), `replace` |
 
 44 requests of `names` have only empty keyframes: the 41 faces that the library does not have, and the entries without
 action units (`neutral`, twice, and `embarrassment_signal_9`). The 11 gazes without an entry look straight ahead: AU 61
@@ -38,8 +39,9 @@ of the 48 recorded speeches the last phoneme has a negative duration: Azure give
 ## Files
 
 Text, LF. In each, `request <name> <clock> <start>` begins a request: Greta's clock when the realizer got it, and the
-`absoluteStartTime` it chose, in seconds. Numbers are written by Java's `Double.toString`, so nothing is rounded. Times
-are relative to `start` (off by the rounding of `start + offset`, up to 1e-13).
+`absoluteStartTime` it chose, in seconds, then how it joins the one before, if not by `blend`. Numbers are written by
+Java's `Double.toString`, so nothing is rounded. Times are relative to `start` (off by the rounding of `start + offset`,
+up to 1e-13).
 
 - `<session>.bml`: `request <name>`, then the BML, for the requests that are not in `../java/`.
 - `<session>.keys`, in the order of Java's list:
@@ -51,8 +53,8 @@ are relative to `start` (off by the rounding of `start + offset`, up to 1e-13).
 - `<session>.fap`: `face`, then the frames of the Simple AU Performer; `lips`, then those of the Lip Model, one part per
   speech. In each part, `channels <c1> <c2> …` each time the set of channels changes, and a line `<number> <v1> <v2> …`
   per frame, with Java's absolute frame number. A frame that sets nothing has only its number.
-- `stream.fap`: what the Lip Blender gives out, one frame per number, without `request` lines: `out <request>` each time
-  the id changes (`-` for an id that Java makes up, `AU Interpolation`), then the frames as above.
+- `stream.fap`, `modes.fap`: what the Lip Blender gives out, one frame per number, without `request` lines: `out
+  <request>` each time the id changes (`-` for an id that Java makes up, `AU Interpolation`), then the frames as above.
 - `data.tsv`, tab-separated: `expression <name> <unit><r|l>=<intensity> …` for each entry of the face library;
   `unit <n><r|l> <value> <fap>=<value> …`: the FAPs of each action unit 1 to 64 and side, at 1000, 333 and 2500.
 - `timeline.tsv`: 40 random scripts on `AUAPFrameInterpolator`, read 4 frames ahead of the clock: `script <n>`, then in

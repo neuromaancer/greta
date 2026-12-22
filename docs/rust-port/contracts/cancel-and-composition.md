@@ -40,7 +40,9 @@ In this order (`C:152-180`), within 4 to 17 ms of the message (observed, 12 canc
    (`F/FaceKeyframePerformer.java:225-232`), face frames waiting in the Lip Blender (`LB:196-204`). The lips are not:
    the Lip Model has no cancel.
 2. **A new request `cancel-<id>`** goes to the Realizer: the character's rest pose (`rest_pose`), in `replace` mode. It
-   lasts 0.80 s. Being a `replace`, it ends **every** request, not only the cancelled one (next section).
+   lasts 0.7986 s: both hands at rest at 0, 0.3993 and 0.7986 s, with FLD and PWR 0 (recorded,
+   `tests/fixtures/body/rest.kf`). Being a `replace`, it ends **every** request, not only the cancelled one (next
+   section).
 3. **The local audio** of the MPEG4 Animatable ends. Nothing is sent on the bus.
 
 | | After a cancel (observed) |
@@ -193,7 +195,5 @@ The maintainer accepted every answer proposed:
 
 ## Unverified
 
-- The keyframes of the rest gesture (times, number): only its length, from the Realizer's log, and its frames were seen.
-  To record with the probe of stage 2 before writing its test.
 - `REPLAN` and an empty `rest_pose`: read, not played.
 - What a cancel looks like in a viewer: no renderer in this configuration.

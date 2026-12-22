@@ -80,7 +80,7 @@ fn laugh() -> Realized {
 /// first request before the frame of its start, each other one after it.
 #[test]
 fn the_stream_is_javas() {
-    let (requests, java) = stream();
+    let (requests, java) = stream("stream");
     let (mut face, mut realizer) = (face(), realizer());
     let mut rust = Frames::new();
     let mut next = (requests[0].clock * 25.0) as i32;

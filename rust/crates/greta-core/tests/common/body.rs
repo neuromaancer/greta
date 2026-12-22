@@ -16,7 +16,9 @@ pub struct Request {
     pub clock: f64,
     /// Java's `absoluteStartTime`; the clock when it threw.
     pub start: f64,
-    /// From the BML, so with its rounded times and expressivity, as Java had them. A speech has no audio, and no
+    /// How it joins the ones before: `blend`, `append`, `replace`, `halt` or `overlap`.
+    pub mode: String,
+    /// None for `rest`, what a cancel plays, which Java makes without a BML. From the BML, so with its rounded times and expressivity, as Java had them. A speech has no audio, and no
     /// start (0): the second one of 12 starts at `s1:end+0.3`, which nothing here resolves.
     pub signals: Vec<Signal>,
     pub throws: bool,
@@ -42,11 +44,10 @@ pub fn session(name: &str) -> Vec<Request> {
         .zip(&frames)
         .map(|((header, keyframes), (same, frames))| {
             assert_eq!(header, same, "{name}");
-            let [request, clock, start] = header.as_slice() else {
-                panic!("{name}: {header:?}");
-            };
+            let ([request, clock, start], mode) = request_line(header);
             let bml = match own.iter().find(|(header, _)| header[0] == *request) {
                 Some((_, lines)) => lines.join("\n"),
+                None if request == "rest" => String::new(),
                 None => recorded(request),
             };
             let throws = keyframes.iter().any(|l| l.starts_with("throws "));
@@ -55,6 +56,7 @@ pub fn session(name: &str) -> Vec<Request> {
                 name: request.clone(),
                 clock,
                 start: if throws { clock } else { number(start) },
+                mode: mode.to_string(),
                 signals: signals(&bml),
                 throws,
                 extent: None,
@@ -98,6 +100,15 @@ pub fn blocks(text: &str) -> Vec<(Vec<String>, Vec<String>)> {
         }
     }
     blocks
+}
+
+/// Name, clock and start of a request, and its mode, which is left out when it is `blend`.
+pub fn request_line(words: &[String]) -> ([&String; 3], &str) {
+    match words {
+        [name, clock, start] => ([name, clock, start], "blend"),
+        [name, clock, start, mode] => ([name, clock, start], mode),
+        _ => panic!("request {words:?}"),
+    }
 }
 
 fn read_frames(lines: &[String], request: &mut Request) {

@@ -23,6 +23,7 @@ import greta.core.signals.FaceSignal;
 import greta.core.signals.GazeSignal;
 import greta.core.signals.Signal;
 import greta.core.signals.SpeechSignal;
+import greta.core.signals.gesture.GestureSignal;
 import greta.core.util.CharacterManager;
 import greta.core.util.IniManager;
 import greta.core.util.Mode;
@@ -44,6 +45,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -57,10 +59,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * SimpleAUPerformer, LipModel → LipBlender, with a hand-driven clock and no port. Started by record.py, from bin/; the
  * formats are in README.md.
  *
- *   FaceProbe session LIST OUT   the requests of LIST, each on its own, one per line: name, tab, when, tab, BML file or
- *                                "-", tab, file of additions; "when" is "@ms" (that many ms into a second, once the
- *                                previous request is over) or "+s" (s seconds after the start of the previous one).
- *                                Writes OUT.keys, OUT.fap
+ *   FaceProbe session LIST OUT   the requests of LIST, each on its own, one per line: name, tab, when, tab, BML file, or
+ *                                "rest" for what a cancel plays, or "-" for none, tab, file of additions, tab, mode
+ *                                (blend, append or replace, these two only in a stream); "when" is "@ms" (that many ms
+ *                                into a second, once the previous request is over) or "+s" (s seconds after the start
+ *                                of the previous one). Writes OUT.keys, OUT.fap
  *   FaceProbe tension LIST OUT   the same, with the lip tension of default.ini instead of the character's
  *   FaceProbe stream LIST OUT    the same requests one after the other in one timeline, through the lip blender
  *   FaceProbe timeline OUT       scripts on AUAPFrameInterpolator
@@ -197,16 +200,32 @@ public class FaceProbe {
 
     // ---- requests ----
 
+    /** What a cancel plays (CancelableFMLReceiver.cancelNow), with the character's REST_POSE. */
+    static List<Signal> restPose() {
+        GestureSignal rest = new GestureSignal("cancelRestPose");
+        rest.setReference("rest=along");
+        rest.getStart().setValue(0);
+        return new ArrayList<Signal>(Collections.<Signal>singletonList(rest));
+    }
+
+    static Mode mode(String name) {
+        Mode mode = BMLTranslator.getDefaultBMLMode();
+        mode.setCompositionType(name);
+        check(mode.getCompositionType().name().equals(name), "no mode " + name);
+        return mode;
+    }
+
     /** One request on its way through the realizer. */
     static class Request {
         final String name;
         final String when;
         final XMLTree bml;
+        final boolean rest;
         final List<String> additions;
         final ID id;
         double start;
         double end;
-        Mode mode = BMLTranslator.getDefaultBMLMode();
+        final Mode mode;
         List<Keyframe> keyframes = new ArrayList<Keyframe>();
 
         Request(String line) throws Exception {
@@ -215,9 +234,11 @@ public class FaceProbe {
             when = fields[1];
             XMLParser parser = XML.createParser();
             parser.setValidating(false);
-            bml = fields[2].equals("-") ? null : parser.parseBuffer(
+            rest = fields[2].equals("rest");
+            bml = rest || fields[2].equals("-") ? null : parser.parseBuffer(
                     new String(Files.readAllBytes(Paths.get(fields[2])), StandardCharsets.UTF_8));
             additions = Files.readAllLines(Paths.get(fields[3]), StandardCharsets.UTF_8);
+            mode = mode(fields[4]);
             id = IDProvider.createID(name);
         }
 
@@ -237,17 +258,14 @@ public class FaceProbe {
                     set.add(line);
                 }
             }
-            if (bml == null) {
+            if (bml == null && !rest) {
                 start = clock.now;
                 for (List<Phoneme> phonemes : spoken) {
                     keyframes.add(new PhonemSequence(name, phonemes, start));
                 }
                 end = start;
             } else {
-                if (bml.hasAttribute("composition")) {
-                    mode.setCompositionType(bml.getAttribute("composition"));
-                }
-                List<Signal> signals = BMLTranslator.BMLToSignals(bml, cm);
+                List<Signal> signals = rest ? restPose() : BMLTranslator.BMLToSignals(bml, cm);
                 int speeches = 0;
                 for (Signal signal : signals) {
                     if (signal instanceof SpeechSignal) {
@@ -281,8 +299,9 @@ public class FaceProbe {
                 start = realizer.start;
                 end = Math.max(realizer.end, start);
             }
-            check(mode.getCompositionType() == CompositionType.blend, name + ": not to be blended");
-            keys.add("request " + name + " " + clock.now + " " + start);
+            boolean blended = mode.getCompositionType() == CompositionType.blend;
+            keys.add("request " + name + " " + clock.now + " " + start
+                    + (blended ? "" : " " + mode.getCompositionType()));
             keys.addAll(set);
             for (Keyframe keyframe : keyframes) { // before the lip model, which adds pauses to the list it gets
                 double offset = keyframe.getOffset() - start;
@@ -410,6 +429,7 @@ public class FaceProbe {
             Request request = new Request(line);
             clock.now = request.clock(end, previous);
             previous = clock.now;
+            check(request.mode.getCompositionType() == CompositionType.blend, request.name + ": not to be blended");
             request.realize(realizer);
             end = request.end;
             fap.add("request " + request.name + " " + clock.now + " " + request.start);

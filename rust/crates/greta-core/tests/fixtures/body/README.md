@@ -30,6 +30,14 @@ otherwise.
 | `two-gestures` | 1 | 186 | the gestures of 04 and 05 in one request, the second starting 0.65 s after the end of the first |
 | `overlap-gestures` | 2 | 26 + 83 | 04, then 05 one second later |
 | `overlap-gaze` | 3 | 86 + 130 + 83 | 07, itself 3.4 s later while the neck is turned to the right, then 15 once all is over |
+| `rest` | 3 | 21; 26 + 20 | what a cancel plays, alone; then 04, and it again one second later, `replace` |
+| `append` | 3 | 83, 83, 64 | 04; 05 one second later and 03 0.2 s after that, both `append`: each starts when the one before ends |
+| `replace` | 6 | 26 + 83; 31 + 83; 26 + 19 | 04, 05 one second later; 07, 04 1.2 s later; 05, a gesture of 0.7 s (`brief`) one second later; the second of each `replace` |
+| `halt` | 6 | 26 + 83; 26 + 70; 31 + 83 | 04, 05 one second later; 05, `brief` one second later; 07, 04 1.2 s later; the second of each `replace` with the reaction HALT |
+| `overlap` | 4 | 26 + 83; 26 + 45 | the first two pairs of `halt`, with OVERLAP. A session of its own: OVERLAP changes the holds of later HALTs (known bug 6 of `cancel-and-composition.md`) |
+
+`rest` in the last sessions is the signal that `CancelableFMLReceiver.cancelNow` makes; nothing is removed first, as a
+cancel does (known bug 2 of `cancel-and-composition.md`).
 
 Left out of the sweep: the gestures of the category `rest`, which the port refuses, and the names of the lexicon that no
 library has.
@@ -37,8 +45,9 @@ library has.
 ## Files
 
 Text, LF. In each, `request <name> <clock> <start>` begins a request: Greta's clock when the realizer got it, and the
-`absoluteStartTime` it chose, in seconds. A request that made Java throw has `-` as start and the line
-`throws <exception>` instead of data. Numbers are written by Java's `Double.toString`, so nothing is rounded.
+`absoluteStartTime` it chose, in seconds, then how it joins the one before, if not by `blend`. A request that made Java
+throw has `-` as start and the line `throws <exception>` instead of data. Numbers are written by Java's
+`Double.toString`, so nothing is rounded.
 
 - `<session>.bml`: `request <name>`, then the BML, for the requests that are not in `../java/`.
 - `<session>.kf`: the body's keyframes in the order the performers get them, taken before the performer changes them;
@@ -52,26 +61,28 @@ Text, LF. In each, `request <name> <clock> <start>` begins a request: Greta's cl
   - the ids `gazegenerator_<n>` and `restgenerator_<n>` are written without their number, which counts the JVM's.
 - `<session>.bap`: `frames <count> every <k>`: how many frames Java gave out, and that every `k`th is here; then
   `channels <c1> <c2> …` each time the set of channels changes, and a line `<number> <v1> <v2> …` per frame, with Java's
-  absolute frame number. Channel 0 (`null_bap`) is never sent and left out. A frame that sets nothing has only its number.
+  absolute frame number. Channel 0 (`null_bap`) is never sent and left out. A frame that sets nothing has only its
+  number.
 - `math.tsv`: method, inputs, result, tab-separated, of `greta.core.util.math.Quaternion`: 50 seeded draws per method,
-  then identity, half turns and turns 0.001 rad from them, opposites, near and equal ends, `t` past 1, gimbal lock. The methods are named as in
-  `src/math.rs`; quaternions are `x y z w`, a basis is its three vectors, Euler angles go in as degrees (`float`) and come
-  out as radians.
+  then identity, half turns and turns 0.001 rad from them, opposites, near and equal ends, `t` past 1, gimbal lock. The
+  methods are named as in `src/math.rs`; quaternions are `x y z w`, a basis is its three vectors, Euler angles go in as
+  degrees (`float`) and come out as radians.
 - `ik.tsv`: `joint <name> <local position> <world position>` of the skeleton, then per arm 40 targets:
   `<left|right> <target> <openness> <loops> <shoulder> <elbow>`, `openness` already scaled as `ArmIKsolver` takes it,
   `loops` how many times it iterated (150 at most).
 - `data.tsv`: the character's data as the performer holds them: `joint <name> <BAP of X> <Y> <Z>` (`JointType`, 0 for an
   axis it does not have); `bone <name> <world position at rest>`; `head` and `torso` with their greatest angles in
-  degrees; `shape <name> <left|right> <joint>=<x>,<y>,<z>,<w>;…` for every shape of the character's file and the default's.
+  degrees; `shape <name> <left|right> <joint>=<x>,<y>,<z>,<w>;…` for every shape of the character's file and the
+  default's.
 
-The frames of a request are those Java gave out under its id. A request that overlaps the previous one has no frame for the
-moment it starts: the previous one's was already sent (`BodyAnimationBapBlender.java:106`).
+The frames of a request are those Java gave out under its id. A request that overlaps the previous one has no frame for
+the moment it starts: the previous one's was already sent (`BodyAnimationBapBlender.java:106`).
 
 ## Checked when recorded
 
-- **Against the goldens** (`--check-golden`): for the eight FML where pass 2 made the planner's choices of `tests/golden/`
-  (02, 03, 04, 05, 07, 09, 11, 13), every value and every mask is equal. 03 and 04 have one frame less than their golden, which
-  repeats its last frame: both requests last a whole number of frames, and then the rounding of `start + n · 0.04` decides
-  whether Java gives one more.
-- **Against the stage-1 port** (`tests/body_fixtures.rs`): its timing gives the first and the last keyframe of `extent` for all
-  the requests it is meant for, the 173 of the sweep included.
+- **Against the goldens** (`--check-golden`): for the eight FML where pass 2 made the planner's choices of
+  `tests/golden/` (02, 03, 04, 05, 07, 09, 11, 13), every value and every mask is equal. 03 and 04 have one frame less
+  than their golden, which repeats its last frame: both requests last a whole number of frames, and then the rounding of
+  `start + n · 0.04` decides whether Java gives one more.
+- **Against the stage-1 port** (`tests/body_fixtures.rs`): its timing gives the first and the last keyframe of `extent`
+  for all the requests it is meant for, the 173 of the sweep included.

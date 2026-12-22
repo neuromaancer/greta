@@ -23,12 +23,14 @@ import greta.core.repositories.TorsoIntervals;
 import greta.core.signals.BMLTranslator;
 import greta.core.signals.Signal;
 import greta.core.signals.SpineDirection;
+import greta.core.signals.gesture.GestureSignal;
 import greta.core.signals.gesture.Hand;
 import greta.core.signals.gesture.UniformPosition;
 import greta.core.util.CharacterManager;
 import greta.core.util.IniManager;
 import greta.core.util.Mode;
 import greta.core.util.enums.Side;
+import greta.core.util.enums.interruptions.ReactionType;
 import greta.core.util.environment.Environment;
 import greta.core.util.id.ID;
 import greta.core.util.id.IDProvider;
@@ -60,10 +62,11 @@ import java.util.TreeSet;
  * Animatable (which the gaze reads the neck from), with a hand-driven clock and no port. Started by record.py, from
  * bin/; the formats are in README.md.
  *
- *   BodyProbe session LIST OUT EVERY   the requests of LIST, one per line: name, tab, when, tab, BML file; "when" is
- *                                      "@ms" (that many ms into a second, once the previous request is over) or
- *                                      "+s" (s seconds after the start of the previous one). Writes OUT.kf, OUT.bap
- *                                      (each EVERYth frame of a request)
+ *   BodyProbe session LIST OUT EVERY   the requests of LIST, one per line: name, tab, when, tab, BML file or
+ *                                      "rest" for what a cancel plays, tab, mode; "when" is "@ms" (that many ms into a
+ *                                      second, once the previous request is over) or "+s" (s seconds after the clock of
+ *                                      the previous one); the mode is blend, append, replace, halt or overlap. Writes
+ *                                      OUT.kf, OUT.bap (each EVERYth frame of a request)
  *   BodyProbe math OUT                 the quaternion methods of the body path
  *   BodyProbe ik OUT                   the arm IK, on the character's skeleton
  *   BodyProbe data OUT                 the character's data files as Greta reads them, and the joints' BAP channels
@@ -128,6 +131,7 @@ public class BodyProbe {
 
     static class Request {
         String name;
+        String mode;
         double clock;
         double start;
         String thrown;
@@ -230,6 +234,7 @@ public class BodyProbe {
             String[] fields = line.split("\t");
             Request request = new Request();
             request.name = fields[0];
+            request.mode = fields[3];
             if (fields[1].startsWith("@")) {
                 advance(end + 1, clock, body);
                 request.clock = Math.floor(end) + 2 + Double.parseDouble(fields[1].substring(1)) / 1000;
@@ -238,15 +243,17 @@ public class BodyProbe {
             }
             advance(request.clock, clock, body);
             previous = request.clock;
-            XMLParser parser = XML.createParser();
-            parser.setValidating(false);
-            XMLTree bml = parser.parseBuffer(
-                    new String(Files.readAllBytes(Paths.get(fields[2])), StandardCharsets.UTF_8));
-            Mode mode = BMLTranslator.getDefaultBMLMode();
-            if (bml.hasAttribute("composition")) {
-                mode.setCompositionType(bml.getAttribute("composition"));
+            Mode mode = mode(request.mode);
+            List<Signal> signals;
+            if (fields[2].equals("rest")) {
+                signals = restPose();
+            } else {
+                XMLParser parser = XML.createParser();
+                parser.setValidating(false);
+                XMLTree bml = parser.parseBuffer(
+                        new String(Files.readAllBytes(Paths.get(fields[2])), StandardCharsets.UTF_8));
+                signals = BMLTranslator.BMLToSignals(bml, cm);
             }
-            List<Signal> signals = BMLTranslator.BMLToSignals(bml, cm);
             ID id = IDProvider.createID("probe");
             byId.put(id, request);
             current[0] = request;
@@ -256,6 +263,9 @@ public class BodyProbe {
                 request.start = realizer.start;
                 check(!Double.isNaN(request.start), request.name + ": no start");
                 end = Math.max(end, realizer.end);
+                if (mode.getReactionType() != ReactionType.NONE) { // its frames may go on after its last keyframe
+                    end = Math.max(end, lastFrame(body) / 25.0);
+                }
             } catch (RuntimeException e) {
                 request.thrown = e.getClass().getName();
                 end = Math.max(end, request.clock);
@@ -268,15 +278,16 @@ public class BodyProbe {
         List<String> bap = new ArrayList<String>();
         for (Request request : requests) {
             String head = "request " + request.name + " " + request.clock + " ";
+            String mode = request.mode.equals("blend") ? "" : " " + request.mode;
             if (request.thrown != null) {
                 check(request.frames.isEmpty() && request.keyframes.isEmpty(), request.name + ": threw, but gave data");
-                kf.add(head + "-");
+                kf.add(head + "-" + mode);
                 kf.add("throws " + request.thrown);
-                bap.add(head + "-");
+                bap.add(head + "-" + mode);
                 bap.add("throws " + request.thrown);
                 continue;
             }
-            kf.add(head + request.start);
+            kf.add(head + request.start + mode);
             if (request.extent != null) {
                 kf.add("extent\t" + (request.extent[0] - request.start) + "\t"
                         + (request.extent[1] - request.start));
@@ -284,7 +295,7 @@ public class BodyProbe {
             for (Row row : request.keyframes) {
                 kf.add(row.kind + "\t" + (row.time - request.start) + "\t" + row.rest);
             }
-            bap.add(head + request.start);
+            bap.add(head + request.start + mode);
             bap.add("frames " + request.frames.size() + " every " + every);
             String channels = null;
             for (int i = 0; i < request.frames.size(); i += every) {
@@ -308,15 +319,45 @@ public class BodyProbe {
         write(out + ".bap", bap);
     }
 
+    /** What a cancel plays (CancelableFMLReceiver.cancelNow), with the character's REST_POSE. */
+    static List<Signal> restPose() {
+        GestureSignal rest = new GestureSignal("cancelRestPose");
+        rest.setReference("rest=along");
+        rest.getStart().setValue(0);
+        return new ArrayList<Signal>(Collections.<Signal>singletonList(rest));
+    }
+
+    /** `blend`, `append`, `replace`, or a reaction, which only `replace` has. */
+    static Mode mode(String name) {
+        Mode mode = BMLTranslator.getDefaultBMLMode();
+        boolean reacts = name.equals("halt") || name.equals("overlap");
+        mode.setCompositionType(reacts ? "replace" : name);
+        mode.setReactionType(reacts ? name : "none");
+        check(reacts || mode.getCompositionType().name().equals(name), "no mode " + name);
+        return mode;
+    }
+
+    @SuppressWarnings("unchecked")
+    static SortedMap<Integer, ID> waiting(AnimationKeyframePerformer body) throws Exception {
+        Object blender = field(AnimationKeyframePerformer.class, "be").get(body);
+        return (SortedMap<Integer, ID>) field(blender.getClass(), "requestIds").get(blender);
+    }
+
+    /** The number of the last frame that waits; the clock stands still, so none is taken meanwhile. */
+    static int lastFrame(AnimationKeyframePerformer body) throws Exception {
+        synchronized (field(AnimationKeyframePerformer.class, "be").get(body)) {
+            return waiting(body).lastKey();
+        }
+    }
+
     /**
      * Moves the clock to `to` and waits until the blender has given out every frame due by then. It looks and sends
      * under its own lock (BodyAnimationBapBlender.run), so what is not in its map any more has been received.
      */
-    @SuppressWarnings("unchecked")
     static void advance(double to, Clock clock, AnimationKeyframePerformer body) throws Exception {
         clock.now = Math.max(clock.now, to);
         Object blender = field(AnimationKeyframePerformer.class, "be").get(body);
-        SortedMap<Integer, ID> waiting = (SortedMap<Integer, ID>) field(blender.getClass(), "requestIds").get(blender);
+        SortedMap<Integer, ID> waiting = waiting(body);
         while (true) {
             synchronized (blender) {
                 if (waiting.headMap(Timer.getCurrentFrameNumber() + 1).isEmpty()) {

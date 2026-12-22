@@ -190,8 +190,32 @@ def stream(recordings):
     ]
 
 
+def modes(recordings):
+    """Requests that do not blend with the one before them. "rest" is what a cancel plays, in place of a BML. Each
+    `replace` that speaks does so at once, and none comes over a sentence without speaking: there Java's lips go on
+    (known bug 1 of cancel-and-composition.md)."""
+    def then(request, when, mode):
+        name, _, bml, more = request
+        return name, when, bml, more, mode
+
+    joy = made("joy", face("faceexp=joy", 0.2, 2.2))
+    return [
+        recorded("14-2", INTO_FRAME, recordings),
+        then(recorded("02-2", None, recordings), "+2", "replace"),
+        recorded("08-2", INTO_FRAME, recordings),
+        then(recorded("15-2", None, recordings), "+1", "replace"),
+        recorded("07-2", INTO_FRAME, recordings),
+        then(recorded("03-2", None, recordings), "+1", "append"),
+        joy,
+        then(made("surprise", face("faceexp=surprise", 0.1, 1.5)), "+1", "replace"),
+        joy,
+        ("rest", "+1", "rest", [], "replace"),
+    ]
+
+
 def sessions():
-    """{session: (what the probe does, requests)}; a request is (name, when, BML or None, additions to it)."""
+    """{session: (what the probe does, requests)}; a request is (name, when, BML or None, additions to it), and its mode
+    if it is not `blend`."""
     recordings = audio()
     return {
         "pass1": ("session", passes(1, INTO_FRAME, recordings)),
@@ -203,6 +227,7 @@ def sessions():
         "phonemes": ("session", phonemes()),
         "tension": ("tension", phonemes()),
         "stream": ("stream", stream(recordings)),
+        "modes": ("stream", modes(recordings)),
     }
 
 
@@ -235,18 +260,19 @@ def record(chosen):
             folder = tmp / f"in-{name}"
             folder.mkdir()
             listing = []
-            for i, (request, when, bml, more) in enumerate(requests):
-                if bml is not None:
-                    (folder / f"{i}.bml").write_text(bml, encoding="utf-8")
+            for i, (request, when, bml, more, *mode) in enumerate(requests):
+                source = {None: "-", "rest": "rest"}.get(bml, folder / f"{i}.bml")
+                if source not in ("-", "rest"):
+                    source.write_text(bml, encoding="utf-8")
                 (folder / f"{i}.more").write_text("".join(line + "\n" for line in more), encoding="utf-8")
-                listing.append(f"{request}\t{when}\t{'-' if bml is None else folder / f'{i}.bml'}\t"
-                               f"{folder / f'{i}.more'}\n")
+                listing.append(f"{request}\t{when}\t{source}\t{folder / f'{i}.more'}\t"
+                               f"{mode[0] if mode else 'blend'}\n")
             (folder / "list").write_text("".join(listing), encoding="utf-8")
             probe(kind, str(folder / "list"), str(HERE / name))
-            own = [(request, bml) for request, _, bml, _ in requests
-                   if bml is not None and not (JAVA / f"{request}.json").exists()]
+            own = {request: bml for request, _, bml, *_ in requests
+                   if bml not in (None, "rest") and not (JAVA / f"{request}.json").exists()}
             if own:
-                text = "".join(f"request {request}\n{bml.strip()}\n" for request, bml in own)
+                text = "".join(f"request {request}\n{bml.strip()}\n" for request, bml in own.items())
                 (HERE / f"{name}.bml").write_text(text, encoding="utf-8", newline="\n")
             return f"{name}: {len(requests)} requests"
 

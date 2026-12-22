@@ -153,7 +153,7 @@ fn keys_end_where_the_timing_says() {
 /// Java's lip blender gave one frame per number; only what the port decided otherwise has no request.
 #[test]
 fn the_stream_has_no_gap() {
-    let (requests, frames) = stream();
+    let (requests, frames) = stream("stream");
     assert_eq!(
         names(&requests),
         [
@@ -188,6 +188,37 @@ fn the_stream_has_no_gap() {
     );
 }
 
+/// Requests that do not blend with the one before. After the last one, the rest pose, the face goes on to neutral.
+#[test]
+fn modes_are_complete() {
+    let (requests, frames) = stream("modes");
+    let each: Vec<(&str, &str)> = requests
+        .iter()
+        .map(|r| (r.name.as_str(), r.mode.as_str()))
+        .collect();
+    assert_eq!(
+        each,
+        [
+            ("14-2", "blend"),
+            ("02-2", "replace"),
+            ("08-2", "blend"),
+            ("15-2", "replace"),
+            ("07-2", "blend"),
+            ("03-2", "append"),
+            ("joy", "blend"),
+            ("surprise", "replace"),
+            ("joy", "blend"),
+            ("rest", "replace"),
+        ]
+    );
+    let rest = &requests[9];
+    assert!(rest.signals.is_empty() && rest.keys.is_empty() && rest.phonemes.is_empty());
+    let first = (requests[0].start * 25.0) as i32;
+    let numbers = frames.iter().map(|(_, f)| f.number);
+    assert!(numbers.eq((first..).take(frames.len())));
+    assert!(stream("stream").0.iter().all(|r| r.mode == "blend"));
+}
+
 /// A few values as they stand in the files.
 #[test]
 fn a_request_reads_as_written() {
@@ -217,7 +248,7 @@ fn a_request_reads_as_written() {
         ("pause".to_string(), 0.03749999999999999)
     );
 
-    let (_, frames) = stream();
+    let (_, frames) = stream("stream");
     let frame = &frames[1].1;
     assert_eq!(frame.number, 2551);
     assert_eq!(
