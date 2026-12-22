@@ -8,6 +8,7 @@ use crate::body::data::{BodyData, Files};
 use crate::expressivity::{Expressivity, Qualifiers};
 use crate::gesture::Gestuary;
 use crate::lexicon::Lexicon;
+use crate::realizer::Libraries;
 use crate::xml::read;
 
 /// What the planner, the realizer and the body performer read for one character.
@@ -16,8 +17,7 @@ pub struct Character {
     pub lexicon: Lexicon,
     pub baseline: Expressivity,
     pub qualifiers: Qualifiers,
-    /// The realizer's gestures.
-    pub gestuary: Gestuary,
+    pub libraries: Libraries,
     pub body: BodyData,
 }
 
@@ -47,7 +47,9 @@ impl Character {
             lexicon: Lexicon::load(&lexicon, &default_lexicon)?,
             baseline: Expressivity::load_baseline(&baseline, &default_baseline)?,
             qualifiers: Qualifiers::load(&qualifiers, &default_qualifiers)?,
-            gestuary: Gestuary::load(&gestuary, &default_gestuary)?,
+            libraries: Libraries {
+                gestuary: Gestuary::load(&gestuary, &default_gestuary)?,
+            },
             body: BodyData::load(&Files {
                 skeleton: paths("IK_SKELETON")?.0,
                 hand_shapes,

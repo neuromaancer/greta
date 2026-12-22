@@ -7,9 +7,8 @@ mod common;
 use common::{Recorded, VOICE, camille, fml, recorded, tts};
 use greta_core::draw::ReplayDraw;
 use greta_core::fml::parse;
-use greta_core::gesture::Gestuary;
 use greta_core::planner::plan;
-use greta_core::realizer::{Realizer, keyframes};
+use greta_core::realizer::{Libraries, Realizer, keyframes};
 use greta_core::signals::{Expressive, Modality, Signal};
 use greta_core::speech::Spoken;
 
@@ -67,7 +66,7 @@ fn planned(fixture: &str) -> (Vec<Signal>, serde_json::Value) {
 /// (`Realizer.java:192-216`).
 #[test]
 fn speech_ends_with_its_audio() {
-    let mut realizer = Realizer::new(0.0, Gestuary::default());
+    let mut realizer = Realizer::new(0.0, Libraries::default());
     let realized = realizer
         .realize(&[speech("s1", 0.25, 2.0, 1.5)], 10.0)
         .unwrap();
@@ -81,7 +80,7 @@ fn speech_ends_with_its_audio() {
 /// The phoneme sequence counts too, from the speech's start.
 #[test]
 fn phonemes_can_end_after_the_audio() {
-    let mut realizer = Realizer::new(0.0, Gestuary::default());
+    let mut realizer = Realizer::new(0.0, Libraries::default());
     let realized = realizer
         .realize(&[speech("s1", 0.25, 2.0, 2.5)], 10.0)
         .unwrap();
@@ -100,7 +99,7 @@ fn laugh_has_zero_length() {
         &mut ReplayDraw::new(&[]),
     )
     .unwrap();
-    let mut realizer = Realizer::new(5.0, Gestuary::default());
+    let mut realizer = Realizer::new(5.0, Libraries::default());
     let realized = realizer.realize(&signals, 10.0).unwrap();
     assert_eq!(
         (realized.absolute_start, realized.last_keyframe),
@@ -112,7 +111,7 @@ fn laugh_has_zero_length() {
 /// Blend mode: the last keyframe time is kept across requests and only raised (`Realizer.java:192-205`).
 #[test]
 fn blend_keeps_the_latest_end() {
-    let mut realizer = Realizer::new(0.0, Gestuary::default());
+    let mut realizer = Realizer::new(0.0, Libraries::default());
     let first = realizer
         .realize(&[speech("s1", 0.0, 3.0, 3.0)], 10.0)
         .unwrap();
@@ -132,7 +131,7 @@ fn two_speeches_send_two_audios_in_time_order() {
         .filter(|s| s.modality == Modality::Speech)
         .collect();
     let second_start = speeches[1].start.unwrap();
-    let realized = Realizer::new(0.0, Gestuary::default())
+    let realized = Realizer::new(0.0, Libraries::default())
         .realize(&speeches, 100.0)
         .unwrap();
     let starts: Vec<f64> = realized.audio.iter().map(|(at, _)| *at).collect();
@@ -192,7 +191,7 @@ fn extent(offsets: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
 /// Compares, for every request, the extent of Java's keyframes of `class` with the Rust core's from the planned
 /// signals of `modalities`; requests with a gaze are skipped when `without_gaze` (its keyframes come with the gaze).
 fn same_extent(class: &str, modalities: &[Modality], without_gaze: bool) -> usize {
-    let gestuary = camille().gestuary;
+    let libraries = camille().libraries;
     let mut compared = 0;
     for java in java_realizer() {
         if without_gaze && java.signals.iter().any(|s| s == "GazeSignal") {
@@ -204,7 +203,7 @@ fn same_extent(class: &str, modalities: &[Modality], without_gaze: bool) -> usiz
             .filter(|s| modalities.contains(&s.modality))
             .collect();
         let rust = extent(
-            keyframes(&ours, &gestuary)
+            keyframes(&ours, &libraries)
                 .unwrap()
                 .into_iter()
                 .filter(|k| k.class == class)
@@ -273,7 +272,7 @@ fn a_gaze_with_a_target_is_refused() {
     gaze.modality = Modality::Gaze;
     gaze.audio = None;
     gaze.target = Some("Bob".to_string());
-    let error = keyframes(&[gaze], &Gestuary::default()).unwrap_err();
+    let error = keyframes(&[gaze], &Libraries::default()).unwrap_err();
     assert!(error.contains("target"), "{error}");
 }
 
@@ -303,7 +302,7 @@ fn chained_gestures_are_refused() {
     second.id = "p2_0".to_string();
     second.ready = Some(gesture.relax.unwrap() + 0.2);
     second.relax = Some(gesture.relax.unwrap() + 1.2);
-    let error = keyframes(&[gesture, second], &camille().gestuary).unwrap_err();
+    let error = keyframes(&[gesture, second], &camille().libraries).unwrap_err();
     assert!(error.contains("coarticulat"), "{error}");
 }
 
@@ -318,7 +317,7 @@ fn end_after_audio_matches_java() {
         let Some(expected) = trace["end_after_audio_ms"].as_i64() else {
             continue;
         };
-        let realized = Realizer::new(0.0, character.gestuary.clone())
+        let realized = Realizer::new(0.0, character.libraries.clone())
             .realize(&signals, 100.0)
             .unwrap();
         let audio_start = realized.audio[0].0;
@@ -345,10 +344,10 @@ fn rest_gestures_and_start_end_gestures_are_refused() {
         .clone();
     let mut rest = gesture.clone();
     rest.lexeme = "rest=Akimbo".to_string();
-    let error = keyframes(&[rest], &camille().gestuary).unwrap_err();
+    let error = keyframes(&[rest], &camille().libraries).unwrap_err();
     assert!(error.contains("rest gesture"), "{error}");
     let mut timed = gesture.clone();
     (timed.start, timed.end, timed.ready, timed.relax) = (Some(0.5), Some(2.0), None, None);
-    let error = keyframes(&[timed], &camille().gestuary).unwrap_err();
+    let error = keyframes(&[timed], &camille().libraries).unwrap_err();
     assert!(error.contains("ready and relax"), "{error}");
 }

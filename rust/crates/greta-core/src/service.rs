@@ -44,7 +44,7 @@ impl Service {
         draw: Box<dyn Draw>,
         now: f64,
     ) -> Service {
-        let realizer = Realizer::new(now, character.gestuary.clone());
+        let realizer = Realizer::new(now, character.libraries.clone());
         Service {
             topics,
             character,

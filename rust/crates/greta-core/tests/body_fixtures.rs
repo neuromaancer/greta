@@ -104,14 +104,14 @@ fn body_fixtures_are_complete() {
 /// keyframe that Java's realizer had. Not for the coarticulated gestures, nor for the gazes that lose their latency.
 #[test]
 fn signals_have_the_extent_of_java() {
-    let gestuary = camille().gestuary;
+    let libraries = camille().libraries;
     let mut compared = 0;
     for name in ALONE {
         for request in session(name) {
             let Some((first, last)) = request.extent else {
                 continue;
             };
-            let offsets: Vec<f64> = keyframes(&request.signals, &gestuary)
+            let offsets: Vec<f64> = keyframes(&request.signals, &libraries)
                 .unwrap_or_else(|e| panic!("{name} {}: {e}", request.name))
                 .iter()
                 .map(|k| k.offset)

@@ -8,6 +8,12 @@ use std::collections::BTreeSet;
 use crate::gesture::{Gestuary, span};
 use crate::signals::{Modality, Signal};
 
+/// What the realizer reads for a character: the poses that its signals name.
+#[derive(Debug, Clone, Default)]
+pub struct Libraries {
+    pub gestuary: Gestuary,
+}
+
 /// One keyframe: Java's class and modality, the signal it comes from, its offset in seconds from the request's
 /// start, and how long it lasts when that counts for the end (audio, phonemes).
 #[derive(Debug, Clone, PartialEq)]
@@ -34,15 +40,15 @@ pub struct Realized {
 #[derive(Debug, Clone)]
 pub struct Realizer {
     last_keyframe: f64,
-    gestuary: Gestuary,
+    libraries: Libraries,
 }
 
 impl Realizer {
     /// Java sets the last keyframe time to the clock when the realizer is made (`Realizer.java:86`).
-    pub fn new(now: f64, gestuary: Gestuary) -> Realizer {
+    pub fn new(now: f64, libraries: Libraries) -> Realizer {
         Realizer {
             last_keyframe: now,
-            gestuary,
+            libraries,
         }
     }
 
@@ -50,7 +56,7 @@ impl Realizer {
     /// request starts at `now`, later by the first offset if it is negative; the last keyframe time is only raised,
     /// to each keyframe's time and to the end of each audio and phoneme sequence.
     pub fn realize(&mut self, signals: &[Signal], now: f64) -> Result<Realized, String> {
-        let mut keyframes = keyframes(signals, &self.gestuary)?;
+        let mut keyframes = keyframes(signals, &self.libraries)?;
         // Java's comparator, `(int) Math.signum(a - b)`, in a stable sort.
         keyframes.sort_by(|a, b| a.offset.partial_cmp(&b.offset).unwrap_or(Ordering::Equal));
         let first = keyframes.first().map_or(0.0, |k| k.offset);
@@ -83,9 +89,13 @@ impl Realizer {
     }
 }
 
-/// The keyframes of `signals`, modality by modality.
-pub fn keyframes(signals: &[Signal], gestuary: &Gestuary) -> Result<Vec<Keyframe>, String> {
-    let mut keyframes = Vec::new();
+/// The keyframes of `signals`, modality by modality in the order of Java's generators (`Realizer.java:87-97`), which
+/// the sort by offset keeps for those at the same time.
+pub fn keyframes(signals: &[Signal], libraries: &Libraries) -> Result<Vec<Keyframe>, String> {
+    let mut speeches = Vec::new();
+    let mut laughs = Vec::new();
+    let mut torsos = Vec::new();
+    let mut gaze_torsos = Vec::new();
     let mut face_frames = BTreeSet::new();
     let mut heads: Vec<&Signal> = Vec::new();
     let mut head_shifts: Vec<Keyframe> = Vec::new();
@@ -93,14 +103,14 @@ pub fn keyframes(signals: &[Signal], gestuary: &Gestuary) -> Result<Vec<Keyframe
     let mut gestures: Vec<(&Signal, f64, f64)> = Vec::new();
     for signal in signals {
         match signal.modality {
-            Modality::Speech => speech(signal, &mut keyframes),
-            Modality::Laugh => laugh(signal, &mut keyframes),
+            Modality::Speech => speech(signal, &mut speeches),
+            Modality::Laugh => laugh(signal, &mut laughs),
             Modality::Face => face(signal, &mut face_frames),
             Modality::Head => heads.push(signal),
-            Modality::Torso => torso(signal, &mut keyframes),
-            Modality::Gaze => gaze(signal, &mut head_shifts, &mut keyframes, &mut gaze_ends)?,
+            Modality::Torso => torso(signal, &mut torsos),
+            Modality::Gaze => gaze(signal, &mut head_shifts, &mut gaze_torsos, &mut gaze_ends)?,
             Modality::Gesture => {
-                let (start, end, filled) = span(signal, gestuary)?;
+                let (start, end, filled) = span(signal, &libraries.gestuary)?;
                 if filled {
                     gestures.push((signal, start, end));
                 }
@@ -113,11 +123,16 @@ pub fn keyframes(signals: &[Signal], gestuary: &Gestuary) -> Result<Vec<Keyframe
             }
         }
     }
+    let mut keyframes = Vec::new();
     gesture(&mut gestures, &mut keyframes)?;
+    keyframes.append(&mut speeches);
     // The gaze's head shifts are keyframes of the head generator; the other heads add their start and end where they
     // extend them (`HeadKeyframeGenerator`), which the extent below does not need to tell apart.
     keyframes.extend(head_shifts);
     head(&heads, &mut keyframes);
+    keyframes.append(&mut laughs);
+    keyframes.append(&mut torsos);
+    keyframes.append(&mut gaze_torsos);
     // The eyes' AU keyframes at each gaze's end, two per gaze: when the request has faces, the face generator takes
     // them into its interpolator, on their frame (`findExistingAU`); otherwise they stay as they are.
     let has_faces = signals.iter().any(|s| s.modality == Modality::Face);
