@@ -154,13 +154,13 @@ the Java lines; read those lines before porting a part.
   `pub fn lasting(phonemes: &[Phoneme]) -> f64` (the sum, in order); `Part::Phonemes(Vec<Phoneme>)` on the
   `PhonemSequence` keyframe.
 
-- [ ] **Step 1:** Tests: `every_viseme_has_its_phoneme` (ids 0 to 21; 22 is `None`);
+- [x] **Step 1:** Tests: `every_viseme_has_its_phoneme` (ids 0 to 21; 22 is `None`);
   `the_test_sentences_have_javas_phonemes` (every speech of `pass1`: `speak` with the replayed TTS gives the types and
   durations of `.keys`, equal); `an_unknown_viseme_is_an_error` (the message names it; it goes the way of a failed
   synthesis); `a_speech_gives_its_phonemes` (the keyframe has them and `lasting` is its duration). They fail: no type.
-- [ ] **Step 2:** Implement; the two existing tests on durations (`phonemes_last_from_viseme_to_viseme`,
+- [x] **Step 2:** Implement; the two existing tests on durations (`phonemes_last_from_viseme_to_viseme`,
   `fewer_than_three_phonemes_get_pauses`) now read the list, with the same numbers.
-- [ ] **Step 3:** Tests pass; commit `feat(greta-core): phonemes of a sentence`, push.
+- [x] **Step 3:** Tests pass; commit `feat(greta-core): phonemes of a sentence`, push.
 
 ### Task 3: Action units and their libraries
 

@@ -433,3 +433,4 @@ Task 1 done: what Java computes for the face and the lips (`rust/crates/greta-co
 requests with audio, every face and gaze name of the lexicon, every pair of phonemes, 8 requests through the whole chain.
 It explains 1,621 of the 1,630 golden frames; the 9 others hold the face of the FML before. A gaze alone, if its name has
 an entry, ends up to 40 ms earlier in Java than in stage 1's timing: task 5 makes it exact.
+Task 2 done: the phonemes of a sentence (`src/speech.rs`), equal to Java's for the 16 sentences of the test FML.

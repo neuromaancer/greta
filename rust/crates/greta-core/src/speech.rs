@@ -19,8 +19,58 @@ pub struct Spoken {
     pub duration: f64,
     /// Seconds from the speech's start, for each marker a bookmark set (`tm…` in order), then always `end`.
     pub marks: Vec<(String, f64)>,
-    /// Seconds: the total duration of the phonemes made from the visemes (`PhonemSequence.getDuration`).
-    pub phonemes: f64,
+    /// Made from the visemes, in time order.
+    pub phonemes: Vec<Phoneme>,
+}
+
+macro_rules! sounds {
+    ($($name:ident)*) => {
+        /// Java's `Phoneme.PhonemeType`, in its order and spelling, which tells `e1` from `E1`.
+        #[allow(non_camel_case_types)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Sound { $($name),* }
+
+        impl Sound {
+            pub const ALL: [Sound; 35] = [$(Sound::$name),*];
+
+            pub fn name(self) -> &'static str {
+                match self { $(Sound::$name => stringify!($name)),* }
+            }
+        }
+    };
+}
+
+sounds! {
+    pause a1 a e1 e E1 i1 i o1 o O1 u1 u y b c d f g h k l m n p q r s t v w z SS tS th
+}
+
+impl Sound {
+    pub fn named(name: &str) -> Option<Sound> {
+        Sound::ALL.into_iter().find(|sound| sound.name() == name)
+    }
+
+    /// The type AzureTTS makes of a viseme id (table of `behavior-realizer-face.md`).
+    pub fn of_viseme(id: u32) -> Option<Sound> {
+        use Sound::*;
+        const OF_VISEME: [Sound; 22] = [
+            pause, a1, a, o, e, e, y, w, o, a, o, a, a, r, l, s, SS, th, f, d, k, p,
+        ];
+        OF_VISEME.get(usize::try_from(id).ok()?).copied()
+    }
+}
+
+/// One sound of a sentence. The last one of a recorded sentence lasts less than 0 s: its viseme comes after the end
+/// of the audio.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Phoneme {
+    pub sound: Sound,
+    /// Seconds.
+    pub duration: f64,
+}
+
+/// How long `phonemes` last together (`PhonemSequence.getDuration`).
+pub fn lasting(phonemes: &[Phoneme]) -> f64 {
+    phonemes.iter().fold(0.0, |sum, p| sum + p.duration)
 }
 
 const SPEAK: &str = concat!(
@@ -114,23 +164,29 @@ pub fn speak(speech: &Speech, voice: &str, tts: &mut dyn Synthesizer) -> Result<
     marks.push(("end".to_string(), end));
 
     // Phonemes (`:371-396`, `trimUnprocessedEventsBuffer`): one per viseme, lasting until the next viseme in time
-    // order or the end of the audio; fewer than 3 get pauses of `0.1f` (`:410-418`). `PhonemSequence.getDuration`
-    // sums them in that order.
-    let mut visemes: Vec<f64> = synthesis
+    // order or the end of the audio; fewer than 3 get pauses of `0.1f` (`:410-418`). Java does not expect a viseme it
+    // has no phoneme for: its lips would stop with a null pointer.
+    let mut visemes: Vec<(f64, u32)> = synthesis
         .events
         .iter()
         .filter_map(|event| match event {
-            Event::Viseme { offset_ms, .. } => Some(offset_ms / 1000.0),
+            Event::Viseme { offset_ms, id } => Some((offset_ms / 1000.0, *id)),
             Event::Bookmark { .. } => None,
         })
         .collect();
-    visemes.sort_by(f64::total_cmp);
-    let mut phonemes = 0.0;
-    for (i, &at) in visemes.iter().enumerate() {
-        phonemes += visemes.get(i + 1).copied().unwrap_or(duration) - at;
+    visemes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut phonemes = Vec::new();
+    for (i, &(at, id)) in visemes.iter().enumerate() {
+        phonemes.push(Phoneme {
+            sound: Sound::of_viseme(id).ok_or_else(|| format!("viseme {id} has no phoneme"))?,
+            duration: visemes.get(i + 1).map_or(duration, |next| next.0) - at,
+        });
     }
-    for _ in visemes.len()..3 {
-        phonemes += f64::from(0.1f32);
+    while phonemes.len() < 3 {
+        phonemes.push(Phoneme {
+            sound: Sound::pause,
+            duration: f64::from(0.1f32),
+        });
     }
     Ok(Spoken {
         wav: synthesis.wav,

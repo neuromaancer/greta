@@ -1,11 +1,13 @@
 //! Speech through the TTS, against what Java sent to its worker (`greta-tts/tests/fixtures/requests.bin`), the
 //! SSML Java builds (`tests/fixtures/ssml/`), the audio it played (Task 1 fixtures) and `AzureTTS.compute`.
 
+mod common;
+
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use greta_core::fml::{Body, Speech, parse};
-use greta_core::speech::{Spoken, speak, ssml_of};
+use greta_core::speech::{Phoneme, Sound, Spoken, lasting, speak, ssml_of};
 use greta_tts::protocol::{Event, Next, read_request};
 use greta_tts::worker::{Replay, Synthesis, Synthesizer};
 use sha2::{Digest, Sha256};
@@ -217,8 +219,15 @@ fn missing_recording_is_an_error_not_a_panic() {
     assert!(error.contains("no recording"), "{error}");
 }
 
-fn viseme(offset_ms: f64) -> Event {
-    Event::Viseme { offset_ms, id: 1 }
+fn viseme(offset_ms: f64, id: u32) -> Event {
+    Event::Viseme { offset_ms, id }
+}
+
+fn phoneme(sound: &str, duration: f64) -> Phoneme {
+    Phoneme {
+        sound: Sound::named(sound).unwrap(),
+        duration,
+    }
 }
 
 /// `AzureTTS.compute` and `trimUnprocessedEventsBuffer`: one phoneme per viseme, lasting until the next viseme (in
@@ -226,10 +235,10 @@ fn viseme(offset_ms: f64) -> Event {
 #[test]
 fn phonemes_last_from_viseme_to_viseme() {
     let events = vec![
-        viseme(100.0),
+        viseme(100.0, 21),
         bookmark("tm1", 50.0),
-        viseme(0.0),
-        viseme(250.0),
+        viseme(0.0, 0),
+        viseme(250.0, 1),
     ];
     let mut tts = Canned(Synthesis {
         wav: vec![0; 16_000],
@@ -238,6 +247,14 @@ fn phonemes_last_from_viseme_to_viseme() {
     let spoken = speak(&three_marks(), VOICE, &mut tts).unwrap();
     assert_eq!(
         spoken.phonemes,
+        [
+            phoneme("pause", 0.1 - 0.0),
+            phoneme("p", 0.25 - 0.1),
+            phoneme("a1", 0.5 - 0.25)
+        ]
+    );
+    assert_eq!(
+        lasting(&spoken.phonemes),
         0.0 + (0.1 - 0.0) + (0.25 - 0.1) + (0.5 - 0.25)
     );
 }
@@ -247,9 +264,80 @@ fn phonemes_last_from_viseme_to_viseme() {
 fn fewer_than_three_phonemes_get_pauses() {
     let mut tts = Canned(Synthesis {
         wav: vec![0; 16_000],
-        events: vec![viseme(100.0)],
+        events: vec![viseme(100.0, 1)],
     });
     let spoken = speak(&three_marks(), VOICE, &mut tts).unwrap();
     let pause = f64::from(0.1f32);
-    assert_eq!(spoken.phonemes, 0.0 + (0.5 - 0.1) + pause + pause);
+    assert_eq!(
+        spoken.phonemes,
+        [
+            phoneme("a1", 0.5 - 0.1),
+            phoneme("pause", pause),
+            phoneme("pause", pause)
+        ]
+    );
+    assert_eq!(lasting(&spoken.phonemes), 0.0 + (0.5 - 0.1) + pause + pause);
+}
+
+/// The table of `behavior-realizer-face.md`: `AzureTTSConstants`, then `ClientPhoneme`, then `h` turned into `a`.
+#[test]
+fn every_viseme_has_its_phoneme() {
+    let expected = "pause a1 a o e e y w o a o a a r l s SS th f d k p";
+    let of_viseme: Vec<&str> = (0..22)
+        .map(|id| Sound::of_viseme(id).unwrap().name())
+        .collect();
+    assert_eq!(of_viseme.join(" "), expected);
+    assert_eq!(Sound::of_viseme(22), None);
+}
+
+/// `Phoneme.PhonemeType` tells `e1` from `E1`, `s` from `SS`.
+#[test]
+fn sounds_have_javas_names() {
+    let java =
+        "pause a1 a e1 e E1 i1 i o1 o O1 u1 u y b c d f g h k l m n p q r s t v w z SS tS th";
+    let names: Vec<&str> = Sound::ALL.iter().map(|sound| sound.name()).collect();
+    assert_eq!(names.join(" "), java);
+    for sound in Sound::ALL {
+        assert_eq!(Sound::named(sound.name()), Some(sound));
+    }
+    assert_eq!(Sound::named("ss"), None);
+}
+
+/// Every sentence of the test FML gives the phonemes that Java's realizer got (`tests/fixtures/face/pass1.keys`).
+#[test]
+fn the_test_sentences_have_javas_phonemes() {
+    let java = common::face::session("pass1");
+    let mut java = java.iter().flat_map(|request| {
+        let name = &request.name;
+        request
+            .phonemes
+            .iter()
+            .map(move |(_, sounds)| (name, sounds))
+    });
+    let mut compared = 0;
+    for file in fml_files() {
+        for speech in speeches(&file) {
+            let spoken = speak(&speech, VOICE, &mut replay()).unwrap();
+            let (request, expected) = java.next().unwrap();
+            assert_eq!(request[..2], file[..2]);
+            let expected: Vec<Phoneme> = expected
+                .iter()
+                .map(|(sound, duration)| phoneme(sound, *duration))
+                .collect();
+            assert_eq!(spoken.phonemes, expected, "{file}");
+            compared += 1;
+        }
+    }
+    assert_eq!((compared, java.next()), (16, None));
+}
+
+/// Java would stop with a null pointer; here the sentence is not spoken, as when its synthesis fails.
+#[test]
+fn an_unknown_viseme_is_an_error() {
+    let mut tts = Canned(Synthesis {
+        wav: vec![0; 16_000],
+        events: vec![viseme(0.0, 0), viseme(100.0, 22)],
+    });
+    let error = speak(&three_marks(), VOICE, &mut tts).unwrap_err();
+    assert!(error.contains("viseme 22"), "{error}");
 }

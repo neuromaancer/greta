@@ -10,6 +10,7 @@ use crate::body::data::Intervals;
 use crate::gesture::{Gestuary, HandPose, Scheduled, hand_keys, rest_pose, schedule};
 use crate::math::to_radians;
 use crate::signals::{Modality, Signal};
+use crate::speech::{Phoneme, lasting};
 use crate::spine::{
     Angle, Direction, HeadPose, Key, Move, SpineLibrary, TorsoPose, head_keys, torso_keys,
     torso_move,
@@ -25,14 +26,15 @@ pub struct Libraries {
     pub head_turns: Intervals,
 }
 
-/// The pose of a keyframe.
+/// What a keyframe holds.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Part {
-    /// Not of the body, or not ported yet.
+    /// Nothing, or not ported yet.
     None,
     Head(HeadPose),
     Torso(TorsoPose),
     Hand(HandPose),
+    Phonemes(Vec<Phoneme>),
 }
 
 /// One keyframe: Java's class and modality, the signal it comes from, its offset in seconds from the request's
@@ -404,7 +406,8 @@ fn speech(signal: &Signal, out: &mut Vec<Keyframe>) {
     out.push(keyframe("SpeechKeyframe", "speech", signal, start));
     if let Some(spoken) = &signal.audio {
         out.push(Keyframe {
-            duration: Some(spoken.phonemes),
+            duration: Some(lasting(&spoken.phonemes)),
+            part: Part::Phonemes(spoken.phonemes.clone()),
             ..keyframe("PhonemSequence", "speech", signal, start)
         });
         if spoken.duration > 0.0 {

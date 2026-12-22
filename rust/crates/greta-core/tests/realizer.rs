@@ -8,9 +8,9 @@ use common::{Recorded, VOICE, camille, fml, recorded, tts};
 use greta_core::draw::ReplayDraw;
 use greta_core::fml::parse;
 use greta_core::planner::plan;
-use greta_core::realizer::{Libraries, Realizer};
+use greta_core::realizer::{Libraries, Part, Realizer};
 use greta_core::signals::{Expressive, Modality, Signal};
-use greta_core::speech::Spoken;
+use greta_core::speech::{Phoneme, Sound, Spoken};
 
 fn speech(id: &str, start: f64, seconds: f64, phonemes: f64) -> Signal {
     Signal {
@@ -27,7 +27,10 @@ fn speech(id: &str, start: f64, seconds: f64, phonemes: f64) -> Signal {
             wav: vec![7; (seconds * 32_000.0) as usize],
             duration: seconds,
             marks: vec![("end".to_string(), seconds)],
-            phonemes,
+            phonemes: vec![Phoneme {
+                sound: Sound::a,
+                duration: phonemes,
+            }],
         }),
     }
 }
@@ -91,6 +94,22 @@ fn phonemes_can_end_after_the_audio() {
         .realize(&[speech("s1", 0.25, 2.0, 2.5)], 0.0, 10.0)
         .unwrap();
     assert_eq!(realized.last_keyframe, 10.25 + 2.5);
+}
+
+/// The lips read them from their keyframe (`SpeechKeyframeGenerator.java:42-72`).
+#[test]
+fn a_speech_gives_its_phonemes() {
+    let speech = speech("s1", 0.25, 2.0, 2.5);
+    let phonemes = speech.audio.as_ref().unwrap().phonemes.clone();
+    let mut realizer = Realizer::new(0.0, Libraries::default());
+    let realized = realizer.realize(&[speech], 0.0, 10.0).unwrap();
+    let sequence = realized
+        .keyframes
+        .iter()
+        .find(|k| k.class == "PhonemSequence")
+        .unwrap();
+    assert_eq!(sequence.part, Part::Phonemes(phonemes));
+    assert_eq!((sequence.offset, sequence.duration), (0.25, Some(2.5)));
 }
 
 /// `10-rire`: the laugh's keyframes (an audio keyframe without audio, its phonemes) are at its start, so the request
