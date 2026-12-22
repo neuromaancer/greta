@@ -4,6 +4,7 @@ mod common;
 
 use std::cell::Cell;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use common::{VOICE, camille, fml, tts};
 use greta_bus::frames::ParamFrame;
@@ -12,6 +13,7 @@ use greta_bus::requests::Outgoing;
 use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
 use greta_core::face::lips::{LipModel, LipSettings};
+use greta_core::prepare::Preparer;
 use greta_core::service::Service;
 use greta_tts::worker::{Replay, Synthesis, Synthesizer};
 use serde_json::Value;
@@ -33,16 +35,10 @@ impl Bench {
         Bench::with(camille(), Box::new(tts), seed)
     }
 
-    fn with(character: Character, tts: Box<dyn Synthesizer>, seed: u64) -> Bench {
-        let service = Service::new(
-            Topics::shadow(),
-            character,
-            VOICE,
-            tts,
-            Box::new(RandomDraw::new(seed)),
-            0.0,
-        )
-        .unwrap();
+    fn with(character: Character, tts: Box<dyn Synthesizer + Send>, seed: u64) -> Bench {
+        let (character, draw) = (Arc::new(character), RandomDraw::new(seed));
+        let preparer = Preparer::new(character.clone(), VOICE, tts, Box::new(draw));
+        let service = Service::new(Topics::shadow(), character, preparer, 0.0).unwrap();
         Bench {
             service,
             now: Cell::new(10.0),

@@ -9,6 +9,7 @@
 //! takes longer must leave this loop, since Java's callbacks have their own thread and do not wait for it.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use greta_bus::client::{BusClient, BusError};
@@ -16,17 +17,15 @@ use greta_bus::messages::{
     Audio, AudioFormat, BusMessage, Topics, encode_audio, encode_bap, encode_fap, encode_feedback,
 };
 use greta_bus::requests::Outgoing;
-use greta_tts::worker::Synthesizer;
 
 use crate::body::Body;
 use crate::body::pose::Converter;
 use crate::callbacks::Callbacks;
 use crate::character::Character;
-use crate::draw::Draw;
 use crate::face::Face;
 use crate::fml;
 use crate::mode::Mode;
-use crate::planner::plan;
+use crate::prepare::{Job, Preparer};
 use crate::realizer::{Realized, Realizer};
 
 /// How many requests a cancel can still name (`CancelableFMLReceiver.MAX_REMEMBERED_IDS`).
@@ -35,10 +34,7 @@ const REMEMBERED: usize = 200;
 /// The core's state across requests.
 pub struct Service {
     topics: Topics,
-    character: Character,
-    voice: String,
-    tts: Box<dyn Synthesizer>,
-    draw: Box<dyn Draw>,
+    preparer: Preparer,
     realizer: Realizer,
     body: Body,
     face: Face,
@@ -53,10 +49,8 @@ impl Service {
     /// arms.
     pub fn new(
         topics: Topics,
-        character: Character,
-        voice: &str,
-        tts: Box<dyn Synthesizer>,
-        draw: Box<dyn Draw>,
+        character: Arc<Character>,
+        preparer: Preparer,
         now: f64,
     ) -> Result<Service, String> {
         let realizer = Realizer::new(now, character.libraries.clone());
@@ -64,10 +58,7 @@ impl Service {
         let face = Face::new(character.units.clone(), character.lips.clone());
         Ok(Service {
             topics,
-            character,
-            voice: voice.to_string(),
-            tts,
-            draw,
+            preparer,
             realizer,
             body,
             face,
@@ -154,16 +145,10 @@ impl Service {
             eprintln!("greta-core: request {id}: {attribute} ignored");
         }
         let intentions = fml::parse(xml).map_err(|e| e.to_string())?;
-        let signals = plan(
+        let signals = self.preparer.prepare(&Job {
+            number: self.requests,
             intentions,
-            &self.character,
-            &self.voice,
-            self.tts.as_mut(),
-            self.draw.as_mut(),
-        )?;
-        for spoken in signals.iter().filter_map(|signal| signal.audio.as_ref()) {
-            self.character.lips.check(&spoken.phonemes)?;
-        }
+        })?;
         let now = clock();
         let neck_yaw = self.body.neck_yaw(now);
         let realized = self.realizer.compose(&signals, root.mode, neck_yaw, now)?;

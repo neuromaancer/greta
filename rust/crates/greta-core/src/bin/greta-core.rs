@@ -10,12 +10,14 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Instant;
 
 use greta_bus::client::BusClient;
 use greta_bus::messages::Topics;
 use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
+use greta_core::prepare::Preparer;
 use greta_core::service::{Service, run};
 use greta_core::speech::DEFAULT_VOICE;
 use greta_tts::worker::{Replay, store_from_env};
@@ -65,23 +67,23 @@ async fn serve(args: Args) -> Result<(), String> {
     if !store.is_dir() {
         return Err(format!("no TTS recordings at {}", store.display()));
     }
-    let character = Character::load(&repo.join("bin"), Path::new(CHARACTER))?;
+    let character = Arc::new(Character::load(&repo.join("bin"), Path::new(CHARACTER))?);
     let draw = RandomDraw::from_env()?;
 
     // Greta's clock has whole milliseconds too (`DefaultTimeController`).
     let begun = Instant::now();
     let clock = move || begun.elapsed().as_millis() as f64 / 1000.0;
     let topics = Topics::shadow();
-    let mut service = Service::new(
-        topics.clone(),
-        character,
+    let replay = Replay {
+        store: store.clone(),
+    };
+    let preparer = Preparer::new(
+        character.clone(),
         DEFAULT_VOICE,
-        Box::new(Replay {
-            store: store.clone(),
-        }),
+        Box::new(replay),
         Box::new(draw),
-        clock(),
-    )?;
+    );
+    let mut service = Service::new(topics.clone(), character, preparer, clock())?;
     let address = format!("{}:{}", args.host, args.port);
     let subscribe = [topics.fml.clone(), topics.cancel.clone()];
     let mut bus = BusClient::connect(&address, topics.clone(), &subscribe)
