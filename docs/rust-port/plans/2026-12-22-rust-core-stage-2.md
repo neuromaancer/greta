@@ -269,21 +269,24 @@ checking.
 
 **Interfaces:**
 - Consumes: `Converter`, `Realized.keyframes`.
-- Produces: `pub fn frames(converter: &Converter, keyframes: &[Keyframe]) -> Vec<ParamFrame>`
-  (`greta_bus::frames::ParamFrame`, 295 values), empty under 2 keyframes.
+- Produces: `pub fn frames(converter: &Converter, keyframes: &[Keyframe], start: f64) -> Vec<ParamFrame>`
+  (`greta_bus::frames::ParamFrame`, 295 values), empty under 2 keyframes; `start` is `Realized.absolute_start`.
 
-- [ ] **Step 1:** Tests, each session through one `Realizer`, requests in order, `now` = the fixture's start:
+- [x] **Step 1:** Tests, each session through one `Realizer`, requests in order, `now` = the fixture's start:
   `frames_match_java` (`pass1`–`pass3`: numbers and masks equal, values ±1; a failure names request, frame, joint
   channel, both values); `half_frame_starts_lose_the_same_frames` (`half`); `sweep_frames`;
   `two_gestures_share_the_rest_pose` (session `two-gestures`); `laugh_gives_two_empty_frames` (`10-rire`: numbers 0 and 1
   from the start, no channel, as its golden); `one_keyframe_gives_no_frame`. They fail: no function.
-- [ ] **Step 2:** Implement in the contract's order: split, 0.01 s filter, TCB with more than 4 keyframes (writing through
+- [x] **Step 2:** Implement in the contract's order: split, 0.01 s filter, TCB with more than 4 keyframes (writing through
   `object`), rotations, propagation on `vt6`, the loop on accumulated `t`, the five ease functions, later parts
   replacing earlier ones.
-- [ ] **Step 3:** Tests pass. If a value is off by more than 1: `systematic-debugging`, starting from the `.kf` and
+- [x] **Step 3:** Tests pass. If a value is off by more than 1: `systematic-debugging`, starting from the `.kf` and
   `ik.tsv` of that request; never a wider tolerance.
-- [ ] **Step 4:** Measure `frames()` on 05 (longest gesture) in a release build; expected: under 10 ms, since it runs in
-  the service's loop. Commit `feat(greta-core): body frames`, push.
+- Found: on the Mac that recorded them, all values are equal, not only within 1. The tests also refuse a session with more
+  than 1 % of its values 1 off (values rounded otherwise would be). Added by hand, for what no recording has: the limits
+  of the five ease functions, two poses less than 0.01 s apart, a frame at the very time of a pose.
+- [x] **Step 4:** Measure `frames()` on 05 (longest gesture) in a release build; expected: under 10 ms, since it runs in
+  the service's loop; measured: 0.4 ms, and 0.8 ms for 11, the slowest (debug build: 5 and 12 ms). Commit `feat(greta-core): body frames`, push.
 
 ### Task 8: Sending the frames
 

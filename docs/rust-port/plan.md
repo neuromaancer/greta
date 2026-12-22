@@ -410,3 +410,5 @@ Task 5 done: gaze and gesture keyframes (`src/realizer.rs`, `src/gesture.rs`): e
 the recorded requests that Java answered is Java's, 13 more requests with squeezed gestures and unusual gazes included.
 Task 6 done: the arm's inverse kinematics (`src/body/ik.rs`), with Java's number of loops and rotations for 80 targets, and
 the rotations of head, torso and hands (`src/body/pose.rs`), whose values are compared with the frames of task 7.
+Task 7 done: the BAP frames of a request (`src/body/frames.rs`): Java's numbers, channels and values for all the recorded
+requests it is compared on, computed in less than 1 ms each.

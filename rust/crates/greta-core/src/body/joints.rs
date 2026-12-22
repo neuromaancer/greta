@@ -12,6 +12,11 @@ pub fn joint(name: &str) -> Option<JointId> {
     TABLE.iter().position(|(joint, _)| *joint == name)
 }
 
+/// The name of a joint.
+pub fn name(joint: JointId) -> &'static str {
+    TABLE[joint].0
+}
+
 /// The BAP of the rotations around X, Y and Z; 0 (`null_bap`, never sent) for an axis the joint does not have.
 pub fn channels(joint: JointId) -> [usize; 3] {
     TABLE[joint].1
