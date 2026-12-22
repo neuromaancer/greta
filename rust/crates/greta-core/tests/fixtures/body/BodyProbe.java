@@ -1,3 +1,4 @@
+import greta.core.animation.Joint;
 import greta.core.animation.Mass;
 import greta.core.animation.Skeleton;
 import greta.core.animation.body.ArmIKsolver;
@@ -5,6 +6,7 @@ import greta.core.animation.mpeg4.MPEG4Animatable;
 import greta.core.animation.mpeg4.bap.BAPFrame;
 import greta.core.animation.mpeg4.bap.BAPFramePerformer;
 import greta.core.animation.mpeg4.bap.BAPType;
+import greta.core.animation.mpeg4.bap.JointType;
 import greta.core.animation.performer.AnimationKeyframePerformer;
 import greta.core.animation.performer.SymbolicConverter;
 import greta.core.behaviorrealizer.Realizer;
@@ -14,6 +16,10 @@ import greta.core.keyframes.Keyframe;
 import greta.core.keyframes.KeyframePerformer;
 import greta.core.keyframes.ShoulderKeyframe;
 import greta.core.keyframes.TorsoKeyframe;
+import greta.core.repositories.HandShape;
+import greta.core.repositories.HandShapeLibrary;
+import greta.core.repositories.HeadIntervals;
+import greta.core.repositories.TorsoIntervals;
 import greta.core.signals.BMLTranslator;
 import greta.core.signals.Signal;
 import greta.core.signals.SpineDirection;
@@ -60,6 +66,7 @@ import java.util.TreeSet;
  *                                      (each EVERYth frame of a request)
  *   BodyProbe math OUT                 the quaternion methods of the body path
  *   BodyProbe ik OUT                   the arm IK, on the character's skeleton
+ *   BodyProbe data OUT                 the character's data files as Greta reads them, and the joints' BAP channels
  */
 public class BodyProbe {
 
@@ -142,6 +149,8 @@ public class BodyProbe {
             check(cm.getValueString("GESTUARY").endsWith("gestuary_camille.xml"), "the character is not Camille");
             if (args[0].equals("ik")) {
                 write(args[1], ik(new SymbolicConverter(cm).getOriginalSkeleton()));
+            } else if (args[0].equals("data")) {
+                write(args[1], data(new SymbolicConverter(cm)));
             } else {
                 session(args[1], args[2], Integer.parseInt(args[3]), clock, environment, cm);
             }
@@ -517,6 +526,46 @@ public class BodyProbe {
         lines.add("from_bases\t" + numbers(" ", of(to[0])) + " " + numbers(" ", of(to[1])) + " "
                 + numbers(" ", of(to[2])) + " " + numbers(" ", of(from[0])) + " " + numbers(" ", of(from[1])) + " "
                 + numbers(" ", of(from[2])) + "\t" + numbers(" ", of(q)));
+    }
+
+    // ---- data files ----
+
+    static List<String> data(SymbolicConverter converter) throws Exception {
+        List<String> lines = new ArrayList<String>();
+        for (JointType joint : JointType.values()) {
+            if (joint != JointType.null_joint) {
+                lines.add("joint\t" + joint + "\t" + joint.rotationX.ordinal() + " " + joint.rotationY.ordinal() + " "
+                        + joint.rotationZ.ordinal());
+            }
+        }
+        for (Joint bone : converter.getOriginalSkeleton().getJoints()) {
+            lines.add("bone\t" + bone.getName() + "\t" + numbers(" ", of(bone.getWorldPosition())));
+        }
+        HeadIntervals head = converter.getHeadIntervals();
+        lines.add("head\tforward backward turn_left turn_right roll_left roll_right\t" + numbers(" ",
+                head.sagittalDownMax, head.sagittalUpMax, head.verticalLeftMax, head.verticalRightMax,
+                head.lateralLeftMax, head.lateralRightMax));
+        TorsoIntervals torso = converter.getTorsoIntervals();
+        lines.add("torso\tforward backward turn_left turn_right roll_left roll_right\t" + numbers(" ",
+                torso.sagittalF, torso.sagittalB, torso.verticalL, torso.verticalR, torso.lateralL, torso.lateralR));
+        HandShapeLibrary library =
+                (HandShapeLibrary) field(SymbolicConverter.class, "_handshapelib").get(converter);
+        TreeSet<String> names = new TreeSet<String>();
+        for (HandShape shape : library.getAll()) {
+            names.add(shape.getParamName());
+        }
+        for (String name : names) {
+            for (Side side : new Side[] {Side.LEFT, Side.RIGHT}) {
+                Map<String, Quaternion> joints = new TreeMap<String, Quaternion>(converter.getHandShape(name, side));
+                List<String> rotations = new ArrayList<String>();
+                for (Map.Entry<String, Quaternion> joint : joints.entrySet()) {
+                    rotations.add(joint.getKey() + "=" + numbers(",", of(joint.getValue())));
+                }
+                lines.add("shape\t" + name + "\t" + side.toString().toLowerCase() + "\t"
+                        + String.join(";", rotations));
+            }
+        }
+        return lines;
     }
 
     // ---- arm IK ----

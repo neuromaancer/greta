@@ -164,7 +164,7 @@ def record(chosen):
             return run.stdout
 
         if not chosen:
-            for table in ("math", "ik"):
+            for table in ("math", "ik", "data"):
                 probe(table, str(HERE / f"{table}.tsv"))
                 print(table)
         for name, (requests, every) in everything.items():

@@ -57,6 +57,9 @@ Text, LF. In each, `request <name> <clock> <start>` begins a request: Greta's cl
 - `ik.tsv`: `joint <name> <local position> <world position>` of the skeleton, then per arm 40 targets:
   `<left|right> <target> <openness> <loops> <shoulder> <elbow>`, `openness` already scaled as `ArmIKsolver` takes it,
   `loops` how many times it iterated (150 at most).
+- `data.tsv`: the character's data as the performer holds them: `joint <name> <BAP of X> <Y> <Z>` (`JointType`, 0 for an
+  axis it does not have); `bone <name> <world position at rest>`; `head` and `torso` with their greatest angles in
+  degrees; `shape <name> <left|right> <joint>=<x>,<y>,<z>,<w>;…` for every shape of the character's file and the default's.
 
 The frames of a request are those Java gave out under its id. A request that overlaps the previous one has no frame for the
 moment it starts: the previous one's was already sent (`BodyAnimationBapBlender.java:106`).
