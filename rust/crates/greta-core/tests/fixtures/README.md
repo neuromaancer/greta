@@ -68,3 +68,7 @@ requests with audio, `end_after_audio_ms` of the Java trace minus max(`last`, au
 `end` callback's polling); the three laughs have `last` 0 and no keyframe. What decides the end in these requests: a
 head boundary (its end), a face boundary (its end truncated to a 40 ms frame), the gesture's retraction in 05, and in
 07 the torso movement the gaze generator adds (relax + end − 0.2).
+
+## `body/`: the body's keyframes and BAP frames, from Greta's own classes
+
+Its own `README.md`.

@@ -1,0 +1,232 @@
+"""Records what Greta's own classes compute for the body: keyframes and BAP frames (stage 2 of the Rust core).
+
+Compiles BodyProbe.java against the compiled jars (`ant -f build-all.xml`; JDK 8 in JAVA_HOME) and runs it from bin/,
+one JVM per session. README.md says what the sessions are and how the files read. Never edit the output by hand:
+record again and say why in the commit message. Stdlib only, except for --check-golden (numpy, from the repo's uv
+environment).
+
+    JAVA_HOME=<JDK 8> uv run python rust/crates/greta-core/tests/fixtures/body/record.py [session…]
+    uv run python rust/crates/greta-core/tests/fixtures/body/record.py --check-golden
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[5]
+BIN = REPO / "bin"
+CLASSPATH = os.pathsep.join(["Common/Lib/Internal/*", "Common/Lib/External/*"])
+LEXICON = BIN / "BehaviorPlanner/IntentionLexicon/lexicon_Camille.xml"
+LIBRARIES = BIN / "BehaviorRealizer/BehaviorLexicon"
+INTO_FRAME = "@13"  # ms into a second, so into a frame: far from the half frame, as the measured starts of the goldens
+HALF_FRAME = "@20"
+
+# The sweep's timing and expressivity: each list is read round and round, and their lengths differ, so that the
+# shapes meet many combinations. PWR reaches the five ease functions (linear under 0.1, then up to 0.3, 0.7, 0.95 and
+# above), in full on the strokes and halved elsewhere.
+READY = [0.05, 0.9, 0.4]
+LENGTH = [2.0, 0.6, 1.2, 2.0, 0.3]
+INTENSITY = [1.0, 0.6]
+SPC = [0.0, 1.0, -1.0, 0.5, -0.4]
+TMP = [0.02, -0.7, 1.0, 0.3, -1.0, 0.0, 0.6]
+FLD = [1.0, 0.0, 0.4, -0.6]
+PWR = [0.6, 0.2, 1.0, -0.5, 0.45, 0.8, 0.0, 0.96, 0.1, 0.3, 0.7]
+REP = [0.0, -0.1, 0.5, 1.0]
+
+
+def recorded(name):
+    """The BML of a stage-1 fixture (../java/); a laugh leaves none."""
+    data = json.loads((HERE.parent / "java" / f"{name}.json").read_text(encoding="utf-8"))
+    return "".join(data["bml"]) or "<bml/>"
+
+
+def replaced(text, *pairs):
+    for old, new in pairs:
+        if text.count(old) != 1:
+            sys.exit(f"{old!r} is {text.count(old)} times in the BML")
+        text = text.replace(old, new)
+    return text
+
+
+def passes(number, when):
+    names = sorted(p.stem for p in (HERE.parent / "java").glob(f"*-{number}.json"))
+    return [(name, when, recorded(name)) for name in names]
+
+
+def shapes():
+    """The gesture, head and torso shapes that the lexicon names and a library has, in the lexicon's order. The
+    `rest` gestures are left out: the port refuses them."""
+    named = {"gesture": {}, "head": {}, "torso": {}}
+    for signal in ET.parse(LEXICON).getroot().iter("signal"):
+        if signal.get("modality") in named:
+            for item in (signal, *signal.iter("alternative")):
+                named[signal.get("modality")].setdefault(item.get("name").upper(), item.get("name"))
+    gestures = {
+        f"{g.get('category')}={g.get('id')}".upper()
+        for file in ("gestuary.xml", "gestuary_camille.xml")
+        for g in ET.parse(LIBRARIES / file).getroot().iter("gesture")
+        if g.get("category").lower() != "rest"
+    }
+    heads = {k for h in ET.parse(LIBRARIES / "HeadGestures.xml").getroot() for k in (h.get("id"), h.get("lexeme")) if k}
+    torsos = {t.get("id") for t in ET.parse(LIBRARIES / "TorsoGestures.xml").getroot()}
+
+    def known(names, library):
+        library = {k.strip().upper() for k in library}
+        return [name for upper, name in names.items() if upper[upper.find("=") + 1 :].strip() in library]
+
+    return (
+        [name for upper, name in named["gesture"].items() if upper in gestures],
+        known(named["head"], heads),
+        known(named["torso"], torsos),
+    )
+
+
+def signal(tag, ident, shape, times, turn):
+    values = {name: values[turn % len(values)] for name, values in
+              (("intensity", INTENSITY), ("SPC.value", SPC), ("TMP.value", TMP), ("FLD.value", FLD),
+               ("PWR.value", PWR), ("REP.value", REP), ("OPN.value", [0.0]), ("TEN.value", [0.0]))}
+    at = " ".join(f'{name}="{value:.3f}"' for name, value in times)
+    description = f"<reference>{shape}</reference>" + "".join(f"<{k}>{v:.3f}</{k}>" for k, v in values.items())
+    return (f'<{tag} id="{ident}" lexeme="{shape}" {at}><description priority="1" type="gretabml">'
+            f"{description}</description></{tag}>")
+
+
+def sweep():
+    gestures, heads, torsos = shapes()
+    requests = []
+    for i, gesture in enumerate(gestures):
+        ready, length = READY[i % len(READY)], LENGTH[i % len(LENGTH)]
+        signals = [signal("gesture", "g_0", gesture, (("ready", ready), ("relax", ready + 2.0)), i)]
+        for tag, library in (("head", heads), ("torso", torsos)):
+            if i < len(library):
+                times = (("start", ready), ("end", ready + length))
+                signals.append(signal(tag, f"{tag[0]}_0", library[i], times, i + 1))
+        bml = '<bml composition="blend">\n' + "\n".join(signals) + "\n</bml>"
+        requests.append((f"sweep-{i + 1:03}", INTO_FRAME, bml))
+    if max(len(heads), len(torsos)) > len(gestures):
+        sys.exit("fewer gestures than heads or torsos: the sweep would leave some out")
+    return requests
+
+
+def two_gestures():
+    """The gestures of 04 and 05 in one request, the second starting 0.6 s after the end of the first."""
+    first, second = (re.search(r"<gesture .*?</gesture>", recorded(name), re.S).group() for name in ("04-2", "05-2"))
+    second = replaced(second, ('ready="0.050"', 'ready="4.150"'), ('relax="2.776"', 'relax="6.876"'))
+    return [("two-gestures", INTO_FRAME, f'<bml composition="blend">\n{first}\n{second}\n</bml>')]
+
+
+def sessions():
+    """{session: (requests, every)}; a request is (name, when it starts, BML); only each `every`th frame is kept."""
+    pointing = recorded("03-2")
+    head = replaced(pointing, ("<reference>Nod_Big<", "<reference>no_such_head<"),
+                    ('lexeme="NOD"', 'lexeme="no_such_head"'))
+    torso = replaced(pointing, ("<greta:reference>You<", "<greta:reference>anger<"),
+                     ('lexeme="You" start', 'lexeme="anger" start'))
+    return {
+        "pass1": (passes(1, INTO_FRAME), 1),
+        "pass2": (passes(2, INTO_FRAME), 1),
+        "pass3": (passes(3, INTO_FRAME), 1),
+        "half": (passes(2, HALF_FRAME), 1),
+        "sweep": (sweep(), 5),
+        "unknown-head": ([("unknown-head", INTO_FRAME, head)], 1),
+        "unknown-torso": ([("unknown-torso", INTO_FRAME, torso), ("04-2", INTO_FRAME, recorded("04-2"))], 1),
+        "two-gestures": (two_gestures(), 1),
+        "overlap-gestures": ([("04-2", INTO_FRAME, recorded("04-2")), ("05-2", "+1", recorded("05-2"))], 1),
+        "overlap-gaze": ([("07-2", INTO_FRAME, recorded("07-2")), ("07-2", "+3.4", recorded("07-2")),
+                          ("15-2", INTO_FRAME, recorded("15-2"))], 1),
+    }
+
+
+def record(chosen):
+    java_home = os.environ.get("JAVA_HOME")
+    if not java_home:
+        sys.exit("set JAVA_HOME to a JDK 8")
+    everything = sessions()
+    unknown = [name for name in chosen if name not in everything]
+    if unknown:
+        sys.exit(f"no such session: {', '.join(unknown)}")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        subprocess.run([f"{java_home}/bin/javac", "-encoding", "UTF-8", "-cp", CLASSPATH, "-d", str(tmp),
+                        str(HERE / "BodyProbe.java")], cwd=BIN, check=True)
+
+        def probe(*args):
+            run = subprocess.run([f"{java_home}/bin/java", "-cp", f"{tmp}{os.pathsep}{CLASSPATH}", "BodyProbe", *args],
+                                 cwd=BIN, capture_output=True, text=True, timeout=600)
+            if run.returncode:
+                sys.exit(f"BodyProbe {args[0]}: {run.stderr[-2000:]}")
+            return run.stdout
+
+        if not chosen:
+            for table in ("math", "ik"):
+                probe(table, str(HERE / f"{table}.tsv"))
+                print(table)
+        for name, (requests, every) in everything.items():
+            if chosen and name not in chosen:
+                continue
+            listing = []
+            for i, (request, when, bml) in enumerate(requests):
+                (tmp / f"{i}.bml").write_text(bml, encoding="utf-8")
+                listing.append(f"{request}\t{when}\t{tmp / f'{i}.bml'}\n")
+            (tmp / "list").write_text("".join(listing), encoding="utf-8")
+            said = probe("session", str(tmp / "list"), str(HERE / name), str(every))
+            if name == "sweep" and "There is no entry" in said:
+                sys.exit("the sweep has a shape that no library has")
+            made = [(request, bml) for request, _, bml in requests
+                    if not (HERE.parent / "java" / f"{request}.json").exists()]
+            if made:
+                text = "".join(f"request {request}\n{bml.strip()}\n" for request, bml in made)
+                (HERE / f"{name}.bml").write_text(text, encoding="utf-8", newline="\n")
+            print(name, len(requests), "requests")
+
+
+def read_frames(path):
+    """{request: {frame number: {channel: value}}} of a .bap file whose request names differ."""
+    requests, channels = {}, []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        kind, *rest = line.split()
+        if kind == "request":
+            frames = requests.setdefault(rest[0], {})
+        elif kind == "channels":
+            channels = [int(c) for c in rest]
+        elif kind not in ("frames", "throws"):
+            frames[int(kind)] = dict(zip(channels, map(int, rest), strict=True))
+    return requests
+
+
+def check_golden():
+    """Pass 2 made the planner's choices of the goldens for these FML: every value and every mask must be equal. When a
+    request lasts a whole number of frames, the rounding of the clock decides whether Java repeats the last one: the
+    golden may have that copy more, or less."""
+    import numpy as np
+
+    problems = 0
+    requests = read_frames(HERE / "pass2.bap")
+    for golden in sorted((REPO / "tests/golden").iterdir()):
+        if golden.name[:2] not in ("02", "03", "04", "05", "07", "09", "11", "13"):
+            continue
+        with np.load(golden / "baps.npz") as z:  # a column per channel, 0 (null_bap) included
+            numbers, mask, values = z["frame"], z["mask"], z["values"]
+        expected = [{int(c): int(values[i, c]) for c in np.flatnonzero(mask[i])} for i in range(len(mask))]
+        frames = list(requests[f"{golden.name[:2]}-2"].values())
+        shared = min(len(expected), len(frames))
+        wrong = sum(a != b for a, b in zip(expected, frames))
+        rest = expected[shared:] + frames[shared:]
+        holes = (np.diff(numbers) != 1).any() or (np.diff(list(requests[f"{golden.name[:2]}-2"])) != 1).any()
+        right = not wrong and not holes and (not rest or rest == [expected[shared - 1]])
+        problems += not right
+        print(f"{golden.name:24} {len(expected):4} frames, probe {len(frames):4}, {wrong} different",
+              "and one copy of the last" * bool(rest), "" if right else "DIFFERENT")
+    return problems
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--check-golden"]:
+        sys.exit(check_golden() and 1)
+    record(sys.argv[1:])

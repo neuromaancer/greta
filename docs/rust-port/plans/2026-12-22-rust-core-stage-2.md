@@ -86,46 +86,51 @@ checking.
   `tests/common/body.rs` (reader)
 
 **Interfaces:**
-- Produces one file of each kind per session. Each request begins with a line `request <name> <start, seconds>`; a request
-  that makes Java throw has the line `throws <exception>` instead of data. Frames go to the request whose id they carry;
-  frame numbers are Java's absolute ones, keyframe offsets are relative to the request's start.
-  - `.bap`: `channels <c1> <c2> …` each time the set of channels changes, and one line per frame,
-    `<number> <v1> <v2> …`. Slot 0 is left out;
-  - `.kf`, tab-separated, numbers as `Double.toString`: `head <offset> <id> <sagittal> <vertical> <lateral> <pwr>`
-    (an angle is `<value>:<direction or ->`); `torso` the same plus `<joint>=<x>,<y>,<z>,<w>;…`; `hand <offset> <id>
-    <left|right> <shape> <x> <y> <z> <qx> <qy> <qz> <qw> <openness> <fld> <pwr> <stroke_end|useless> <object>`, where
-    `<object>` numbers the distinct Java `Hand` objects of the request. `gazegenerator_<n>` is written `gazegenerator`.
+- Produces one file of each kind per session; `tests/fixtures/body/README.md` has the formats as recorded, in short:
+  each request begins with a line `request <name> <clock> <start>` (seconds; the clock is what `realize` takes as `now`);
+  a request that makes Java throw has the line `throws <exception>` instead of data. Frames go to the request whose id they
+  carry; frame numbers are Java's absolute ones, keyframe offsets are relative to the request's start.
+  - `.bap`: `frames <count> every <k>`, `channels <c1> <c2> …` each time the set of channels changes, and one line per
+    frame, `<number> <v1> <v2> …`. Slot 0 is left out;
+  - `.kf`, tab-separated, numbers as `Double.toString`: `extent <first> <last>` (keyframes of any modality);
+    `head <offset> <id> <sagittal> <vertical> <lateral> <pwr>` (an angle is `<value>:<direction or ->`); `torso` the same
+    plus `<joint>=<x>,<y>,<z>,<w>;…`; `hand <offset> <id> <left|right> <shape> <x> <y> <z> <qx>,<qy>,<qz>,<qw>
+    <global|local> <openness> <fld> <pwr> <stroke_end|useless> <object>`, where `<object>` numbers the distinct Java `Hand`
+    objects of the request. `gazegenerator_<n>` is written `gazegenerator`, `restgenerator_<n>` `restgenerator`.
 - Sessions, each one JVM and one Character Manager, requests in file order:
 
 | Session | Content | Start |
 |---|---|---|
 | `pass1`, `pass2`, `pass3` | the 48 recorded BML of `../java/` | 13 ms into a frame |
 | `half` | pass 2 again | 20 ms into a frame (known bug 1) |
-| `sweep` | every gesture, head and torso shape that `lexicon_Camille.xml` names (`signal` and `alternative`) and a library has, two seconds each, one of each kind per request (225 at most); SPC, TMP, FLD and PWR go through fixed lists that reach the five ease functions. `.kf` in full, `.bap` every 5th frame | 13 ms |
+| `sweep` | every gesture, head and torso shape that `lexicon_Camille.xml` names (`signal` and `alternative`) and a library has, the `rest` gestures aside (refused), one of each kind per request (173 requests: 173 gestures, 38 heads, 29 torsos); SPC, TMP, FLD and PWR go through fixed lists that reach the five ease functions. `.kf` in full, `.bap` every 5th frame | 13 ms |
 | `unknown-head` | hand-made: 03 pass 2 with a head that no library has | 13 ms |
 | `unknown-torso` | hand-made: 03 pass 2 with the torso `anger`, then 04 | 13 ms |
-| `two-gestures` | hand-made: the gestures of 04 and 05 in one request, 0.6 s apart | 13 ms |
+| `two-gestures` | hand-made: the gestures of 04 and 05 in one request, 0.65 s apart | 13 ms |
 | `overlap-gestures` | 04, then 05 after 1 s | 13 ms |
 | `overlap-gaze` | 07 pass 2, then itself after 3.4 s (during its `DOWN_RIGHT`), then 15 | 13 ms |
 
 - `math.tsv`: inputs and results of the `Quaternion` methods of Task 2 for 50 seeded random inputs and the edge cases
-  (identity, opposite, gimbal ±90°). `ik.tsv`: for each side, 40 targets, openness and shape of the skeleton → shoulder
+  (identity, opposite, gimbal ±90°). `ik.tsv`: the skeleton's joints; for each side, 40 targets, openness → shoulder
   and elbow quaternions and the loop count.
-- Reader: `pub fn session(name: &str) -> Vec<Recorded>`; `pub struct Recorded { pub name: String, pub start: f64,
-  pub signals: Vec<Signal>, pub throws: bool, pub keyframes: Vec<String>, pub frames: Vec<ParamFrame> }`. `signals` are built from the
-  **BML's rounded times and expressivity**, as the probe's are, not by the planner.
+- Reader: `pub fn session(name: &str) -> Vec<Request>`; `pub struct Request { pub name: String, pub clock: f64,
+  pub start: f64, pub signals: Vec<Signal>, pub throws: bool, pub extent: Option<(f64, f64)>, pub keyframes: Vec<String>,
+  pub frame_count: usize, pub every: usize, pub frames: Vec<ParamFrame> }`. `signals` are built from the **BML's rounded
+  times and expressivity**, as the probe's are, not by the planner.
 
-- [ ] **Step 1:** Commit the probe from its scratch version with the formats and sessions above, and `record.py`
+- [x] **Step 1:** Commit the probe from its scratch version with the formats and sessions above, and `record.py`
   modelled on `tests/fixtures/realizer/record.py`.
-- [ ] **Step 2:** Run `JAVA_HOME=<JDK 8> uv run python tests/fixtures/body/record.py` twice; expected: identical files.
+- [x] **Step 2:** Run `JAVA_HOME=<JDK 8> uv run python tests/fixtures/body/record.py` twice; expected: identical files.
   Expected too, and written in the README: 48 + 16 requests with the frame counts of the contract; `overlap-gaze` shows
-  the second gaze's head starting at + 0, not + 0.05 (**unverified** until this run; what is observed goes into the
-  contract); both requests of `unknown-torso` have `throws` (observed on 2026-12-22).
-- [ ] **Step 3:** `record.py --check-golden`: pass 2 against `tests/golden/`, values and masks, for the eight FML of the
-  contract's "Evidence" (02, 03, 04, 05, 07, 09, 11, 13); expected: all equal, slot 0 aside.
-- [ ] **Step 4:** The reader, with the test `body_fixtures_are_complete` (every recorded request of `../java/` has its
-  files; every frame has as many values as channels).
-- [ ] **Step 5:** Commit `test(greta-core): body fixtures recorded from Java` (an estimated 3 MB of text), push.
+  the second gaze's head starting at + 0, not + 0.05 (observed, and the third's too: contract, known bug 4); both
+  requests of `unknown-torso` have `throws` (observed on 2026-12-22).
+- [x] **Step 3:** `record.py --check-golden`: pass 2 against `tests/golden/`, values and masks, for the eight FML of the
+  contract's "Evidence" (02, 03, 04, 05, 07, 09, 11, 13); expected: all equal, slot 0 aside. Observed: equal; the goldens
+  of 03 and 04 repeat their last frame once more (performer contract, known bug 1).
+- [x] **Step 4:** The reader, with the tests `body_fixtures_are_complete` (every recorded request of `../java/` has its
+  files; every frame has as many values as channels) and `signals_have_the_extent_of_java` (stage 1's timing of the signals
+  read gives Java's first and last keyframe).
+- [x] **Step 5:** Commit `test(greta-core): body fixtures recorded from Java` (an estimated 3 MB of text), push.
 
 ### Task 2: Quaternions and vectors
 
@@ -197,7 +202,8 @@ checking.
 **Files:** Modify `src/gesture.rs`, `src/realizer.rs`; test `tests/keyframes.rs`.
 
 **Interfaces:**
-- Produces: `Hand` gets `pub openness: f64` (attribute `openness` of `<hand>`, 0 without it);
+- Produces: `Hand` gets `pub openness: f64` (attribute `openness` of `<hand>`, 0 without it) and `pub global: bool`
+  (attribute `global` of the wrist's orientation; three gestures of the lexicon have it, `sweep-016` to `sweep-018`);
   `pub struct HandPose { pub left: bool, pub hand: Hand, pub object: usize, pub stroke_end: bool, pub fld: f64, pub pwr:
   f64 }` (keyframes with the same `object` share one Java `Hand`: a position written to one is written to all);
   `pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled>, String>` replaces `span`;
@@ -232,7 +238,8 @@ checking.
 - [ ] **Step 1:** Tests: `ik_matches_java` (`ik.tsv`: loop counts equal, quaternions within 1e-9; the 150-loop cases,
   the shoulder itself and the 10 m target among them); `torso_without_direction_turns_right` (vertical 0.392699 without
   direction → negative torsion, the gaze's bug); `neck_spread` (0.1 on `vc1`, `vc2`, `vc3`, `vc5`, `vc6`, 0.2 on `vc4`,
-  `vc7`); `unknown_hand_shape_leaves_the_fingers_out`. They fail: no module.
+  `vc7`); `unknown_hand_shape_leaves_the_fingers_out`; `global_wrist_is_turned_back_by_the_arm`
+  (`ArmIKsolver.java:178-181`; the frames of `sweep-016` to `sweep-018` check its values in Task 7). They fail: no module.
 - [ ] **Step 2:** Implement the IK (masses in the order shoulder, elbow, wrist, each seeing the positions already moved in
   the loop), then the converter.
 - [ ] **Step 3:** Tests pass; commit `feat(greta-core): arm IK and joint rotations`, push.

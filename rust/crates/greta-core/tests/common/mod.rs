@@ -2,6 +2,8 @@
 //! recorded loopback BML.
 #![allow(dead_code)] // each test binary uses its own part
 
+pub mod body;
+
 use std::path::PathBuf;
 
 use greta_core::character::Character;

@@ -235,6 +235,9 @@ boundary heads are never checked. The arms and hands are well checked.
    keyframe of the 15 FML with speech is at 0, so this can touch 1 request in 40; not all of them (63 of 200 simulated
    starts at that phase, for 3 s of frames). Probe started 20 ms into a frame: one frame
    fewer in 9 of 15 FML, a hole in one of them (12), and values up to one frame early. No golden has a hole.
+   The same accumulated `t` decides the last frame of a request that lasts a whole number of frames (03: 2.52 s, 04:
+   3.32 s): the goldens have 65 and 85 frames, the last two equal, the probe's starts give 64 and 84 (about 83 % of
+   4000 simulated starts give the higher count).
 2. The gaze's torso turns the wrong way (`behavior-realizer-body.md`): `:413-428` takes an unset direction as right.
 3. The torso's vertical angle uses the **lateral** interval (`:414`, `:421`) and lacks the 0.45 of the two others. Both
    intervals are 45°, so only the missing factor shows.
@@ -261,5 +264,7 @@ boundary heads are never checked. The arms and hands are well checked.
 6. **MODIFF_VQ config**: it has a "Body Head Noise" module (`BodyAnimationNoiseGenerator`, `bin/Modular.xml:695-696`),
    which the four minimal configs do not have. **Decided 2026-12-22**: out of scope, the Rust core replaces the minimal
    ActiveMQ path; its own contract if that config is ever ported.
-7. **Unverified**: the probe's result on Linux; two body requests that overlap in time (every recorded request runs
-   alone); `Shoulder.compute` and the unused branches against real output.
+7. Two body requests that overlap in time: **observed 2026-12-22** (fixtures `overlap-gestures`, `overlap-gaze`). The later
+   one replaces the earlier from its second frame on, at once and with all its channels: the arms jump to its rest pose. Its first
+   frame is dropped, since the earlier request's frame of that number was already sent.
+8. **Unverified**: the probe's result on Linux; `Shoulder.compute` and the unused branches against real output.

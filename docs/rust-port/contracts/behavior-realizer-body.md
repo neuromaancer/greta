@@ -176,7 +176,10 @@ see. The keyframes themselves are in no golden. The stage-1 fixtures
 2. The gaze's head angle in radians is used as a ratio (above).
 3. `limit` jumps: 1.0 stays 1.0, but 1.01 becomes 1.101 (`HeadKeyframeGenerator.java:306-310`).
 4. `headLatency` set to 0 for one gaze stays 0 for all the following ones: a request's output depends on what the
-   agent was doing when it arrived, earlier in the session.
+   agent was doing when it arrived, earlier in the session. Observed on 2026-12-22 (fixture `overlap-gaze`): 07, then 07
+   again after 3.4 s, while the neck is turned to the right: the second gaze's head reaches its target 0.05 s earlier
+   (0.6155 s instead of 0.6655 s); so does the head of 15, started when all is over (0.025 s and 0.5905 s instead of 0.075 s
+   and 0.6405 s).
 5. The copy constructor of `HeadKeyframe` drops the expressivity.
 6. `TorsoKeyframe`s share their `SpineDirection` objects with the phases (`TorsoKeyframe.java:41-71`); no effect seen.
 7. A gesture that is not in the gestuary is dropped with a message on standard output (07).
