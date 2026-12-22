@@ -98,9 +98,10 @@ jobs:
       - name: Start greta-core (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
+        # Through cmd.exe, as tests.yml does: started with -RedirectStandardOutput, it is gone when this step ends.
         run: |
-          Start-Process -FilePath rust\target\release\greta-core.exe -WorkingDirectory $PWD -WindowStyle Hidden `
-            -RedirectStandardOutput greta-core.log -RedirectStandardError greta-core.err.log
+          Start-Process -FilePath cmd.exe -WorkingDirectory $PWD -WindowStyle Hidden `
+            -ArgumentList '/c', 'rust\target\release\greta-core.exe > greta-core.log 2>&1'
 
       - name: Wait for greta-core
         run: uv run python tests/wait_greta.py --timeout 60
@@ -124,5 +125,4 @@ jobs:
           path: |
             tests/output/
             greta-core.log
-            greta-core.err.log
           if-no-files-found: ignore
