@@ -363,17 +363,14 @@ pub fn encode_bap(
     clock_ms: u64,
     wall_ms: u64,
 ) -> Outgoing {
-    let headers = [
-        ("content-id", format!("{request}{wall_ms}")),
-        ("datatype", "BAP".to_string()),
-        ("content-type", "utterance".to_string()),
-        ("source", "Greta".to_string()),
-        ("event", "single".to_string()),
-        ("usertime", clock_ms.to_string()),
-        ("content-creation-time", wall_ms.to_string()),
-    ];
-    let body = frames::encode(std::slice::from_ref(frame));
-    outgoing(&topics.bap, headers, body.into_bytes())
+    encode_frame(&topics.bap, "BAP", request, frame, clock_ms, wall_ms)
+}
+
+/// The message of the FAP Sender for one frame. `request` is the request's id with its number (`fx03_2`); both times
+/// are the wall clock's, unlike the BAP Sender's.
+pub fn encode_fap(topics: &Topics, request: &str, frame: &ParamFrame, wall_ms: u64) -> Outgoing {
+    let topic = &topics.fap;
+    encode_frame(topic, "FAP", request, frame, wall_ms, wall_ms)
 }
 
 /// The message of the BML Callbacks Sender for `feedback`: headers only, an empty text body.
@@ -384,6 +381,27 @@ pub fn encode_feedback(topics: &Topics, feedback: &Feedback) -> Outgoing {
         ("feedback-time", feedback.time_ms.to_string()),
     ];
     outgoing(&topics.feedback, headers, Vec::new())
+}
+
+fn encode_frame(
+    topic: &str,
+    datatype: &str,
+    request: &str,
+    frame: &ParamFrame,
+    user_ms: u64,
+    wall_ms: u64,
+) -> Outgoing {
+    let headers = [
+        ("content-id", format!("{request}{wall_ms}")),
+        ("datatype", datatype.to_string()),
+        ("content-type", "utterance".to_string()),
+        ("source", "Greta".to_string()),
+        ("event", "single".to_string()),
+        ("usertime", user_ms.to_string()),
+        ("content-creation-time", wall_ms.to_string()),
+    ];
+    let body = frames::encode(std::slice::from_ref(frame));
+    outgoing(topic, headers, body.into_bytes())
 }
 
 fn outgoing<const N: usize>(topic: &str, headers: [(&str, String); N], body: Vec<u8>) -> Outgoing {

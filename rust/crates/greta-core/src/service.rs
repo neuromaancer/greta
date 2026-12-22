@@ -1,4 +1,4 @@
-//! The core as a service on Greta's bus: FML requests in; audio, body frames and `start`/`end` feedback out.
+//! The core as a service on Greta's bus: FML requests in; audio, body and face frames and `start`/`end` feedback out.
 //!
 //! [`Service`] decides what to publish, on the clock it is given; [`run`] connects it to a [`BusClient`]. One request
 //! is planned at a time, in arrival order, as in Java (`CancelableFMLReceiver`: planning runs in the listener), and
@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use greta_bus::client::{BusClient, BusError};
 use greta_bus::messages::{
-    Audio, AudioFormat, BusMessage, Topics, encode_audio, encode_bap, encode_feedback,
+    Audio, AudioFormat, BusMessage, Topics, encode_audio, encode_bap, encode_fap, encode_feedback,
 };
 use greta_bus::requests::Outgoing;
 use greta_tts::worker::Synthesizer;
@@ -22,6 +22,7 @@ use crate::body::pose::Converter;
 use crate::callbacks::Callbacks;
 use crate::character::Character;
 use crate::draw::Draw;
+use crate::face::Face;
 use crate::fml;
 use crate::planner::plan;
 use crate::realizer::Realizer;
@@ -35,6 +36,7 @@ pub struct Service {
     draw: Box<dyn Draw>,
     realizer: Realizer,
     body: Body,
+    face: Face,
     callbacks: Callbacks,
     requests: u64,
 }
@@ -52,6 +54,7 @@ impl Service {
     ) -> Result<Service, String> {
         let realizer = Realizer::new(now, character.libraries.clone());
         let body = Body::new(Converter::new(character.body.clone())?);
+        let face = Face::new(character.units.clone(), character.lips.clone());
         Ok(Service {
             topics,
             character,
@@ -60,6 +63,7 @@ impl Service {
             draw,
             realizer,
             body,
+            face,
             callbacks: Callbacks::default(),
             requests: 0,
         })
@@ -85,7 +89,7 @@ impl Service {
         }
     }
 
-    /// The feedback and the body frames due at `now`.
+    /// The feedback, the body frames and the face frames due at `now`.
     pub fn poll(&mut self, now: f64) -> Vec<Outgoing> {
         let mut published: Vec<Outgoing> = self
             .callbacks
@@ -98,12 +102,19 @@ impl Service {
             let out = encode_bap(&self.topics, &request, &frame, clock_ms, wall_ms);
             published.push(out);
         }
+        for (request, frame) in self.face.due(now) {
+            published.push(encode_fap(&self.topics, &request, &frame, wall_ms));
+        }
         published
     }
 
-    /// The time after which [`Service::poll`] has something to publish.
+    /// The time after which [`Service::poll`] has something to publish; from the first face on, there always is.
     pub fn next_due(&self) -> Option<f64> {
-        let due = [self.callbacks.next_due(), self.body.next_due()];
+        let due = [
+            self.callbacks.next_due(),
+            self.body.next_due(),
+            self.face.next_due(),
+        ];
         due.into_iter().flatten().min_by(f64::total_cmp)
     }
 
@@ -133,6 +144,9 @@ impl Service {
             self.tts.as_mut(),
             self.draw.as_mut(),
         )?;
+        for spoken in signals.iter().filter_map(|signal| signal.audio.as_ref()) {
+            self.character.lips.check(&spoken.phonemes)?;
+        }
         let now = clock();
         let neck_yaw = self.body.neck_yaw(now);
         let realized = self.realizer.realize(&signals, neck_yaw, now)?;
@@ -145,7 +159,9 @@ impl Service {
 
         let number = self.requests;
         self.requests += 1;
-        self.body.perform(&format!("{id}_{number}"), &realized);
+        let request = format!("{id}_{number}");
+        self.body.perform(&request, &realized);
+        self.face.perform(&request, &realized);
         let mut published: Vec<Outgoing> = realized
             .audio
             .into_iter()
@@ -168,7 +184,7 @@ impl Service {
     }
 }
 
-/// The wall clock, which Java writes into its body messages.
+/// The wall clock, which Java writes into its frame messages.
 fn wall_ms() -> u64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     now.map_or(0, |now| now.as_millis() as u64)

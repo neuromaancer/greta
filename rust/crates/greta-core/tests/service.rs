@@ -6,11 +6,14 @@ use std::cell::Cell;
 use std::path::PathBuf;
 
 use common::{VOICE, camille, fml, repo, tts};
+use greta_bus::frames::ParamFrame;
 use greta_bus::messages::{Audio, BusMessage, Feedback, FeedbackKind, Topics, decode};
 use greta_bus::requests::Outgoing;
+use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
+use greta_core::face::lips::{LipModel, LipSettings};
 use greta_core::service::Service;
-use greta_tts::worker::Replay;
+use greta_tts::worker::{Replay, Synthesis, Synthesizer};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -27,11 +30,15 @@ impl Bench {
 
     /// One whose planner draws by `seed`.
     fn drawing(tts: Replay, seed: u64) -> Bench {
+        Bench::with(camille(), Box::new(tts), seed)
+    }
+
+    fn with(character: Character, tts: Box<dyn Synthesizer>, seed: u64) -> Bench {
         let service = Service::new(
             Topics::shadow(),
-            camille(),
+            character,
             VOICE,
-            Box::new(tts),
+            tts,
             Box::new(RandomDraw::new(seed)),
             0.0,
         )
@@ -52,11 +59,23 @@ impl Bench {
         read(self.service.poll(now))
     }
 
-    /// Moves the clock from callback to callback until none is left; what was published on the way.
+    /// Moves the clock from message to message until half a second after an `end` with nothing but the face since,
+    /// which goes on for ever; what was published on the way.
     fn play_to_the_end(&mut self) -> Vec<BusMessage> {
         let mut published = Vec::new();
-        while let Some(due) = self.service.next_due() {
-            published.extend(self.poll_at(due + 0.001));
+        let (mut ended, mut last) = (false, 0.0);
+        while let Some(due) = self.service.next_due()
+            && !(ended && due > last + 0.5)
+        {
+            for message in self.poll_at(due + 0.001) {
+                if let BusMessage::Feedback(feedback) = &message {
+                    ended = feedback.kind == FeedbackKind::End;
+                }
+                if !matches!(message, BusMessage::Fap { .. }) {
+                    last = due;
+                }
+                published.push(message);
+            }
         }
         published
     }
@@ -98,7 +117,19 @@ fn frames(request: &str, messages: &[BusMessage]) -> Vec<i32> {
         .collect()
 }
 
-/// `(request, kind)` of each feedback; the others are body frames.
+/// The face frames, one a message, in order, each with its request.
+fn faces(messages: &[BusMessage]) -> Vec<(&str, &ParamFrame)> {
+    let faces = messages.iter().filter_map(|message| match message {
+        BusMessage::Fap { request_id, frames } => {
+            assert_eq!(frames.len(), 1);
+            Some((request_id.as_str(), &frames[0]))
+        }
+        _ => None,
+    });
+    faces.collect()
+}
+
+/// `(request, kind)` of each feedback; the others are frames.
 fn kinds(messages: &[BusMessage]) -> Vec<(&str, FeedbackKind)> {
     messages
         .iter()
@@ -106,8 +137,8 @@ fn kinds(messages: &[BusMessage]) -> Vec<(&str, FeedbackKind)> {
             BusMessage::Feedback(Feedback {
                 request_id, kind, ..
             }) => Some((request_id.as_str(), kind.clone())),
-            BusMessage::Bap { .. } => None,
-            other => panic!("neither feedback nor body frame: {other:?}"),
+            BusMessage::Bap { .. } | BusMessage::Fap { .. } => None,
+            other => panic!("neither feedback nor frame: {other:?}"),
         })
         .collect()
 }
@@ -269,7 +300,100 @@ fn body_frames_go_out_on_their_time() {
     let rest = frames("r1", &bench.play_to_the_end());
     let expected: Vec<i32> = (253..253 + rest.len() as i32).collect();
     assert_eq!(rest, expected);
+}
+
+/// 01 starts at 10.0 s, frame 250.
+#[test]
+fn face_frames_go_out_on_their_time() {
+    let mut bench = Bench::new(tts());
+    let audio_only = bench.receive(&request("r1", "01-salutation"));
+    assert!(faces(&audio_only).is_empty());
+    let numbers = |messages: &[BusMessage]| -> Vec<i32> {
+        let faces = faces(messages);
+        assert!(faces.iter().all(|(id, _)| *id == "r1"));
+        faces.iter().map(|(_, frame)| frame.number).collect()
+    };
+    assert_eq!(numbers(&bench.poll_at(10.001)), [250]);
+    assert!(numbers(&bench.poll_at(10.03)).is_empty());
+    assert_eq!(numbers(&bench.poll_at(10.09)), [251, 252]);
+    let rest = numbers(&bench.play_to_the_end());
+    let expected: Vec<i32> = (253..253 + rest.len() as i32).collect();
+    assert_eq!(rest, expected);
+    assert!(rest.len() > 50, "{}", rest.len());
+}
+
+#[test]
+fn the_face_goes_on_after_the_end() {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("r1", "08-emotion-surprise"));
+    let played = bench.play_to_the_end();
+    let last = faces(&played).last().unwrap().1.clone();
+    let mut since = Vec::new();
+    for _ in 0..50 {
+        let due = bench.service.next_due().unwrap();
+        since.extend(bench.poll_at(due + 0.001));
+    }
+    assert_eq!(
+        (faces(&since).len(), since.len()),
+        (50, 50),
+        "only the face"
+    );
+    for (number, (id, frame)) in (last.number + 1..).zip(faces(&since)) {
+        assert_eq!((id, frame.number), ("r1", number));
+        assert_eq!(frame.values, last.values);
+    }
+}
+
+/// Speaks the first sentence only.
+struct FailsLater(Option<Replay>);
+
+impl Synthesizer for FailsLater {
+    fn synthesize(&mut self, ssml: &str, voice: &str) -> Result<Synthesis, String> {
+        let mut replay = self.0.take().ok_or("no voice left")?;
+        replay.synthesize(ssml, voice)
+    }
+}
+
+/// Without the times of the speech the planner drops the other signals: the face stays as the last request left it.
+#[test]
+fn a_speech_without_audio_leaves_the_face_as_it_is() {
+    let mut bench = Bench::with(camille(), Box::new(FailsLater(Some(tts()))), 1);
+    bench.receive(&request("r1", "08-emotion-surprise"));
+    let played = bench.play_to_the_end();
+    let held = faces(&played).last().unwrap().1.values.clone();
+    assert_eq!(bench.receive(&request("r2", "08-emotion-surprise")), []);
+    let played = bench.play_to_the_end();
+    assert_eq!(
+        kinds(&played),
+        [("r2", FeedbackKind::Start), ("r2", FeedbackKind::End)]
+    );
+    let faces = faces(&played);
+    assert!(faces.len() > 10, "{}", faces.len());
+    for (id, frame) in faces {
+        assert_eq!((id, &frame.values), ("r1", &held));
+    }
+}
+
+/// `a1`, which the TTS gives, has no targets in this character's data: Java's lips would stop with a null pointer.
+#[test]
+fn a_refused_phoneme_drops_the_whole_request() {
+    let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("only-a.xml");
+    std::fs::write(&data, "<lipdata><vowel name=\"a\"/></lipdata>").unwrap();
+    let settings = LipSettings {
+        weights: [1.0; 7],
+        tension_upper: 0.0,
+        tension_lower: 0.0,
+    };
+    let mut character = camille();
+    character.lips = LipModel::load(&data, &settings).unwrap();
+    let mut bench = Bench::with(character, Box::new(tts()), 1);
+    assert_eq!(bench.receive(&request("r1", "01-salutation")), []);
     assert_eq!(bench.service.next_due(), None);
+    assert_eq!(bench.receive(&request("r2", "10-rire")), []);
+    assert_eq!(
+        kinds(&bench.play_to_the_end()),
+        [("r2", FeedbackKind::Start), ("r2", FeedbackKind::End)]
+    );
 }
 
 /// How many frames of `request` come before its first one that turns the neck.

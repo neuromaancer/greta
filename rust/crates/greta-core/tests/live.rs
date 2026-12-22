@@ -16,7 +16,7 @@ use greta_bus::messages::{Audio, BusMessage, Feedback, FeedbackKind, Topics};
 use greta_bus::requests::{RequestId, fml_request};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 
 const BROKER: &str = "127.0.0.1:61613";
 
@@ -53,6 +53,7 @@ async fn listen(topics: Topics) -> BusClient {
     let subscribe = [
         topics.audio.clone(),
         topics.bap.clone(),
+        topics.fap.clone(),
         topics.feedback.clone(),
     ];
     BusClient::connect(BROKER, topics, &subscribe)
@@ -65,22 +66,21 @@ async fn listen(topics: Topics) -> BusClient {
 struct Answer {
     audio: Vec<Audio>,
     body: Vec<ParamFrame>,
+    face: Vec<ParamFrame>,
     feedback: Vec<Feedback>,
 }
 
-/// The answer to request `id`, until nothing came for half a second after its `end`: Java's last frame may follow it.
+/// The answer to request `id`, until half a second after its `end`: Java's last body frame may follow it, and the face
+/// never stops.
 async fn answer(bus: &mut BusClient, id: &RequestId) -> Answer {
     let mut answer = Answer::default();
+    let mut ended = false;
+    let mut until = Instant::now() + Duration::from_secs(30);
     loop {
-        let ended = answer
-            .feedback
-            .iter()
-            .any(|f| f.kind != FeedbackKind::Start);
-        let patience = Duration::from_millis(if ended { 500 } else { 30_000 });
-        let message = match timeout(patience, bus.next()).await {
+        let message = match timeout_at(until, bus.next()).await {
             Err(_) if ended => return answer,
             message => message
-                .expect("no message within 30 s")
+                .expect("no end within 30 s")
                 .expect("connection closed"),
         };
         match message.unwrap() {
@@ -88,7 +88,16 @@ async fn answer(bus: &mut BusClient, id: &RequestId) -> Answer {
             BusMessage::Bap { request_id, frames } if request_id == id.as_str() => {
                 answer.body.extend(frames);
             }
-            BusMessage::Feedback(f) if f.request_id == id.as_str() => answer.feedback.push(f),
+            BusMessage::Fap { request_id, frames } if request_id == id.as_str() => {
+                answer.face.extend(frames);
+            }
+            BusMessage::Feedback(f) if f.request_id == id.as_str() => {
+                if f.kind != FeedbackKind::Start {
+                    ended = true;
+                    until = Instant::now() + Duration::from_millis(500);
+                }
+                answer.feedback.push(f);
+            }
             _ => {}
         }
     }
@@ -96,7 +105,7 @@ async fn answer(bus: &mut BusClient, id: &RequestId) -> Answer {
 
 #[tokio::test]
 #[ignore = "needs Greta running minimal-headless-activemq"]
-async fn shadow_01_has_java_audio_body_and_end() {
+async fn shadow_01_has_java_audio_frames_and_end() {
     let _core = core().await;
     let mut java = listen(Topics::default()).await;
     let mut rust = listen(Topics::shadow()).await;
@@ -119,6 +128,13 @@ async fn shadow_01_has_java_audio_body_and_end() {
     println!("body frames: Rust {frames}, Java {java_frames}");
     assert!(frames.abs_diff(java_frames) <= 2 && java_frames > 50);
     assert!(rust.body.is_sorted_by_key(|frame| frame.number));
+
+    // One number after the other, where Java skips some; the values are compared by scripts/check_stage3.py.
+    let (faces, java_faces) = (rust.face.len(), java.face.len());
+    println!("face frames: Rust {faces}, Java {java_faces}");
+    assert!(faces >= java_faces && java_faces > 50);
+    let next = |pair: &[ParamFrame]| pair[1].number == pair[0].number + 1;
+    assert!(rust.face.windows(2).all(next));
 
     let kinds: Vec<_> = feedback.iter().map(|f| &f.kind).collect();
     assert_eq!(kinds, [&FeedbackKind::Start, &FeedbackKind::End]);

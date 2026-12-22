@@ -289,15 +289,15 @@ tests `greta-bus/tests/fixtures.rs`, `tests/service.rs`, `tests/live.rs`.
   face frames; `Service::next_due` is the earliest of the three, so never `None` once a face is shown.
 - `Service::play` runs `LipModel::check` on every speech before the realizer: a refused request leaves nothing behind.
 
-- [ ] **Step 1:** Tests: `fap_message_is_javas` (headers and body of `fap.stomp`); `face_frames_go_out_on_their_time`
+- [x] **Step 1:** Tests: `fap_message_is_javas` (headers and body of `fap.stomp`); `face_frames_go_out_on_their_time`
   (01: the first number is that of the start, then one every 40 ms); `the_face_goes_on_after_the_end` (2 s after `end`:
   50 more frames, the same id, nothing of the body); `a_speech_without_audio_leaves_the_face_as_it_is` (08, then 08 with
   an empty TTS store: the held values go on, no lip channel comes, `end` does);
   `a_refused_phoneme_drops_the_whole_request` (nothing published, the next request plays). They fail: nothing sends face
   frames.
-- [ ] **Step 2:** Implement. `Bench::play_to_the_end` stops half a second after the last `end` instead of when nothing
+- [x] **Step 2:** Implement. `Bench::play_to_the_end` stops half a second after the last `end` instead of when nothing
   is due.
-- [ ] **Step 3:** Tests pass; `tests/live.rs` (ignored) expects face frames of 01 on the shadow topic too, and stops
+- [x] **Step 3:** Tests pass; `tests/live.rs` (ignored) expects face frames of 01 on the shadow topic too, and stops
   half a second after `end` instead of on silence; run it next to a Greta with replayed TTS. Commit `feat(greta-core):
   face frames on the shadow topic`, push.
 

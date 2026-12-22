@@ -1,6 +1,6 @@
-//! The Rust core next to a running Greta: it reads the same FML requests from Greta's broker and publishes its audio
-//! and feedback on the `greta.shadow.` topics, so that nothing of Greta hears it (stage 1,
-//! docs/rust-port/plans/2026-12-20-rust-core-stage-1.md).
+//! The Rust core next to a running Greta: it reads the same FML requests from Greta's broker and publishes its audio,
+//! body and face frames and feedback on the `greta.shadow.` topics, so that nothing of Greta hears it
+//! (docs/rust-port/plan.md, step 7).
 //!
 //!     GRETA_TTS_REPLAY=tests/tts greta-core [--greta <checkout>] [--host localhost] [--port 61613]
 //!
@@ -88,10 +88,11 @@ async fn serve(args: Args) -> Result<(), String> {
         .await
         .map_err(|e| format!("cannot connect to {address}: {e}"))?;
     println!(
-        "greta-core on {address}: replaying TTS from {}, publishing on /topic/{}, /topic/{} and /topic/{}",
+        "greta-core on {address}: replaying TTS from {}, publishing on /topic/{}, /topic/{}, /topic/{} and /topic/{}",
         store.display(),
         topics.audio,
         topics.bap,
+        topics.fap,
         topics.feedback
     );
     run(&mut bus, &mut service, &clock)

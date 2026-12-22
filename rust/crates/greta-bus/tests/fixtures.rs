@@ -9,7 +9,7 @@ use bytes::BytesMut;
 use greta_bus::frames;
 use greta_bus::messages::{
     AudioFormat, BusMessage, Command, Feedback, FeedbackKind, Topics, encode_audio, encode_bap,
-    encode_feedback,
+    encode_fap, encode_feedback,
 };
 use greta_bus::requests::{Outgoing, RequestId, fml_request};
 use greta_bus::stomp::{decode_frame, send_frame};
@@ -360,6 +360,19 @@ fn bap_message_is_javas() {
         1797772003299,
     );
     assert_eq!(sorted(sent), ("/topic/BAP".to_string(), headers, body));
+}
+
+#[test]
+fn fap_message_is_javas() {
+    let BusMessage::Fap { frames, .. } = message("fap.stomp") else {
+        panic!("not FAP")
+    };
+    let (headers, body) = sent_by_greta("fap.stomp");
+    assert_eq!(headers.len(), 7, "{headers:?}");
+    // Both times are the wall clock's, unlike the body's.
+    let sent = encode_fap(&Topics::default(), "fx03_2", &frames[0], 1797772003270);
+    let topic = "/topic/semaine.data.synthesis.lowlevel.video.FAP".to_string();
+    assert_eq!(sorted(sent), (topic, headers, body));
 }
 
 #[test]

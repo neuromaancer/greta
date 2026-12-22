@@ -1,6 +1,6 @@
-//! Headless core of Greta: FML in; audio, feedback and (later stages) FAP/BAP frames out.
+//! Headless core of Greta: FML in; audio, feedback, body (BAP) and face (FAP) frames out.
 //!
-//! Stage 1 (docs/rust-port/plans/2026-12-20-rust-core-stage-1.md): intentions, planning, timing, audio.
+//! Its plans are in docs/rust-port/plans/ (`rust-core-stage-1` to `-3`), what Java does in docs/rust-port/contracts/.
 
 pub mod body;
 pub mod callbacks;

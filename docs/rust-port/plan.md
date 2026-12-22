@@ -449,3 +449,6 @@ sentence, 285 frames, takes 0.09 ms.
 Task 7 done: the face frame by frame (`src/face/mod.rs`): the 764 frames of 8 requests in a row equal Java's, all
 15,380 values and every request id; between requests the last frame is held, late frames leave in order, and after more
 than a second the stream goes on at the clock.
+Task 8 done: greta-core sends the face frames on the shadow topic, the message as Java's FAP Sender writes it; next to a
+running Greta (macOS, replayed TTS) 01 gives 121 frames without a gap where Java gives 109. A sentence with a phoneme
+that has no lip targets is refused as a whole.
