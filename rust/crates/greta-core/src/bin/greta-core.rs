@@ -40,7 +40,10 @@ async fn main() -> ExitCode {
         ended = serve(options) => ended.map(|never| match never {}),
     };
     match ended {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(how) => {
+            eprintln!("greta-core: asked to end ({how})");
+            ExitCode::SUCCESS
+        }
         Err(why) => {
             eprintln!("greta-core: {why}");
             ExitCode::FAILURE
@@ -136,28 +139,27 @@ impl Voice {
     }
 }
 
-/// Completes on Ctrl+C, or when the system asks this program to end.
-async fn asked_to_end() -> std::io::Result<()> {
+/// Completes on Ctrl+C, or when the system asks this program to end; says which.
+async fn asked_to_end() -> std::io::Result<&'static str> {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
         let mut interrupt = signal(SignalKind::interrupt())?;
         let mut terminate = signal(SignalKind::terminate())?;
-        tokio::select! {
-            _ = interrupt.recv() => {}
-            _ = terminate.recv() => {}
-        }
+        Ok(tokio::select! {
+            _ = interrupt.recv() => "Ctrl+C",
+            _ = terminate.recv() => "SIGTERM",
+        })
     }
     #[cfg(windows)]
     {
         let mut ctrl_c = tokio::signal::windows::ctrl_c()?;
         let mut ctrl_break = tokio::signal::windows::ctrl_break()?;
         let mut close = tokio::signal::windows::ctrl_close()?;
-        tokio::select! {
-            _ = ctrl_c.recv() => {}
-            _ = ctrl_break.recv() => {}
-            _ = close.recv() => {}
-        }
+        Ok(tokio::select! {
+            _ = ctrl_c.recv() => "Ctrl+C",
+            _ = ctrl_break.recv() => "Ctrl+Break",
+            _ = close.recv() => "its console closes",
+        })
     }
-    Ok(())
 }

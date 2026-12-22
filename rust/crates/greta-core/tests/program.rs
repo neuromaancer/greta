@@ -33,6 +33,8 @@ fn program(environment: &[(&str, &str)]) -> Command {
 
 /// A program that runs, and what it said when it was ready.
 struct Core {
+    /// Ends when this is dropped; only the tests of signals do more with it.
+    #[cfg_attr(not(unix), expect(dead_code))]
     child: Child,
     address: String,
     voice: String,
@@ -212,11 +214,17 @@ mod signals {
         done.await.unwrap().success()
     }
 
-    /// It ends with 0, and so has its worker, whose files are deleted.
+    /// It ends with 0 and says why, and so has its worker ended, whose files are deleted.
     async fn assert_ends(mut child: Child, name: &str, (script, number): &(PathBuf, PathBuf)) {
         assert!(signal(name, &child.id().unwrap().to_string()).await);
         let status = timeout(PATIENCE, child.wait()).await.expect("it goes on");
         assert_eq!(status.unwrap().code(), Some(0), "{name}");
+        let mut said = String::new();
+        let output = child.stderr.as_mut().unwrap().read_to_string(&mut said);
+        output.await.unwrap();
+        let why = if name == "-INT" { "Ctrl+C" } else { "SIGTERM" };
+        let last = format!("greta-core: asked to end ({why})");
+        assert_eq!(said.lines().last(), Some(&*last), "{said}");
         let worker = std::fs::read_to_string(number).unwrap();
         assert!(!signal("-0", worker.trim()).await, "the worker lives");
         for file in [script, number] {

@@ -112,7 +112,8 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          Get-Process greta-core -ErrorAction SilentlyContinue | Stop-Process -Force
+          $core = Get-Process greta-core -ErrorAction SilentlyContinue
+          if ($core) { $core | Stop-Process -Force } else { "greta-core ran no more" }
           exit 0
 
       - name: Keep the captures and the core's log
