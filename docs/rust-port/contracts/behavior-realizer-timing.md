@@ -107,7 +107,8 @@ the data file above). Every Rust core pass of each of the 16 FML (at least 5 pas
 1. same audio bytes as Java's, and the golden's duration (`tests/golden/*/audio.json`, ±0.05 s as
    `tests/tolerances.toml`);
 2. its `end − start` within **[Java min − 40 ms, Java max + 40 ms]** for that FML (40 ms = one frame at 25 fps, the
-   smallest time step of the output);
+   smallest time step of the output); for `07-emotion-tristesse` also within **[3636 ms, 3750 ms]**, its short
+   variant (added 2026-12-22, see below);
 3. its `start` feedback within one frame of its own audio `start at`;
 4. `10-rire`: `start` then `end`, no audio.
 No new golden file; the tolerance applies to this check only, not to `tests/tolerances.toml`. Conditions kept: the
@@ -117,14 +118,16 @@ varies by more than 40 ms is reported to the maintainer, never silently tolerate
 **Result, 2026-12-21** (macOS, replayed TTS, both cores on the same requests): accepted, 80 requests, 0 problems
 (`check_stage1.py` on the files of `docs/rust-port/data/`). `start` 1 to 3 ms after the audio (Java 4 to 18).
 
-**A gap in rule 2, found while measuring**: `07-emotion-tristesse` has a short variant that the reference of 2026-12-20
-does not contain. Sadness keeps its gesture with probability 0.7 in each of two combinations, and the gaze comes with the
-gesture, so 0.3 · 0.3 = 9 % of the requests have neither and end about 1.5 s earlier (known for the goldens, which have a
-`short/` reference: `docs/determinisme-headless.md`). Of 60 requests in the same session, Java drew it 6 times (3676 to
-3710 ms; otherwise 5163 to 5169) and Rust 4 times (3681 to 3716; otherwise 5171 to 5176). Rule 2 refuses it, so a correct
-core fails a run of 5 passes in about 38 % of the cases: Java's own passes of the acceptance run would have failed (pass 2:
-3709 ms). The accepted run met no short 07. The rule is unchanged: whether to accept 07's second range is the maintainer's
-decision.
+**The short variant of 07** (found while measuring on 2026-12-21; second range decided by the maintainer on
+2026-12-22): `07-emotion-tristesse` has a short variant that the reference of 2026-12-20 does not contain. Sadness
+keeps its gesture with probability 0.7 in each of two combinations, and the gaze comes with the gesture, so 0.3 · 0.3
+= 9 % of the requests have neither and end about 1.5 s earlier (known for the goldens, which have a `short/`
+reference: `docs/determinisme-headless.md`). Of 60 requests in the same session, Java drew it 6 times (3676 to 3710
+ms; otherwise 5163 to 5169) and Rust 4 times (3681 to 3716; otherwise 5171 to 5176). With the first range alone, a
+correct core would fail a run of 5 passes in about 38 % of the cases, as Java's own passes of the acceptance run (pass
+2: 3709 ms). The second range is Java's 3676 to 3710 ms, ± 40 ms. The acceptance run met no short 07 in Rust, so it
+passes with or without it; with the 60 passes of 07 added, 140 requests, 0 problems, for Rust and for Java judged by
+the same rules.
 
 ## Open questions / unverified
 

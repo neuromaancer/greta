@@ -387,8 +387,9 @@ pushed; plan `plans/2026-12-20-rust-core-stage-1.md`):
 - Acceptance (5 passes of the 16 FML, both cores on the same requests, `scripts/check_stage1.py`): 80 requests, 0
   problems: same audio bytes, `end - start` in the agreed range, `start` 1 to 3 ms after the audio, `10-rire` without audio.
 - With the core running, the 16 reference and 6 config tests of the Java core pass: it disturbs nothing.
-- **To decide**: the agreed range does not contain the short variant of 07, which both cores draw in about 9 % of the
-  requests (`contracts/behavior-realizer-timing.md`, "A gap in rule 2").
+- **Decided 2026-12-22 (maintainer)**: 07 has a second range, for its short variant, which both cores draw in about 9 %
+  of the requests (`contracts/behavior-realizer-timing.md`, "The short variant of 07"). With the 60 passes of 07 added:
+  140 requests, 0 problems.
 - Refused in stage 1, with a log line: gazes with a target, coarticulated and rest gestures, gestures timed by start/end,
   the FML listed in `contracts/fml-to-intentions.md`, cancel, `replace` and `append`. None occurs in `tests/fml/`.
 - **Not verified**: Windows, Linux; a real synthesizer (replay only; it will need its own thread).
