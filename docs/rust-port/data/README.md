@@ -29,3 +29,9 @@
   themselves are not kept in the repository.
 - `java-stage3-timing-2026-12-22.tsv`, `rust-stage3-timing-2026-12-22.tsv`: the audio and the feedback of the same
   requests, written by the same script (columns of 2026-12-21), judged by `check_stage1.py`.
+- `stage4-java-2026-12-22.tsv`: what the Java core does with cancels and with `replace`, `append`, HALT and OVERLAP: 29
+  scenarios on one running Greta (macOS 27.3 arm64, `minimal-headless-activemq`, replayed TTS), one run each, for
+  `contracts/cancel-and-composition.md`. One row per message sent, per audio and feedback message received, and per
+  request and stream of frames (number of frames, first and last): scenario, seconds since the first request, event,
+  request, Greta's clock (s; for an audio message its `start at`). Written by a temporary script; the frames are not
+  kept.

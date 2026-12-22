@@ -1,6 +1,6 @@
 # Contract: ActiveMQ Cancelable FML Receiver
 
-Status: reviewed (2026-12-20, by the maintainer)
+Status: reviewed (2026-12-20, by the maintainer); what was observed on 2026-12-22 was added with the draft of stage 4
 Source: `auxiliary/ActiveMQ/src/greta/auxiliary/activemq/semaine/CancelableFMLReceiver.java` (class
 `greta.auxiliary.activemq.semaine.CancelableFMLReceiver`), base classes `TextReceiver`, `Receiver`, `WhiteBoard`,
 `ActiveMQBase` in the same package; jar `ActiveMQ.jar`, Modular lib `greta_activemq`.
@@ -10,7 +10,8 @@ Wire conventions and capture C1: `activemq-embedded-broker.md`.
 ## Role
 
 Greta's input from the bus: turns an FML text message into intentions for the Behavior Planner, and a cancel message
-into a stop of everything that request is doing (face, body, lips, audio), followed by a return to a rest pose.
+into a return to a rest pose that ends **every** request: face and body, but not the lips, and the audio only in Greta's
+own player. What a cancel and the modes do further on, with what was observed: `cancel-and-composition.md`.
 
 ## Inputs
 
@@ -51,7 +52,10 @@ blend; 20 BAP frames carry `cancel-cap11`). No `end` for `cap11`.
 - **One FML at a time.** Planning runs inside the JMS listener call (`:123-129`): the next FML waits until
   `performIntentions` returns (`docs/choix-pont.md`, "Known downside"). C1: FML published → `start` feedback 48 ms
   (replayed TTS).
-- A cancel during planning is deferred until planning returns, then applied (`:141-147`, `:130-132`).
+- A cancel during planning is deferred until planning returns, then applied (`:141-147`, `:130-132`; observed
+  2026-12-22, 7 requests).
+- A cancel that comes before planning has begun, for instance for a request queued behind another, finds no id and is
+  lost (`:136-140`; observed 2026-12-22, 10 requests: all played on).
 - Connection: retried every 700 ms until it succeeds (`ActiveMQBase.java:130-146`); after a transport error the
   connection is rebuilt (`WhiteBoard.java:226-231`).
 
@@ -71,11 +75,12 @@ only observation of Greta's side.
 - A request id containing `stop` or `renew`, `_` or whitespace misbehaves downstream (Realizer special cases,
   `content-id` splitting): enforced only by the Python client (`client.py`, `check_request_id`), not here.
 - A non-text FML message fails with a printed stack trace and no log entry (above).
+- The bugs of the cancel: `cancel-and-composition.md`, which proposes what the port does with each.
 
 ## Open questions / unverified
 
-1. Mode attributes (`composition`, `reaction_*`, `social_attitude`) are not exercised by `tests/fml/`.
-2. Cancel of a request that is still planning: code path read, not captured.
+Both former questions, the mode attributes and a cancel during planning, were observed on 2026-12-22
+(`cancel-and-composition.md`). Neither occurs in `tests/fml/`.
 
 ## Port
 

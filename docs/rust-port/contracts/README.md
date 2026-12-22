@@ -60,3 +60,10 @@ Rust core, stage 3 (face and lips: FAP frames) — reviewed by the maintainer on
 | Face Keyframe Performer, Simple AU Performer | [face-keyframe-performer.md](face-keyframe-performer.md) |
 | Lip Model | [lip-model.md](lip-model.md) |
 | Lip Blender, the way of a face frame | [lip-blender.md](lip-blender.md) (also the evidence, what the FAP check cannot see, and the acceptance) |
+
+Rust core, stage 4 (cancel, callbacks, `replace`, `append`) — draft of 2026-12-22, to be reviewed by the maintainer:
+
+| Part | Contract |
+|---|---|
+| What a cancel and the modes do, in every part of the core | [cancel-and-composition.md](cancel-and-composition.md) (also the evidence, what the port does with Java's bugs, and the acceptance) |
+| The `stopped` and `dead` feedback | [behavior-realizer-callbacks.md](behavior-realizer-callbacks.md) (brought up to date) |

@@ -2,7 +2,7 @@
 
 Status: written 2026-12-20 for a fix the maintainer approved in conversation ("修改 Java"); the text itself was not
 reviewed separately. Scope: only how the Realizer emits `start` / `end` / `stopped` / `dead`; the full Realizer
-contract comes with step 7.
+contract comes with step 7. Line numbers brought up to date on 2026-12-22 (they were those from before the fix).
 Source: `core/BehaviorRealizer/src/greta/core/behaviorrealizer/CallbackSender.java` (the Realizer extends it),
 `Realizer.java`; jar `bin/Common/Lib/Internal/BehaviorRealizer.jar`.
 Used by supported configs: all five (`tools/module_inventory.py`).
@@ -27,11 +27,15 @@ ends, from the times the Realizer computed for it.
 
 | Case | Callbacks |
 |---|---|
-| registered before its start | pending; the thread (`:195-276`, 1 ms loop) sends `start` once `now > start`, then `end` once `now > end` (both in the same pass for a zero-length request) |
-| registered after its start, before its end | `start` at once, then `end` from the thread (`:96-112`) |
-| registered after its end | **`dead`** (`:81-95`), except a zero-length request since the fix: started |
-| stopped while pending | `dead` (`:151-163`) |
-| stopped while started | `stopped` (`:164-179`) |
+| registered before its start | pending; the thread (`:199-281`, 1 ms loop) sends `start` once `now > start`, then `end` once `now > end` (both in the same pass for a zero-length request) |
+| registered after its start, before its end | `start` at once, then `end` from the thread (`:100-116`) |
+| registered after its end | **`dead`** (`:86-99`), except a zero-length request since the fix: started |
+| stopped while pending | `dead` (`:155-167`); observed 2026-12-22 (an appended request cancelled before its start) |
+| stopped while started | `stopped` (`:168-183`); observed 2026-12-22 |
+
+`stopAllAnims` (`:189-197`) takes the pending requests first, then the started ones, each in the order they came. In a
+pass of the thread all `start` go before all `end`: a request appended to another starts before that one ends
+(observed). A cancel or a `replace` stops them all, then registers itself (`cancel-and-composition.md`).
 
 ## Known bug, and the approved change
 
@@ -54,10 +58,10 @@ request must get exactly `start` then `end`), failing before the change and pass
 
 ## Port (step 7)
 
-The Rust core keeps the rule as changed: a zero-length request gets `start` then `end`, never `dead` for being
-late. Ported in `rust/crates/greta-core/src/callbacks.rs` (tests `tests/callbacks.rs`): the table above without its two
+The Rust core keeps the rule as changed: a zero-length request gets `start` then `end`, never `dead` for being late.
+Ported in `rust/crates/greta-core/src/callbacks.rs` (tests `tests/callbacks.rs`): the table above without its two
 "stopped" rows, and the silent ids (compared with case, anywhere in the id: `forest` is silent too). Instead of a 1 ms
 loop, the service sleeps until 1 ms after the next time due; the clock has whole milliseconds, as Java's
-(`DefaultTimeController`), and feedback goes out once the clock is strictly past its time.
-Not ported in stage 1: cancel (ignored with a log line), and ids containing `stop` or `renew`, which Java plays without
-any feedback (`Realizer.java:220-227`): the core drops the request with a log line.
+(`DefaultTimeController`), and feedback goes out once the clock is strictly past its time. Not ported in stage 1: cancel
+(ignored with a log line; stage 4, `cancel-and-composition.md`), and ids containing `stop` or `renew`, which Java plays
+without any feedback (`Realizer.java:220-227`): the core drops the request with a log line.
