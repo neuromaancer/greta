@@ -9,7 +9,8 @@ answers to the same requests (--out and --shadow-out of one run), which gives Ja
 have:
 1. Java's audio bytes for that request, and the golden's duration (tests/golden/<fml>/audio.json, +/- 0.05 s; none for
    a laugh);
-2. end - start within [Java's min - 40 ms, Java's max + 40 ms] of the reference;
+2. end - start within [Java's min - 40 ms, Java's max + 40 ms] of the reference; 07-emotion-tristesse may also take its
+   short variant (SHORT, decided 2026-12-22);
 3. its start feedback at most 40 ms after its audio's start;
 4. feedback "start" then "end".
 At least 5 passes of each FML on both sides. A reference whose own spread exceeds 40 ms is refused, to be looked at.
@@ -28,6 +29,9 @@ PASSES = 5
 FRAME_MS = 40
 AUDIO_S = 0.05  # tests/tolerances.toml: audio_s
 BYTES_PER_S = 32_000  # 16 kHz, 16-bit, mono
+# Java's min and max (ms) when the planner leaves out the optional gesture and gaze of sadness, in 9 % of the requests:
+# 6 of the 60 passes of docs/rust-port/data/java-07-variants-2026-12-21.tsv. The reference of 2026-12-20 has none.
+SHORT = {"07-emotion-tristesse": (3676, 3710)}
 
 
 def read(path: Path) -> list[dict]:
@@ -46,14 +50,15 @@ def length(row: dict) -> int | None:
     return int(row["end_ms"]) - int(row["start_ms"]) if row["start_ms"] and row["end_ms"] else None
 
 
-def check_pass(row: dict, java: dict | None, low: int, high: int, golden_s: float) -> list[str]:
+def check_pass(row: dict, java: dict | None, ranges: list[tuple[int, int]], golden_s: float) -> list[str]:
     """What is wrong with one Rust pass."""
     if row["feedback"] != "start,end":
         return [f"feedback {row['feedback'] or 'none'}"]
     problems = []
     ms = length(row)
-    if not low <= ms <= high:
-        problems.append(f"end - start {ms} ms, outside [{low}, {high}]")
+    allowed = [(low - FRAME_MS, high + FRAME_MS) for low, high in ranges]
+    if not any(low <= ms <= high for low, high in allowed):
+        problems.append(f"end - start {ms} ms, outside {' and '.join(f'[{low}, {high}]' for low, high in allowed)}")
     if java is None:
         problems.append(f"request {row['request_id']} is not in Java's measurement")
     elif row["audio_sha256"] != java["audio_sha256"]:
@@ -93,8 +98,9 @@ def main() -> int:
         if len(passes) < PASSES:
             problems.append(f"{fml}: {len(passes)} Rust passes, at least {PASSES} needed")
         golden_s = json.loads((REPO / "tests" / "golden" / fml / "audio.json").read_text())["duration"]
+        ranges = [(min(known), max(known))] + ([SHORT[fml]] if fml in SHORT else [])
         for row in passes:
-            wrong = check_pass(row, java.get(row["request_id"]), min(known) - FRAME_MS, max(known) + FRAME_MS, golden_s)
+            wrong = check_pass(row, java.get(row["request_id"]), ranges, golden_s)
             problems += [f"{fml} pass {row['pass']}: {why}" for why in wrong]
 
     print()

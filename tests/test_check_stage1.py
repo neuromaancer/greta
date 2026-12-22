@@ -90,3 +90,26 @@ def test_a_reference_that_is_too_small_or_too_spread_is_refused(tmp_path):
     result = check(tmp_path, never_ends, JAVA, RUST)
     assert result.returncode == 1
     assert "01-salutation: no Java reference pass has a start and an end" in result.stdout
+
+
+def sad(rows_: list[dict]) -> list[dict]:
+    """The same passes, as 07-emotion-tristesse (golden audio 3.2139 s)."""
+    return [dict(r, fml="07-emotion-tristesse", audio_bytes=102846) for r in rows_ if r["fml"] == SPOKEN]
+
+
+def test_07_may_also_take_its_short_variant(tmp_path):
+    reference = sad(rows([5164, 5165, 5166, 5168, 5169]))
+    java = sad(rows([5166] * 5))
+    result = check(tmp_path, reference, java, sad(rows([5124, 5209, 3636, 3700, 3750])))
+    assert result.returncode == 0, result.stdout + result.stderr
+    result = check(tmp_path, reference, java, sad(rows([5170, 5170, 3635, 3751, 4400])))
+    assert result.returncode == 1
+    for number, ms in ((3, 3635), (4, 3751), (5, 4400)):
+        why = f"07-emotion-tristesse pass {number}: end - start {ms} ms, outside [5124, 5209] and [3636, 3750]"
+        assert why in result.stdout
+
+
+def test_the_short_variant_is_for_07_only(tmp_path):
+    result = check(tmp_path, REFERENCE, JAVA, changed(RUST, 0, end_ms=10_040 + 3700))
+    assert result.returncode == 1
+    assert "01-salutation pass 1: end - start 3700 ms, outside [4260, 4360]\n" in result.stdout
