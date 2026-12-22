@@ -8,7 +8,7 @@ use roxmltree::{Document, Node};
 
 use crate::fml::{elements, named, same_ignoring_case};
 use crate::math::{Quat, Vec3};
-use crate::signals::Signal;
+use crate::signals::{Expressive, Modality, Signal};
 use crate::spine::Key;
 use crate::xml::{number, read};
 
@@ -264,6 +264,14 @@ fn rest_hand() -> Hand {
     }
 }
 
+/// `GestureSignal.defaultRestPose`.
+fn default_rest_pose() -> Pose {
+    Pose {
+        left: Some(rest_hand()),
+        right: Some(rest_hand()),
+    }
+}
+
 /// Java's `Math.max`: NaN when either is.
 fn java_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
@@ -393,9 +401,9 @@ struct Needed {
 }
 
 /// The start of `GestureSignal.schedule` (`:346-361`): poses propagated and scaled by SPC; stroke, preparation and
-/// retraction durations by `FittsLaw` from the poses to the default rest pose, which is still the gesture's own when
-/// the temporizer schedules it.
-fn needed(signal: &Signal, gesture: &Gesture) -> Needed {
+/// retraction durations by `FittsLaw`. The hands come from the default rest pose, which is still the gesture's own when
+/// the temporizer schedules it, and go back to `back`.
+fn needed(signal: &Signal, gesture: &Gesture, back: &Pose) -> Needed {
     let mut phases: Vec<Pose> = gesture.phases.clone();
     for i in 1..phases.len() {
         let (before, after) = phases.split_at_mut(i);
@@ -438,7 +446,7 @@ fn needed(signal: &Signal, gesture: &Gesture) -> Needed {
             .rev()
             .find_map(|i| phases[i].hand(left))
             .unwrap_or(&rest);
-        movement_time(Some(from), Some(&rest), half_tmp(e.tmp), e.pwr * 0.6)
+        movement_time(Some(from), back.hand(left), half_tmp(e.tmp), e.pwr * 0.6)
     };
     let (lrd, rrd) = (retraction(true), retraction(false));
     Needed {
@@ -478,7 +486,7 @@ pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled
         stroke: stroke_needed,
         preparation: prep,
         retraction: retr,
-    } = needed(signal, gesture);
+    } = needed(signal, gesture, &default_rest_pose());
 
     let hold1_to_hold2 = relax - ready;
     let strk = if hold1_to_hold2 < stroke_needed {
@@ -519,16 +527,55 @@ pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled
     }))
 }
 
+/// The keyframes of the gesture that a cancel plays, `rest=along` given only its start, 0
+/// (`CancelableFMLReceiver.java:161-170`); none without that gesture. `GestureSignal.schedule` for that case
+/// (`:364-371`, `:559-565`): preparation, stroke and retraction as long as they need, without a hold. It ends in its own
+/// last pose, the new rest pose (`SignalFiller.java:85-87`), with hands of their own.
+pub(crate) fn rest_keys(gestuary: &Gestuary) -> Vec<Key<HandPose>> {
+    let signal = Signal {
+        id: "cancelRestPose".to_string(),
+        modality: Modality::Gesture,
+        lexeme: "rest=along".to_string(),
+        start: Some(0.0),
+        ready: None,
+        relax: None,
+        end: None,
+        expressive: Expressive::intensity(1.0),
+        target: None,
+        audio: None,
+    };
+    let Some(gesture) = gestuary.get(&signal.lexeme) else {
+        return Vec::new();
+    };
+    let Some(last) = gesture.phases.last() else {
+        return Vec::new();
+    };
+    let needed = needed(&signal, gesture, last);
+    let ready = needed.preparation;
+    let stroke_end = ready + needed.stroke;
+    let times = Scheduled {
+        start: 0.0,
+        ready,
+        stroke_start: ready,
+        stroke_end,
+        relax: stroke_end,
+        end: stroke_end + needed.retraction,
+        poses: needed.times.into_iter().zip(needed.phases).collect(),
+    };
+    let mut next_object = 2;
+    let mut keys = hand_keys(&signal, &times, &rest_pose(gestuary), &mut next_object);
+    for key in keys.iter_mut().filter(|key| key.offset == times.end) {
+        key.pose.object += next_object;
+    }
+    keys
+}
+
 /// The pose between the gestures: `rest=along`, which only a `rest` gesture would change
 /// (`GestureKeyframeGenerator.createFirstestPose`).
 pub(crate) fn rest_pose(gestuary: &Gestuary) -> Pose {
     let along = gestuary.get("rest=along").and_then(|g| g.phases.last());
     let mut rest = along.cloned().unwrap_or_default();
-    let default = Pose {
-        left: Some(rest_hand()),
-        right: Some(rest_hand()),
-    };
-    propagate_pose(&default, &mut rest);
+    propagate_pose(&default_rest_pose(), &mut rest);
     rest
 }
 

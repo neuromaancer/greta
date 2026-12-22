@@ -12,7 +12,8 @@ use greta_core::body::joints::joint;
 use greta_core::face::units::{ActionUnits, Side};
 use greta_core::gesture::{Gestuary, HandPose};
 use greta_core::math::{Quat, Vec3};
-use greta_core::realizer::{Keyframe, Libraries, Part, Realizer};
+use greta_core::mode::{Mode, Reaction};
+use greta_core::realizer::{Keyframe, Libraries, Part, Realized, Realizer};
 use greta_core::signals::{Expressive, Modality, Signal};
 use greta_core::spine::{Angle, Direction, HeadPose, SpineLibrary, TorsoPose};
 
@@ -434,6 +435,91 @@ fn hands_rest_along_the_body_or_in_the_default_pose() {
         <hand side="LEFT" openness="0.5"><handShape value="fist"/></hand></phase></gesture>"#;
     let own = ("fist".to_string(), 0.25, 0.5);
     assert_eq!(rest("along.xml", along), [own, default]);
+}
+
+/// What a cancel plays: both hands at rest three times, whatever played before.
+#[test]
+fn rest_keyframes_match_java() {
+    let mut realizer = Realizer::new(0.0, camille().libraries);
+    let mut keys = 0;
+    for (i, request) in session("rest").iter().enumerate() {
+        let realized = if request.name == "rest" {
+            realizer.rest(request.clock)
+        } else {
+            let signals = &request.signals;
+            realizer.realize(signals, 0.0, request.clock).unwrap()
+        };
+        keys += assert_same(
+            &format!("{i} {}", request.name),
+            &realized.keyframes,
+            &request.keyframes,
+        );
+        assert!(near(realized.absolute_start, request.start));
+        let end = request.start + request.extent.unwrap().1;
+        // 04 goes on longer, but the rest pose ends it.
+        assert!(near(realized.last_keyframe, end), "{i}: {realized:?}");
+    }
+    assert_eq!(keys, 6 + 8 + 6);
+}
+
+#[test]
+fn the_rest_pose_replaces_what_plays() {
+    let mut realizer = Realizer::new(0.0, camille().libraries);
+    let rest = realizer.rest(10.0);
+    assert_eq!((rest.mode, rest.now), (Mode::Replace(Reaction::None), 10.0));
+    assert!(rest.audio.is_empty() && rest.unknown.is_empty());
+    let after = realizer.compose(&[], Mode::Append, 0.0, 10.1).unwrap();
+    assert_eq!(after.absolute_start, rest.last_keyframe);
+
+    // Without `rest=along` there is nothing to play.
+    let rest = Realizer::new(5.0, Libraries::default()).rest(10.0);
+    assert!(rest.keyframes.is_empty(), "{rest:?}");
+    assert_eq!((rest.absolute_start, rest.last_keyframe), (10.0, 5.0));
+}
+
+/// A torso starts from where the last one stayed. A `replace` without a torso brings it upright, so there the next one
+/// starts; one with a torso begins with the pose it finds, as in Java.
+#[test]
+fn the_next_torso_starts_upright_after_a_replace_without_one() {
+    let spines = session("spines");
+    let signals = |name: &str| {
+        let request = spines.iter().find(|r| r.name == name).unwrap();
+        request.signals.clone()
+    };
+    let (bent, next) = (signals("torso-carried"), signals("torso-after"));
+    let first = |realized: Realized| {
+        let mut torsos = realized.keyframes.into_iter().filter_map(|k| match k.part {
+            Part::Torso(pose) => Some(pose),
+            _ => None,
+        });
+        torsos.next()
+    };
+    let after = |between: &dyn Fn(&mut Realizer)| {
+        let mut realizer = Realizer::new(0.0, camille().libraries);
+        realizer.realize(&bent, 0.0, 0.0).unwrap();
+        between(&mut realizer);
+        first(realizer.realize(&next, 0.0, 20.0).unwrap())
+    };
+    let upright = first(
+        Realizer::new(0.0, camille().libraries)
+            .realize(&next, 0.0, 20.0)
+            .unwrap(),
+    );
+    let bent_still = after(&|_| {});
+    assert_ne!(bent_still, upright);
+    assert_eq!(after(&|r| drop(r.rest(10.0))), upright);
+    let compose = |r: &mut Realizer, signals: &[Signal], mode| {
+        first(r.compose(signals, mode, 0.0, 10.0).unwrap())
+    };
+    let replace = Mode::Replace(Reaction::None);
+    let halt = Mode::Replace(Reaction::Halt);
+    assert_eq!(after(&|r| drop(compose(r, &[], replace))), upright);
+    assert_eq!(after(&|r| drop(compose(r, &[], halt))), upright);
+    assert_eq!(after(&|r| drop(compose(r, &[], Mode::Append))), bent_still);
+
+    let mut realizer = Realizer::new(0.0, camille().libraries);
+    realizer.realize(&bent, 0.0, 0.0).unwrap();
+    assert_eq!(compose(&mut realizer, &next, replace), bent_still);
 }
 
 /// Offset and units of each `AUKeyFrame`.

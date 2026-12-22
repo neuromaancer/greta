@@ -8,9 +8,9 @@ use std::cmp::Ordering;
 use crate::body::data::Intervals;
 use crate::face::face_keys;
 use crate::face::units::{ActionUnits, FaceLibrary};
-use crate::gesture::{Gestuary, HandPose, Scheduled, hand_keys, rest_pose, schedule};
+use crate::gesture::{Gestuary, HandPose, Scheduled, hand_keys, rest_keys, rest_pose, schedule};
 use crate::math::to_radians;
-use crate::mode::Mode;
+use crate::mode::{Mode, Reaction};
 use crate::signals::{Modality, Signal};
 use crate::speech::{Phoneme, lasting};
 use crate::spine::{
@@ -126,8 +126,20 @@ impl Realizer {
     ) -> Result<Realized, String> {
         let mut body = self.body.clone();
         let keyframes = keyframes(signals, &self.libraries, neck_yaw, &mut body)?;
+        // Without a torso of its own, a `replace` brings it upright.
+        if matches!(mode, Mode::Replace(_)) && !keyframes.iter().any(|k| k.modality == "torso") {
+            body.torso_rest = TorsoPose::default();
+        }
         self.body = body;
         Ok(self.placed(keyframes, signals, mode, now))
+    }
+
+    /// What a cancel plays at `now`, in place of everything else: the rest pose.
+    pub fn rest(&mut self, now: f64) -> Realized {
+        self.body.torso_rest = TorsoPose::default();
+        let keys = rest_keys(&self.libraries.gestuary);
+        let keyframes = posed(keys, "GestureKeyframe", "gesture", Part::Hand).collect();
+        self.placed(keyframes, &[], Mode::Replace(Reaction::None), now)
     }
 
     /// The keyframes of a request in time order, and when it starts and ends.
