@@ -317,7 +317,9 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
 
 **Step 1 (bus), done 2026-12-20** (on `rust-port`, not pushed):
 - Contracts of the six bus modules, reviewed (`docs/rust-port/contracts/`).
-- `.github/workflows/rust.yml`; its three commands pass locally. It runs on GitHub only once pushed: **not run yet**.
+- `.github/workflows/rust.yml`; its three commands pass locally. First runs on GitHub on 2026-12-22, once
+  the branch was pushed: the first two failed on Windows only, on tests that compared line ends and path separators (fixed
+  in `48ff99e0`, `2e2c0745`); run 51018984284 passes on Windows and Linux.
 - `greta-bus`: frame text codec, every message of the contracts, FML and cancel requests (Python client rules),
   the `async-stomp` adapter, `BusClient`, `Recording` and the `greta-capture` tool; 33 unit tests, 11 fixture tests
   on frames recorded from Greta (`crates/greta-bus/tests/fixtures/`), 2 live tests (ignored without Greta).
@@ -380,8 +382,7 @@ of at least 5 Java passes for the request duration, same audio, start within one
 Inside a stage, intermediate Java values may be recorded by temporary instrumentation (never committed) to localise a
 mismatch; acceptance is always the unchanged reference comparison.
 
-**Rust core, stage 1 (intentions, planning, timing, audio), accepted 2026-12-21 on macOS only** (on `rust-port`, not
-pushed; plan `plans/2026-12-20-rust-core-stage-1.md`):
+**Rust core, stage 1 (intentions, planning, timing, audio), accepted 2026-12-21 on macOS only** (on `rust-port`; plan `plans/2026-12-20-rust-core-stage-1.md`):
 - `greta-core` reads the FML requests next to Java and publishes audio and `start`/`end` feedback on the
   `greta.shadow.` topics. Its planner makes the same signals as Java's on the 48 recorded requests, its realizer the same
   keyframe extents as Greta's own, given the same draws.
@@ -393,4 +394,8 @@ pushed; plan `plans/2026-12-20-rust-core-stage-1.md`):
   140 requests, 0 problems.
 - Refused in stage 1, with a log line: gazes with a target, coarticulated and rest gestures, gestures timed by start/end,
   the FML listed in `contracts/fml-to-intentions.md`, cancel, `replace` and `append`. None occurs in `tests/fml/`.
-- **Not verified**: Windows, Linux; a real synthesizer (replay only; it will need its own thread).
+- **Not verified**: the core next to a running Greta on Windows and Linux (its unit tests pass there); a real synthesizer
+  (replay only; it will need its own thread).
+
+**Rust core, stage 2 (body)**: contracts reviewed on 2026-12-22; plan `plans/2026-12-22-rust-core-stage-2.md`, submitted
+to the maintainer, no code yet.

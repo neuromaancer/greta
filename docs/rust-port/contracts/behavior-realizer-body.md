@@ -180,6 +180,13 @@ see. The keyframes themselves are in no golden. The stage-1 fixtures
 5. The copy constructor of `HeadKeyframe` drops the expressivity.
 6. `TorsoKeyframe`s share their `SpineDirection` objects with the phases (`TorsoKeyframe.java:41-71`); no effect seen.
 7. A gesture that is not in the gestuary is dropped with a message on standard output (07).
+8. **A torso that is not in the library stops the realizer for good.** It has no phase, and `TorsoKeyframeGenerator:83`
+   asks for its last one (`get(-1)`): `ArrayIndexOutOfBoundsException`, the request gives nothing. The signals are cleared
+   only after a success (`KeyframeGenerator.generateKeyframes`), so the bad torso comes back in **every later request**,
+   which fails too. Observed on 2026-12-22 with the probe: 03 with the torso `anger`, then 04 and 02, all three fail (not
+   tried in a running Greta). 18 torso shapes of `lexicon_Camille.xml` are in this case, among others for the intentions
+   `emotion-relief`, `emotion-panic_fear`, `emotion-embarrassment` and `turntaking-takethefloor`; no test FML draws one.
+   An unknown head has no phase either, but only gets its start and end keyframes at the default position (read).
 
 ## Open questions / unverified
 
@@ -191,3 +198,6 @@ see. The keyframes themselves are in no golden. The stage-1 fixtures
 3. The feedback from the emitted neck to the gaze means the port needs the current BAP frame inside the core. Its
    only effect on this path is `headLatency` (without a target the influence is EYES, `:345-358`).
 4. `ShoulderKeyframeGenerator.java` after line 420 and `TrajectoryDescription.compute` were not read.
+5. **Known bug 8**: the Rust core must not stop for good. **Proposed** (2026-12-22, with the stage-2 plan): it leaves the
+   unknown torso out with a log line and plays the rest, as Java does for an unknown gesture. A deliberate difference from
+   Java, to be approved.

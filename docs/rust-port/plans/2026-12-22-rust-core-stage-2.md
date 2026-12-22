@@ -27,7 +27,8 @@ checking.
   `uv run pytest` (repo root).
 - A commit never mixes moving code with changing behaviour.
 - Exactness: frame numbers and masks equal, values within ±1 unit, keyframe times and values within 1e-9.
-- Java's known bugs are reproduced (both contracts, "Known bugs"), the half-frame bug included.
+- Java's known bugs are reproduced (both contracts, "Known bugs"), the half-frame bug included. **One exception, to be
+  approved with this plan**: an unknown torso is left out with a log line, instead of stopping the core for good.
 - Refused with an error that names the signal, as in stage 1: gazes with a target, pointing, coarticulated and `rest`
   gestures, trajectories, touch positions, shoulders. `replace`, `append`, interruption, cancel: stage 4.
 - Arithmetic as Java does it: `f32` where Java has `float` (constants `0.3f`, `0.1f`, `0.01f`, `0.2f`, `0.25f`,
@@ -39,18 +40,21 @@ checking.
 
 ## Review Focus
 
-1. **Shapes that the 16 FML never play.** Their planner choices use a handful of the 81 gesture and 19 head shapes of
-   `lexicon_Camille.xml`, and three of the five ease functions. Any other FML must move as in Java. Test in Tasks 4, 5
-   and 7: the `sweep` session (`sweep_*`).
+1. **Shapes that the 16 FML never play.** They use a handful of the 225 gesture, 47 head and 47 torso shapes that
+   `lexicon_Camille.xml` names, and three of the five ease functions. Any other FML must move as in Java. Test in Tasks
+   4, 5 and 7: the `sweep` session (`sweep_*`).
 2. **Two gestures in one request, 0.5 s apart or more.** They share the rest pose's `Hand` objects, which TCB then
    writes to in the middle of the sequence, so the first and last keyframes move too. No test FML has two gestures.
    Test in Task 7 (`two_gestures_share_the_rest_pose`).
 3. **A request arriving while another plays**: its frames replace those of the same number, the first one's later
    frames go on, and a gaze planned during a rightward head loses its latency for the rest of the session. Test in
    Task 8 (`overlap_*`).
-4. **An unknown hand shape, or a target the arm cannot reach**: Java prints a line or stops after 150 loops, and goes
-   on. The core must not panic, and gives Java's pose. Test in Task 6 (`unknown_hand_shape_leaves_the_fingers_out`,
-   `ik_matches_java`, whose targets include the shoulder itself and a point 10 m away).
+4. **A shape that no library has, or a target the arm cannot reach.** 18 torso, 5 head and 35 gesture shapes of the
+   lexicon are in no library. Java rests the head and leaves the gesture out; an unknown torso makes it fail that request
+   **and every later one** (`behavior-realizer-body.md`, known bug 8). The core plays the request without the torso
+   (decision below) and never panics. Test in Task 4 (`unknown_head_rests`, `unknown_torso_is_left_out`) and Task 6
+   (`unknown_hand_shape_leaves_the_fingers_out`, `ik_matches_java`, whose targets include the shoulder itself and a point
+   10 m away).
 5. **The core wakes late** (busy planning, slow broker): every frame due leaves, in order, none twice. Test in Task 8
    (`late_frames_leave_in_order`).
 
@@ -77,15 +81,15 @@ checking.
 ### Task 1: Body fixtures
 
 **Files:**
-- Create: `tests/fixtures/body/{BodyProbe.java,record.py,README.md}`, `tests/fixtures/body/<session>/<name>.{kf,bap}`
-  and, for the sessions whose BML is not in `../java/`, `<name>.bml`; `tests/fixtures/body/{math,ik}.tsv`;
+- Create: `tests/fixtures/body/{BodyProbe.java,record.py,README.md}`, `tests/fixtures/body/<session>.{kf,bap}` and, for
+  the sessions whose BML is not in `../java/`, `<session>.bml`; `tests/fixtures/body/{math,ik}.tsv`;
   `tests/common/body.rs` (reader)
-- Modify: `docs/rust-port/contracts/behavior-realizer-body.md` (the shared rest pose; done with this plan)
 
 **Interfaces:**
-- Produces, per request (frames go to the request whose id they carry; frame numbers are Java's absolute ones, keyframe
-  offsets are relative to the request's start):
-  - `.bap`: `start <seconds>`; then `channels <c1> <c2> …` each time the set of channels changes, and one line per frame,
+- Produces one file of each kind per session. Each request begins with a line `request <name> <start, seconds>`; a request
+  that makes Java throw has the line `throws <exception>` instead of data. Frames go to the request whose id they carry;
+  frame numbers are Java's absolute ones, keyframe offsets are relative to the request's start.
+  - `.bap`: `channels <c1> <c2> …` each time the set of channels changes, and one line per frame,
     `<number> <v1> <v2> …`. Slot 0 is left out;
   - `.kf`, tab-separated, numbers as `Double.toString`: `head <offset> <id> <sagittal> <vertical> <lateral> <pwr>`
     (an angle is `<value>:<direction or ->`); `torso` the same plus `<joint>=<x>,<y>,<z>,<w>;…`; `hand <offset> <id>
@@ -97,26 +101,31 @@ checking.
 |---|---|---|
 | `pass1`, `pass2`, `pass3` | the 48 recorded BML of `../java/` | 13 ms into a frame |
 | `half` | pass 2 again | 20 ms into a frame (known bug 1) |
-| `sweep` | one request per gesture, head and torso shape that `lexicon_Camille.xml` names (`signal` and `alternative`), two seconds each; SPC, TMP, FLD and PWR go through fixed lists that reach the five ease functions. `.kf` in full, `.bap` every 5th frame | 13 ms |
-| `pairs` | hand-made BML: `two-gestures` (the gestures of 04 and 05, 0.6 s apart); `overlap-gestures` (04, then 05 after 1 s); `overlap-gaze` (07 pass 2, then itself after 3.4 s, during its `DOWN_RIGHT`, then 15) | 13 ms |
+| `sweep` | every gesture, head and torso shape that `lexicon_Camille.xml` names (`signal` and `alternative`) and a library has, two seconds each, one of each kind per request (225 at most); SPC, TMP, FLD and PWR go through fixed lists that reach the five ease functions. `.kf` in full, `.bap` every 5th frame | 13 ms |
+| `unknown-head` | hand-made: 03 pass 2 with a head that no library has | 13 ms |
+| `unknown-torso` | hand-made: 03 pass 2 with the torso `anger`, then 04 | 13 ms |
+| `two-gestures` | hand-made: the gestures of 04 and 05 in one request, 0.6 s apart | 13 ms |
+| `overlap-gestures` | 04, then 05 after 1 s | 13 ms |
+| `overlap-gaze` | 07 pass 2, then itself after 3.4 s (during its `DOWN_RIGHT`), then 15 | 13 ms |
 
 - `math.tsv`: inputs and results of the `Quaternion` methods of Task 2 for 50 seeded random inputs and the edge cases
   (identity, opposite, gimbal ±90°). `ik.tsv`: for each side, 40 targets, openness and shape of the skeleton → shoulder
   and elbow quaternions and the loop count.
 - Reader: `pub fn session(name: &str) -> Vec<Recorded>`; `pub struct Recorded { pub name: String, pub start: f64,
-  pub signals: Vec<Signal>, pub keyframes: Vec<String>, pub frames: Vec<ParamFrame> }`. `signals` are built from the
+  pub signals: Vec<Signal>, pub throws: bool, pub keyframes: Vec<String>, pub frames: Vec<ParamFrame> }`. `signals` are built from the
   **BML's rounded times and expressivity**, as the probe's are, not by the planner.
 
 - [ ] **Step 1:** Commit the probe from its scratch version with the formats and sessions above, and `record.py`
   modelled on `tests/fixtures/realizer/record.py`.
 - [ ] **Step 2:** Run `JAVA_HOME=<JDK 8> uv run python tests/fixtures/body/record.py` twice; expected: identical files.
   Expected too, and written in the README: 48 + 16 requests with the frame counts of the contract; `overlap-gaze` shows
-  the second gaze's head starting at + 0, not + 0.05 (**unverified** until this run).
+  the second gaze's head starting at + 0, not + 0.05 (**unverified** until this run; what is observed goes into the
+  contract); both requests of `unknown-torso` have `throws` (observed on 2026-12-22).
 - [ ] **Step 3:** `record.py --check-golden`: pass 2 against `tests/golden/`, values and masks, for the eight FML of the
   contract's "Evidence" (02, 03, 04, 05, 07, 09, 11, 13); expected: all equal, slot 0 aside.
 - [ ] **Step 4:** The reader, with the test `body_fixtures_are_complete` (every recorded request of `../java/` has its
   files; every frame has as many values as channels).
-- [ ] **Step 5:** Commit `test(greta-core): body fixtures recorded from Java` (about 1.2 MB of text), push.
+- [ ] **Step 5:** Commit `test(greta-core): body fixtures recorded from Java` (an estimated 3 MB of text), push.
 
 ### Task 2: Quaternions and vectors
 
@@ -176,7 +185,9 @@ checking.
 - [ ] **Step 2:** Tests, on whole sessions so that the default positions carry over: `head_keyframes_match_java` and
   `torso_keyframes_match_java` (`pass1`–`pass3`: order, id, offset, values, PWR; the FML with a gaze, 07 and 15, wait
   for Task 5); `sweep_heads_and_torsos`; `limit_jumps_above_one` (1.0 → 1.0, 1.01 → 1.101);
-  `unknown_head_gives_no_keyframe` (a reference in no library, whose lexeme is unknown too). They fail: no values.
+  `unknown_head_rests` (a reference and a lexeme in no library: two keyframes, at its start and end, with the default
+  position); `unknown_torso_is_left_out` (no torso keyframe, the others as without it, and 04 after it as in
+  `pass2`). They fail: no values.
 - [ ] **Step 3:** Implement `SignalFiller`'s head and torso, `SpineSignal.schedulePhases` with the `float` casts of
   `timeBeetween`, then the two generators (`addMovement`, `limit`; the copies lose their PWR).
 - [ ] **Step 4:** Tests pass; commit `feat(greta-core): values of the head and torso keyframes`, push.
@@ -196,8 +207,8 @@ checking.
   `pub keyframes: Vec<Keyframe>`, sorted, offsets in absolute seconds.
 
 - [ ] **Step 1:** Refactor commit: `span` → `schedule`, same times; existing tests pass.
-- [ ] **Step 2:** Tests: `every_body_keyframe_matches_java` (`pass1`–`pass3`, all FML: `pass<n>/*.kf`, the `object` numbers
-  up to renaming); `sweep_gestures`; `both_arms_are_posed` (05 moves the right arm, its left keyframes hold the rest
+- [ ] **Step 2:** Tests: `every_body_keyframe_matches_java` (`pass1`–`pass3`, all FML; the `object` numbers up to
+  renaming); `sweep_gestures`; `both_arms_are_posed` (05 moves the right arm, its left keyframes hold the rest
   pose); `gaze_loses_its_latency_when_the_neck_is_right` (neck yaw −0.02 → the head starts at the gaze's start, and
   still does for the next gaze with yaw 0; `GazeKeyframeGenerator.java:340-342`). They fail: no values.
 - [ ] **Step 3:** Implement: the gaze's values and its `head_latency`; rest poses (`rest=along` read again per request),
@@ -238,7 +249,7 @@ checking.
 - [ ] **Step 1:** Tests, each session through one `Realizer`, requests in order, `now` = the fixture's start:
   `frames_match_java` (`pass1`–`pass3`: numbers and masks equal, values ±1; a failure names request, frame, joint
   channel, both values); `half_frame_starts_lose_the_same_frames` (`half`); `sweep_frames`;
-  `two_gestures_share_the_rest_pose` (`pairs/two-gestures`); `laugh_gives_two_empty_frames` (`10-rire`: numbers 0 and 1
+  `two_gestures_share_the_rest_pose` (session `two-gestures`); `laugh_gives_two_empty_frames` (`10-rire`: numbers 0 and 1
   from the start, no channel, as its golden); `one_keyframe_gives_no_frame`. They fail: no function.
 - [ ] **Step 2:** Implement in the contract's order: split, 0.01 s filter, TCB with more than 4 keyframes (writing through
   `object`), rotations, propagation on `vt6`, the loop on accumulated `t`, the five ease functions, later parts
@@ -267,17 +278,16 @@ checking.
 
 - [ ] **Step 1:** Tests: `bap_message_is_javas` (headers and body of a captured message of `greta-bus`'s fixtures, times
   aside); `frames_leave_when_due`; `late_frames_leave_in_order`; `a_sent_number_is_never_sent_again`;
-  `overlap_replaces_the_same_numbers` and `overlap_gaze_loses_its_latency` (`pairs/overlap-*`, against the fixture's
+  `overlap_replaces_the_same_numbers` and `overlap_gaze_loses_its_latency` (sessions `overlap-*`, against the fixture's
   whole stream); `speech_only_request_sends_empty_frames` (06: all-zero masks). They fail: nothing sends frames.
-- [ ] **Step 2:** Implement; the service computes the frames after the audio is handed over, so that `start` keeps its 1
-  to 3 ms.
+- [ ] **Step 2:** Implement; the frames are computed inside `handle`, before its messages go out (Task 7 has the cost).
 - [ ] **Step 3:** Tests pass; extend `tests/live.rs` (ignored test) to expect BAP on the shadow topic; commit
   `feat(greta-core): body frames on the shadow topic`, push.
 
 ### Task 9: Acceptance next to Java
 
 **Files:** Create `scripts/capture_stage2.py`, `scripts/check_stage2.py`, `tests/test_check_stage2.py` (repo root;
-added to `testpaths` of `pyproject.toml`), `docs/rust-port/data/stage2-2026-*.tsv`; modify the two contracts, `plan.md`
+added to `testpaths` of `pyproject.toml`), `docs/rust-port/data/stage2-2026-*.tsv`; modify the contracts, `plan.md`
 §10, `docs/rust-port/contracts/README.md`.
 
 **Interfaces:**
@@ -290,7 +300,7 @@ added to `testpaths` of `pyproject.toml`), `docs/rust-port/data/stage2-2026-*.ts
 same requests, replayed TTS:
 1. **Goldens**: every Rust request passes `reference.compare` on BAP, audio and end against `tests/golden/` (a variant
    counts, as in `tests/test_reference.py`) with the unchanged tolerances;
-2. **Java, same request**: same number of frames, same masks and values ±1 on every channel that no planner draw moves:
+2. **Java, same request**, both streams counted from their first frame: same number of frames, same masks and values ±1 on every channel that no planner draw moves:
    all but the neck (51–71) and 07. A request whose start is 20 ms into a frame, for either core, is counted and left
    out (known bug 1);
 3. **Sending**: per request, the spread (95th percentile − minimum) of `arrival − number · 40 ms` is at most Java's
@@ -308,5 +318,5 @@ same requests, replayed TTS:
 
 ## Not in this stage
 
-The face (stage 3), cancel and `replace` (stage 4), fixing Java's bugs, the Frame Recorder, the body noise of MODIFF_VQ,
+The face (stage 3), cancel and `replace` (stage 4), fixing Java's bugs (bug 8 in Java included), the Frame Recorder, the body noise of MODIFF_VQ,
 switching any config to the Rust core (step 8).
