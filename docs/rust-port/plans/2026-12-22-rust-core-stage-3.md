@@ -196,15 +196,15 @@ test `tests/face_units.rs`.
   the request is `None` between the keys of two requests; reading clears units, so each frame is read once);
   `Timeline::keys(&self) -> impl Iterator<Item = (i32, &ActionUnits)>`; `Timeline::drop_empty(&mut self)`.
 
-- [ ] **Step 1:** Tests: `timeline_matches_java` (every script of `timeline.tsv`, ids and units equal);
+- [x] **Step 1:** Tests: `timeline_matches_java` (every script of `timeline.tsv`, ids and units equal);
   `a_cleared_unit_keeps_its_value` (keys 0: AU1 500 and 10: none; `read(0)` and `read(1)` give 500, `read(2)` nothing;
   then a key at 5 with AU1 100 leaves AU1 unset there, and one with 600 gives 560 at frame 3); `face_frames_match_java`
   (`pass1`–`pass3`, `whole`, `names`, `faces`: the `.keys` of a request, numbered `(int)((offset + start) · 25)`,
   blended into an empty timeline and read frame by frame, give the `face` frames of `.fap`). They fail: no module.
-- [ ] **Step 2:** Implement from `AUAPFrameInterpolator.java` (`blendSegment` `:127-180`, `insertFrame` `:223-245`,
+- [x] **Step 2:** Implement from `AUAPFrameInterpolator.java` (`blendSegment` `:127-180`, `insertFrame` `:223-245`,
   `getAUAPFrameAt` `:264-291`, `getAUAPFramesWithIdAt` `:313-383`, `interpolate` `:385-396`, `blendMax` `:398-404`,
   `cleanOldFrames` `:81-87`, on `now`).
-- [ ] **Step 3:** Tests pass; commit `feat(greta-core): timeline of action units`, push.
+- [x] **Step 3:** Tests pass; commit `feat(greta-core): timeline of action units`, push.
 
 ### Task 5: Face and eyes keyframes
 

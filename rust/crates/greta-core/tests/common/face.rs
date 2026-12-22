@@ -1,6 +1,7 @@
 //! Reader of the face and lip fixtures (`tests/fixtures/face/`, formats in its README.md).
 
 use greta_bus::frames::ParamFrame;
+use greta_core::face::units::{ActionUnits, Side};
 use greta_core::signals::Signal;
 
 use super::body::{blocks, path, read, recorded, signals};
@@ -11,6 +12,31 @@ const CHANNELS: usize = 69;
 
 /// The marked action units of a keyframe: number, side (`r` or `l`), value.
 pub type Units = Vec<(usize, char, i32)>;
+
+/// These units set, the others not.
+pub fn action_units(units: &Units) -> ActionUnits {
+    let mut set = ActionUnits::default();
+    for &(unit, side, value) in units {
+        let side = if side == 'r' { Side::Right } else { Side::Left };
+        // Half a thousandth more: `put` rounds down.
+        set.put(unit, side, (f64::from(value) + 0.5) / 1000.0);
+    }
+    set
+}
+
+/// The units that are set, in the order of the files.
+pub fn listed(units: &ActionUnits) -> Units {
+    let sides = [('r', Side::Right), ('l', Side::Left)];
+    let each = (1..=64).flat_map(|unit| sides.map(|(name, side)| (unit, name, side)));
+    each.filter_map(|(unit, name, side)| Some((unit, name, units.get(unit, side)?)))
+        .collect()
+}
+
+/// `<AU><r|l>=<value>,…`; nothing for none.
+pub fn comma_separated(text: &str) -> Units {
+    let words = text.split(',').filter(|word| !word.is_empty());
+    words.map(unit).collect()
+}
 
 /// One request of a session: what Java got and what it computed.
 #[derive(Debug)]

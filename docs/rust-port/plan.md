@@ -436,3 +436,5 @@ an entry, ends up to 40 ms earlier in Java than in stage 1's timing: task 5 make
 Task 2 done: the phonemes of a sentence (`src/speech.rs`), equal to Java's for the 16 sentences of the test FML.
 Task 3 done: the action units, the face library and the FAPs of each unit (`src/face/units.rs`), equal to Java's for
 all 192 expressions and 384 units.
+Task 4 done: the timeline of action units (`src/face/timeline.rs`), equal to Java's in 2,800 readings of 40 random
+scripts, and for the face frames of 199 requests.

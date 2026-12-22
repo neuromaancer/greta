@@ -67,6 +67,27 @@ impl ActionUnits {
         self.marks |= 1 << slot;
     }
 
+    /// The value of a slot, marked or not.
+    pub(super) fn value(&self, slot: usize) -> i32 {
+        self.values[slot]
+    }
+
+    /// Clears the units that `others` do not set; they keep their value.
+    pub(super) fn keep(&mut self, others: &ActionUnits) {
+        self.marks &= others.marks;
+    }
+
+    /// `blendMax`: takes each unit that `others` set to at least the value it has here, set or not.
+    pub(super) fn raise(&mut self, others: &ActionUnits) {
+        for slot in 0..ActionUnits::SLOTS {
+            if let Some(value) = others.marked(slot)
+                && value >= self.values[slot]
+            {
+                self.apply(slot, value);
+            }
+        }
+    }
+
     pub(super) fn marked(&self, slot: usize) -> Option<i32> {
         (self.marks >> slot & 1 == 1).then(|| self.values[slot])
     }
