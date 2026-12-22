@@ -74,3 +74,17 @@ Step 8 (the headless path without Java) — reviewed on 2026-12-22:
 |---|---|
 | The STOMP broker that replaces ActiveMQ | [stomp-broker.md](stomp-broker.md) (also what ActiveMQ does, question by question, and who uses it) |
 | `greta-core` as the whole program: start, real speech, refused FML, CI, the way back | [headless-core-switch.md](headless-core-switch.md) (also the acceptance of step 8) |
+
+Step 9 (the MODIFF_VQ configuration without Java) — draft, waiting for the maintainer's review:
+
+| Part | Contract |
+|---|---|
+| The whole: modules, ports, options, order, how it is checked, the questions | [modiff-vq-config.md](modiff-vq-config.md) |
+| FML whose BML counts too: the way in of the turn manager and the counsellor | [fml-with-bml.md](fml-with-bml.md) |
+| MODIFF_VQ | [modiff-vq.md](modiff-vq.md) |
+| Face Blender | [face-blender.md](face-blender.md) |
+| OpenFace2 Output Stream Reader, what is used of it | [openface-reader.md](openface-reader.md) |
+| TurnManagementModel (Sam VAP) | [turn-management-model.md](turn-management-model.md) |
+| DeepGram and Microphone | [deepgram.md](deepgram.md) |
+| MI Counselor RL | [mi-counselor.md](mi-counselor.md) |
+| Microsaccade; Body Head Noise (not ported, proposed) | [idle-movements.md](idle-movements.md) |

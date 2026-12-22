@@ -113,8 +113,10 @@ decides, independent of the port).
 
 ### 3.2 Only the MODIFF_VQ config
 
-All **Keep Java** (or **Keep Python** for the models) for now: this experiment config uses a separate broker
-(`ActiveMQ Broker`), CereProc, Ogre and sensors, and is not on the headless core's path (Q6).
+All **Keep Java** (or **Keep Python** for the models) until step 9: this experiment config uses a separate broker
+(`ActiveMQ Broker`), CereProc, Ogre and sensors, and is not on the headless core's path (Q6). What step 9 ports of it is
+proposed module by module in `contracts/modiff-vq-config.md` (draft, 2026-12-22); the table below is what stands until
+that contract is reviewed.
 
 | Project | Modules | Recommendation |
 |---|---|---|
@@ -249,8 +251,9 @@ and must move with its performers.
 
 ## 8. Not in this plan
 
-Swing windows; MaryTTS; Python model inference (Sam VAP, MODIFF, MODIFF_VQ); the MODIFF_VQ config's sensors, ASR,
-LLM and Ogre modules; archiving unused modules (§3.3), which is independent of the port.
+Swing windows; MaryTTS; Python model inference (Sam VAP, MODIFF, MODIFF_VQ, and the scripts for speech recognition and
+the language model); the MODIFF_VQ config's Ogre module (the Java side of its sensors, ASR and LLM is step 9, Q6);
+archiving unused modules (§3.3), which is independent of the port.
 
 ## 9. Open questions
 
@@ -275,7 +278,7 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
    under which license, and who owns the FAP/BAP → blendshape and bone mapping that Unity holds today?
 6. **MODIFF_VQ config**: stays on Java for the whole port, or does it have to move to the Rust core too?
    **Direction 2026-12-20 (delegated): it moves too**, after the core (step 9 of the new order); its Python models
-   (MODIFF_VQ, Sam VAP) stay Python.
+   (MODIFF_VQ, Sam VAP) stay Python. **2026-12-22**: contracts drafted, `contracts/modiff-vq-config.md` first.
 7. **CereProc as default TTS**: the goldens are Azure recordings. Making CereProc the default of the Rust core
    needs new references recorded by you (`golden-rules`). Which SDK version and platforms, and can the CI ever
    use it (licence)?
