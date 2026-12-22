@@ -5,11 +5,11 @@
   (instructions in its docstring). One row per request: feedback types in order, start/end feedback times (ms,
   Greta's clock), audio `start at` and bytes. Basis of the stage-1 acceptance proposal
   (`contracts/behavior-realizer-timing.md`). Not edited by hand.
-- `java-stage1-timing-2026-12-21.tsv`, `rust-stage1-timing-2026-12-21.tsv`: the stage-1 acceptance run, 5 passes of the 16
-  FML, both cores answering the same requests at the same time (same Mac and configuration; `greta-core` of `d2c61ae2`,
-  debug build, draws seeded with 1797891817784531000), by the same script with `--shadow-out`. Same columns, plus the
-  SHA-256 of the request's audio. Judged by `rust/crates/greta-core/scripts/check_stage1.py`. In pass 2, Java drew the
-  short variant of 07.
+- `java-stage1-timing-2026-12-21.tsv`, `rust-stage1-timing-2026-12-21.tsv`: the stage-1 acceptance run, 5 passes of the
+  16 FML, both cores answering the same requests at the same time (same Mac and configuration; `greta-core` of
+  `d2c61ae2`, debug build, draws seeded with 1797891817784531000), by the same script with `--shadow-out`. Same columns,
+  plus the SHA-256 of the request's audio. Judged by `rust/crates/greta-core/scripts/check_stage1.py`. In pass 2, Java
+  drew the short variant of 07.
 - `java-07-variants-2026-12-21.tsv`, `rust-07-variants-2026-12-21.tsv`: 60 passes of `07-emotion-tristesse` alone, right
   after, in the same session: how often each core draws the short variant, and how long it is.
 - `stage2-2026-12-22.tsv`: the stage-2 acceptance run (body frames), 5 passes of the 16 FML, both cores answering the
@@ -41,3 +41,7 @@
   1797963020804005000). Captured by `rust/crates/greta-core/scripts/capture_stage4.py`, one row per scenario played
   written by `check_stage4.py --tsv`: the feedback of each core in order, the longest time from a cancel to its rest
   pose (ms; empty without one), problems. The captures themselves are not kept in the repository.
+- `broker-activemq-2026-12-22.tsv`: what Greta's embedded ActiveMQ 5.15.10 answers to a STOMP client, for
+  `contracts/stomp-broker.md` (macOS 27.3 arm64, Corretto 8u514, `minimal-headless-activemq`, replayed TTS). Written by
+  `rust/crates/greta-bus/scripts/probe_broker.py --greta`: scenario, case, answer (frames on one line, ids and times
+  masked). Lines that begin with `~` are measurements, the others are meant to be the same on every run.
