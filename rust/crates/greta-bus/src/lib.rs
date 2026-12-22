@@ -6,5 +6,6 @@ pub mod capture;
 pub mod client;
 pub mod frames;
 pub mod messages;
+pub mod ports;
 pub mod requests;
 pub mod stomp;

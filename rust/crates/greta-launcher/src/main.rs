@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::{ExitCode, Stdio};
 use std::time::Duration;
 
-use greta_launcher::ports::{BROKER_PORTS, busy_ports, refusal};
+use greta_bus::ports::busy_ports;
+use greta_launcher::ports::{BROKER_PORTS, refusal};
 use greta_launcher::ready::{Readiness, wait_ready};
 use greta_launcher::setup::{Layout, UV_WARNING, find_bin, java_program, java_warning, uv_on_path};
 use greta_launcher::supervise::run_until;
