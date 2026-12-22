@@ -12,7 +12,7 @@ use crate::math::{Quat, Vec3};
 use crate::realizer::{Keyframe, Part};
 
 /// How many BAP a frame has, `null_bap` aside.
-const BAPS: usize = 295;
+pub(super) const BAPS: usize = 295;
 pub(super) const FRAMES_PER_SECOND: f64 = 25.0;
 const FRAME: f64 = 1.0 / FRAMES_PER_SECOND;
 /// Of two keyframes of the same part closer than this, the second is left out.

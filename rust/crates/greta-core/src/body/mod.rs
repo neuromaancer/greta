@@ -13,20 +13,20 @@ use greta_bus::frames::ParamFrame;
 
 use crate::math::{Quat, Vec3};
 use crate::realizer::Realized;
-use frames::{FRAMES_PER_SECOND, PER_RADIAN, frames};
+use frames::{BAPS, FRAMES_PER_SECOND, PER_RADIAN, frames};
 use pose::Converter;
 
 /// The first of the neck's 21 BAP: roll, torsion and tilt of `vc1`, then those of `vc2` to `vc7`.
 const NECK: usize = 51;
 
-/// The body of the agent: the frames still to give out (`BodyAnimationBapBlender`) and how its neck stands
-/// (`MPEG4Animatable`, of which nothing else is read).
+/// The body of the agent: the frames still to give out (`BodyAnimationBapBlender`) and how it stands
+/// (`MPEG4Animatable`, of which only the neck is read).
 pub struct Body {
     converter: Converter,
     /// By number, each with its request.
     waiting: BTreeMap<i32, (String, ParamFrame)>,
     last_sent: i32,
-    neck: Neck,
+    stands: Pose,
 }
 
 impl Body {
@@ -35,7 +35,7 @@ impl Body {
             converter,
             waiting: BTreeMap::new(),
             last_sent: 0,
-            neck: Neck([0; 21]),
+            stands: Pose([0; BAPS]),
         }
     }
 
@@ -62,7 +62,7 @@ impl Body {
             let (request, frame) = next.remove();
             if frame.number > self.last_sent {
                 self.last_sent = frame.number;
-                self.neck.take(&frame);
+                self.stands.take(&frame);
                 due.push((request, frame));
             }
         }
@@ -78,13 +78,13 @@ impl Body {
     /// Where the head is turned at `now`, in radians, to the left if positive: a channel keeps its last value for good
     /// (`GazeKeyframeGenerator.java:311-338`, `APFrameList`).
     pub fn neck_yaw(&self, now: f64) -> f64 {
-        let mut neck = self.neck.clone();
+        let mut pose = self.stands.clone();
         for (_, (_, frame)) in self.waiting.range(..=current_frame(now)) {
             if frame.number > self.last_sent {
-                neck.take(frame);
+                pose.take(frame);
             }
         }
-        neck.yaw()
+        pose.neck_yaw()
     }
 }
 
@@ -98,20 +98,21 @@ pub(crate) fn time_of(number: i32) -> f64 {
     f64::from(number) / FRAMES_PER_SECOND
 }
 
-/// The last value of each of the neck's BAP.
+/// The last value of each BAP, from the first on.
 #[derive(Clone)]
-struct Neck([i32; 21]);
+struct Pose([i32; BAPS]);
 
-impl Neck {
+impl Pose {
     fn take(&mut self, frame: &ParamFrame) {
-        for (i, value) in self.0.iter_mut().enumerate() {
-            *value = frame.value(NECK + i).unwrap_or(*value);
+        for (value, new) in self.0.iter_mut().zip(&frame.values) {
+            *value = new.unwrap_or(*value);
         }
     }
 
-    fn yaw(&self) -> f64 {
+    fn neck_yaw(&self) -> f64 {
+        let neck = &self.0[NECK - 1..][..21];
         let sum = |axis: usize| -> f64 {
-            let of_axis = self.0.iter().skip(axis).step_by(3);
+            let of_axis = neck.iter().skip(axis).step_by(3);
             of_axis.map(|value| f64::from(*value) / PER_RADIAN).sum()
         };
         let (roll, torsion, tilt) = (sum(0), sum(1), sum(2));
@@ -131,19 +132,19 @@ mod tests {
     /// turn to the right looks to the left.
     #[test]
     fn yaw_counts_tilt_and_roll() {
-        let mut neck = Neck([0; 21]);
+        let mut pose = Pose([0; BAPS]);
         for (vertebra, share) in [(0, 0.25), (6, 0.75)] {
             for (axis, radians) in [(0, -0.4), (1, -0.1), (2, 0.4)] {
-                neck.0[vertebra * 3 + axis] = (share * radians * PER_RADIAN) as i32;
+                pose.0[NECK - 1 + vertebra * 3 + axis] = (share * radians * PER_RADIAN) as i32;
             }
         }
         let (tilt, torsion, roll) = (0.4_f64, -0.1_f64, -0.4_f64);
         let expected = (tilt.cos() * torsion.sin() * roll.cos() - tilt.sin() * roll.sin()).asin();
         assert!(expected > 0.0);
         assert!(
-            (neck.yaw() - expected).abs() < 1e-9,
+            (pose.neck_yaw() - expected).abs() < 1e-9,
             "{} {expected}",
-            neck.yaw()
+            pose.neck_yaw()
         );
     }
 }
