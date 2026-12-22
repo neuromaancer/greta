@@ -6,7 +6,7 @@ Source: `core/MPEG4/src/greta/core/animation/mpeg4/MPEG4Animatable.java` (class
 `core/Util/src/greta/core/util/animationparameters/APFrameList.java`; jars `MPEG4.jar`, `Util.jar`; Modular module
 `bin/Modular.xml:781-795`.
 Used by supported configs: all five; described on the path of `minimal-headless-activemq`.
-The FAP side comes with stage 3. The wire format is in `activemq-bap-sender.md` and is not repeated here.
+The FAP side: `lip-blender.md`. The wire format is in `activemq-bap-sender.md` and is not repeated here.
 
 ## Role
 
