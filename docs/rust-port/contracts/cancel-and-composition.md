@@ -1,6 +1,7 @@
 # Contract: cancel, `replace`, `append`
 
-Status: draft (2026-12-22), stage 4 of the Rust core
+Status: reviewed (2026-12-22, by the maintainer, with the proposed answers to the open questions); stage 4 of the Rust
+core
 Source: what a cancel or a composition does in every part of the core, from the receiver to the frames. The parts
 themselves have their own contracts; here only what `blend`, the mode of all 16 test FML, never reaches.
 `R/` = `core/BehaviorRealizer/src/greta/core/behaviorrealizer/`, `F/` = `core/Signals/src/greta/core/keyframes/face/`,
@@ -138,7 +139,7 @@ Java core, not with the goldens.
 | 8 | A cancel stops every request | observed: A playing, B appended, B cancelled: `dead` for B, `stopped` for A | A is cut off. Its body only: its audio and lips go on |
 | 9 | `dead` is not in the Python client: `wait()` knows `end` and `stopped` (`clients/python/greta_client/client.py:214`) | read | the wait for a cancelled request that had not started lasts until its timeout |
 
-## Port: proposal
+## Port
 
 The feedback is what clients act on, so it stays Java's, message for message. What the character shows then follows
 the feedback: **a request reported `stopped` or `dead` stops**. Java's code is not changed.
@@ -153,15 +154,20 @@ the feedback: **a request reported `stopped` or `dead` stops**. Java's code is n
 | 7 | **not reproduced**: the core reads one connection and handles its messages in order, so a cancel that arrives after its request finds it. That the broker keeps the order between the two topics is **unverified** (a live test will tell); an unknown id is logged, as in Java | |
 | 9 | the core sends `dead` as Java does; the client learns it, in a commit of its own | |
 
+Details settled with the task plan (`plans/2026-12-22-rust-core-stage-4.md`, "Decisions the contract leaves open"): arms
+at rest are not at 0 and stay where they are when a `replace` without a gesture comes; and since the core handles its
+messages in order, a cancel stops every request sent before it. In Java a request that is still being planned when the
+cancel of another one comes survives it (observed, 4 of 4).
+
 Unchanged from stage 1: ids with `stop` or `renew` are refused. New: the rest gesture of the cancel, only that one;
 rest gestures in FML stay refused.
 
-## Port: acceptance
+## Acceptance of stage 4
 
 Both cores next to each other on the same messages, as in stages 1 to 3, the scenarios of the data file 3 times each:
 
-1. Feedback: the same kinds for the same ids in the same order as Java. Exceptions, listed one by one: bug 5 and the
-   lost cancels.
+1. Feedback: the same kinds for the same ids in the same order as Java. Exceptions, listed one by one: bug 5, the lost
+   cancels, and a request that Java is planning when another one is cancelled.
 2. Times: `stopped`, `dead` and `start` of `cancel-<id>` within 40 ms of the message; its `end` 0.80 s later, and an
    appended request's `start` at the end of the one before, both ± 40 ms.
 3. Audio: the same bytes; `start at` within 40 ms of the `start`.
@@ -173,17 +179,17 @@ Both cores next to each other on the same messages, as in stages 1 to 3, the sce
    it.
 6. The checks of stages 1 to 3 and the 59 tests of the reference layer pass unchanged, tolerances included.
 
-## Open questions
+## Decisions (2026-12-22)
 
-Each with the answer proposed above:
+The maintainer accepted every answer proposed:
 
-1. Bug 1: do the lips stop with the request? **Proposed: yes.**
-2. Bugs 2 to 4: does a cancel fade into the rest pose, head included, instead of jumping? **Proposed: yes.**
-3. Bug 8: does a cancel go on stopping everything, as in Java? **Proposed: yes.** The other choice, only the request
+1. Bug 1: do the lips stop with the request? **Yes.**
+2. Bugs 2 to 4: does a cancel fade into the rest pose, head included, instead of jumping? **Yes.**
+3. Bug 8: does a cancel go on stopping everything, as in Java? **Yes.** The other choice, only the request
    named, would need new rules for the rest pose and could not be compared with Java.
 4. Are HALT and OVERLAP ported, without bugs 5 and 6? No test and no client uses them, only the examples in
-   `bin/Examples/Interruptions/`. **Proposed: yes**, so that nothing is missing when Java goes.
-5. Bug 9: may the Python client treat `dead` as an end? **Proposed: yes.**
+   `bin/Examples/Interruptions/`. **Yes**, so that nothing is missing when Java goes.
+5. Bug 9: may the Python client treat `dead` as an end? **Yes.**
 
 ## Unverified
 

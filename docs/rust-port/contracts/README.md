@@ -61,7 +61,7 @@ Rust core, stage 3 (face and lips: FAP frames) — reviewed by the maintainer on
 | Lip Model | [lip-model.md](lip-model.md) |
 | Lip Blender, the way of a face frame | [lip-blender.md](lip-blender.md) (also the evidence, what the FAP check cannot see, and the acceptance) |
 
-Rust core, stage 4 (cancel, callbacks, `replace`, `append`) — draft of 2026-12-22, to be reviewed by the maintainer:
+Rust core, stage 4 (cancel, callbacks, `replace`, `append`) — reviewed by the maintainer on 2026-12-22:
 
 | Part | Contract |
 |---|---|

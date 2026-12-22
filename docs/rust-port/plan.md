@@ -458,9 +458,9 @@ checks of stages 1 and 2 on the same capture and the reference layer (59 tests) 
 - **Not verified**: the core next to a running Greta on Windows and Linux (its tests pass there in CI); a real
   synthesizer; overlapping requests next to a running Greta; phonemes c, h and q, which the core refuses.
 
-**Rust core, stage 4 (cancel, callbacks, `replace`, `append`): contracts drafted 2026-12-22**, to be reviewed by the
-maintainer: `contracts/cancel-and-composition.md`, with `behavior-realizer-callbacks.md` brought up to date. Observed
-on a running Greta, 29 scenarios (`data/stage4-java-2026-12-22.tsv`). A cancel ends every request, not only its own;
-the lips go on to the end of the sentence, the arms jump, a turned head stays turned; HALT over nothing loses the
-request; a cancel that comes before its request is read is lost. The contract proposes to keep Java's feedback and to
-fix what the character shows, and has five questions. No code yet.
+**Rust core, stage 4 (cancel, callbacks, `replace`, `append`): contracts reviewed on 2026-12-22**, the proposed answers
+accepted: `contracts/cancel-and-composition.md`, with `behavior-realizer-callbacks.md` brought up to date. Observed on
+a running Greta, 29 scenarios (`data/stage4-java-2026-12-22.tsv`). A cancel ends every request, not only its own; the
+lips go on to the end of the sentence, the arms jump, a turned head stays turned; HALT over nothing loses the request;
+a cancel that comes before its request is read is lost. The port keeps Java's feedback and fixes what the character
+shows. Plan `plans/2026-12-22-rust-core-stage-4.md`, 8 tasks, to be reviewed by the maintainer. No code yet.
