@@ -149,7 +149,7 @@ Between requests and after the last frame **nothing is emitted**; the last pose 
 | Name | Where set | Value (CAMILLE) | Effect |
 |---|---|---|---|
 | `IK_SKELETON` | character ini | `Skeleton/greta_skeleton.xml` | bone lengths, gesture space |
-| `HANDSHAPE_REPOSITORY` | character ini | `HandShape_camille.xml`, over the other characters' and the default | finger rotations (`HandShapeLibrary.java:63-102`) |
+| `HANDSHAPE_REPOSITORY` | character ini | `HandShape_camille.xml`, over the default (the files of the characters used before are kept in memory, never searched: `ParameterSet.get`) | finger rotations (`HandShapeLibrary.java:63-102`); a joint the shape leaves out is not set (`relax`: the four `0` joints) |
 | `HEAD_INTERVALS`, `TORSO_INTERVALS` | `default.ini:65-66` | `HeadIntervals.xml`, `TorsoIntervals.xml` | maximal angles |
 | `TOUCHPOINT`, `RESTPOSE_REPOSITORY` | `default.ini` | read, then unused on this path | |
 | `INTERRUPTION_GESTURE_HOLD_DUR`, `_RETRACT_DUR` | character ini | 1, 1 | interruption only (stage 4) |

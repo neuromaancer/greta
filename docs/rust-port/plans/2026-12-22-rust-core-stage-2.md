@@ -160,15 +160,20 @@ checking.
   (`Clone`), a new field `Character::body`;
   `Skeleton::position(&self, joint: &str) -> Option<Vec3>` (global, rest pose);
   `HandShapes::get(&self, name: &str, left: bool) -> Option<&[(JointId, Quat)]>`;
-  `pub struct Intervals { pub sagittal: f64, pub vertical: f64, pub lateral: f64 }` (radians).
+  `pub struct Intervals { pub forward: f64, pub backward: f64, pub turn_left: f64, pub turn_right: f64, pub roll_left:
+  f64, pub roll_right: f64 }`, degrees. (Planned as three values in radians: Java keeps one per direction, and turns
+  degrees into radians in two ways, `Math.toRadians` and `· PI / 180 · 0.45`, so the conversion stays with its users.)
 
-- [ ] **Step 1:** Tests: `joints_are_javas` (89 joints; `vc1` → X 53, Y 52, Z 51, the order of `BAPType.java`;
+- [x] **Step 1:** Tests: `joints_are_javas` (89 joints; `vc1` → X 53, Y 52, Z 51, the order of `BAPType.java`;
   `l_index0` → only Z); `camille_intervals` (head 50/90/60°, torso 45/45/45°); `left_shapes_mirror_the_right` (Y and Z
   negated, `r_` → `l_`); `shapes_of_camille_come_first` (`HandShapeLibrary.java:63-102`);
   `missing_file_is_an_error` (the path is in the message).
-- [ ] **Step 2:** Implement; `Character::load` reads `IK_SKELETON`, `HANDSHAPE_REPOSITORY`, `HEAD_INTERVALS`,
+  Done against `data.tsv`, recorded from Java's own classes, as `joints_are_javas`, `skeleton_matches_java`,
+  `intervals_match_java`, `hand_shapes_match_java`, `each_direction_has_its_own_interval`, `missing_file_is_an_error`,
+  `incomplete_file_is_an_error`.
+- [x] **Step 2:** Implement; `Character::load` reads `IK_SKELETON`, `HANDSHAPE_REPOSITORY`, `HEAD_INTERVALS`,
   `TORSO_INTERVALS` like its other keys.
-- [ ] **Step 3:** Tests pass; commit `feat(greta-core): skeleton, hand shapes and intervals`, push.
+- [x] **Step 3:** Tests pass; commit `feat(greta-core): skeleton, hand shapes and intervals`, push.
 
 ### Task 4: Head and torso keyframes
 
