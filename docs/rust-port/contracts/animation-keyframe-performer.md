@@ -237,7 +237,10 @@ boundary heads are never checked. The arms and hands are well checked.
    fewer in 9 of 15 FML, a hole in one of them (12), and values up to one frame early. No golden has a hole.
    The same accumulated `t` decides the last frame of a request that lasts a whole number of frames (03: 2.52 s, 04:
    3.32 s): the goldens have 65 and 85 frames, the last two equal, the probe's starts give 64 and 84 (about 83 % of
-   4000 simulated starts give the higher count).
+   4000 simulated starts give the higher count). Seen in a running Greta on 2026-12-22: the same FML has one frame more
+   or less from one pass to the next, in Java alone (01: 109 or 110, 03: 64 or 65, 04: 84 or 85), so two cores that
+   start at different times may differ by one frame without any error. The boundary that the planner draws at the end
+   does the same: it moves the end of the request, by up to 24 ms in the durations that the Rust core planned (12).
 2. The gaze's torso turns the wrong way (`behavior-realizer-body.md`): `:413-428` takes an unset direction as right.
 3. The torso's vertical angle uses the **lateral** interval (`:414`, `:421`) and lacks the 0.45 of the two others. Both
    intervals are 45°, so only the missing factor shows.
@@ -249,6 +252,33 @@ boundary heads are never checked. The arms and hands are well checked.
 8. The rotation between two bases (`Quaternion.fromRotatedBasis`, used by the IK) turns the wrong way round the half turn:
    within 0.0032 rad of 180°, when X is the main axis, `w` has the wrong sign (`Quaternion.java:292`), an error of 0.0063 rad
    at most. Observed with the table `math.tsv`; whether any recorded request reaches it is **unverified**.
+
+## Rust core, stage 2: result
+
+Measured on 2026-12-22 on macOS only (replayed TTS, `minimal-headless-activemq`, both cores answering the same requests;
+rules in `../plans/2026-12-22-rust-core-stage-2.md`, Task 9; data in `../data/stage2-2026-12-22.tsv`):
+
+- 5 passes of the 16 FML, 80 requests, **0 problems** (`check_stage2.py`). Goldens: every Rust answer passes the
+  unchanged tolerances for the body, the audio and the end.
+- Same request, both cores: 203,904 values compared outside the neck and 07, **all equal**, and all masks equal. 6
+  requests started 20 ms into a frame and were left out (known bug 1). 18 of the others have one frame more in one core.
+- Java's frames made again (`tests/live_draws.rs`): from Java's start, some draw of the Rust planner gives exactly
+  Java's frame numbers, masks and values for **all 80 requests**, the neck, 07 and the 6 left out included (284,063
+  values, all equal; at most 36 draws tried).
+- Sending: in order; the delay of a request's frames spreads over 0.1 to 11.9 ms (Java 2.9 to 15.2), at most 2.6 ms more
+  than Java's for the same request (`10-rire`, 2 frames).
+
+- Stage 1's acceptance again in the same session: 80 requests, 0 problems. With the core running, the reference layer
+  passes (52 tests, among them the 16 reference and 6 config tests).
+- The checks can fail: with the elbow's angle 2 % too large, `live_draws.rs` refuses 01, 03, 04, 05 and 11, the FML with
+  an arm gesture, in all 5 passes, and nothing else; `check_stage2.py` refuses the same five next to Greta (one pass of
+  these and 02, which it accepts). The goldens alone miss it in 03 (largest gap 1687, tolerance 3000).
+
+One rule was changed while running it and **waits for the maintainer**: "same number of frames" became "one apart at
+most, counted", for the reason given in known bug 1; the second check above was added in exchange.
+
+**Not verified**: the core next to a running Greta on Windows and Linux (its tests pass there in CI, with the values
+recorded from Java on macOS); a real synthesizer; the branches refused (open question 4).
 
 ## Open questions / unverified
 

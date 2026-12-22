@@ -334,16 +334,27 @@ same requests, replayed TTS:
 2. **Java, same request**, both streams counted from their first frame: same number of frames, same masks and values ±1 on every channel that no planner draw moves:
    all but the neck (51–71) and 07. A request whose start is 20 ms into a frame, for either core, is counted and left
    out (known bug 1);
+   *Changed while running it, 2026-12-22, not yet confirmed by the maintainer:* "same number of frames" became "one
+   frame apart at most, counted and reported; the frames both have are compared". Two cores that draw and start on
+   their own cannot meet the first wording: the boundary drawn at the end moves the end of a request (by up to 24 ms
+   in the durations planned), and a request that lasts a whole number of frames gets one more or not by the rounding
+   of its start (known bug 1). Added in exchange, and stricter: `tests/live_draws.rs` makes every request of the
+   capture again from Java's start, and some draw of the planner must give exactly Java's frame numbers and masks,
+   with values ±1, the neck and 07 included;
 3. **Sending**: per request, the spread (95th percentile − minimum) of `arrival − number · 40 ms` is at most Java's
    + 10 ms, and frames arrive in order;
 4. **Nothing broken**: stage 1's acceptance (`check_stage1.py`) on the same session: 0 problems; the reference layer
    with the core running: 38 passed, as before.
 
-- [ ] **Step 1:** Tests of `check_stage2.py` on small made-up captures: `accepts_equal_streams`, `reports_a_wrong_mask`,
+**Result, 2026-12-22, macOS only**: 0 problems under the four rules, rule 2 as changed above; figures in
+`contracts/animation-keyframe-performer.md`, "Rust core, stage 2: result". The reference layer has 52 tests now, all
+passed: the 38, 12 of `check_stage2.py`, and 2 of `check_stage1.py` written since.
+
+- [x] **Step 1:** Tests of `check_stage2.py` on small made-up captures: `accepts_equal_streams`, `reports_a_wrong_mask`,
   `reports_two_units`, `leaves_out_a_half_frame_start`, `reports_late_frames`. They fail, then pass.
-- [ ] **Step 2:** Show that the check can fail: a build of the core with the elbow's angle changed by 2 % gives problems
+- [x] **Step 2:** Show that the check can fail: a build of the core with the elbow's angle changed by 2 % gives problems
   under rule 2 (not committed).
-- [ ] **Step 3:** Run it: Greta with replayed TTS and `greta-core`, 5 passes; then the reference layer; stop both.
+- [x] **Step 3:** Run it: Greta with replayed TTS and `greta-core`, 5 passes; then the reference layer; stop both.
 - [ ] **Step 4:** Record the result, with what was **not** verified (Windows and Linux live, a real synthesizer), in the
   contracts and `plan.md`; commit the data and docs, push, follow the CI run.
 

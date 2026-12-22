@@ -199,6 +199,12 @@ see. The keyframes themselves are in no golden. The stage-1 fixtures
    An unknown head has no phase either, but only gets its start and end keyframes at the default position (fixture
    `unknown-head`).
 
+## Rust core, stage 2: result
+
+`rust/crates/greta-core/src/{realizer,spine,gesture}.rs`. Its keyframes are equal to those of Greta's own realizer for
+all the recorded requests that Java answered. Known bug 8 is fixed in the port, on purpose; the other bugs are
+reproduced. Next to a running Greta, 2026-12-22: `animation-keyframe-performer.md`, "Rust core, stage 2: result".
+
 ## Open questions / unverified
 
 1. Unused branches (gaze with a target, pointing, coarticulation, `rest` gestures, trajectories, shoulders): port them

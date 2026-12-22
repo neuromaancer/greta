@@ -49,5 +49,5 @@ Rust core, stage 2 (body: BAP frames) — reviewed by the maintainer on 2026-12-
 | Part | Contract |
 |---|---|
 | Behavior Realizer, body keyframes | [behavior-realizer-body.md](behavior-realizer-body.md) |
-| Animation Keyframe Performer | [animation-keyframe-performer.md](animation-keyframe-performer.md) (also the evidence, what the BAP check cannot see, and Q13: AnimationDynamics) |
+| Animation Keyframe Performer | [animation-keyframe-performer.md](animation-keyframe-performer.md) (also the evidence, what the BAP check cannot see, Q13: AnimationDynamics, and the stage-2 result) |
 | MPEG4 Animatable (BAP side), the way of a frame | [mpeg4-animatable-bap.md](mpeg4-animatable-bap.md) |

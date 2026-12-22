@@ -86,6 +86,13 @@ by").
    Animatable when two frames have the same number, which the performer never sends.
 2. Late frames are ignored by the Animatable but still recorded and published.
 
+## Rust core, stage 2: result
+
+Only the neck of the frame being shown is kept (`Neck`, `rust/crates/greta-core/src/body/mod.rs`), and a gaze reads it
+when its request comes. Checked on overlapping requests recorded from Java (`tests/body.rs`, `tests/service.rs`), and by
+07 and 15 next to a running Greta, where the neck is at rest (`animation-keyframe-performer.md`, "Rust core, stage 2:
+result").
+
 ## Open questions / unverified
 
 1. **Does the Rust core need an Animatable?** **Decided 2026-12-22**: only the current neck pose, as internal state of the body

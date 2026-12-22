@@ -73,6 +73,12 @@ compare (*corrected 2026-12-22*), headers other than `content-id`, the commands.
 
 `usertime` uses a different clock from the FAP Sender's; the commander ignores the module's host/port; silent loss.
 
+## Rust core, stage 2: result
+
+`greta_bus::messages::encode_bap` writes the same headers and body; the core publishes on `greta.shadow.BAP`. Masks and
+values were compared with Java's messages for 80 requests on 2026-12-22 (`animation-keyframe-performer.md`, "Rust core,
+stage 2: result"). The SEMAINE commands around the frames are not sent: nothing known reads them.
+
 ## Open questions / unverified
 
 Same two questions as the FAP Sender (consumers of the command topic; whether the Rust port must emit it).
