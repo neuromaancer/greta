@@ -382,12 +382,78 @@ pub struct Scheduled {
     pub poses: Vec<(f64, Pose)>,
 }
 
+/// The poses of a gesture and how long each of its movements needs, seconds.
+struct Needed {
+    phases: Vec<Pose>,
+    /// When the stroke takes each pose, from its start.
+    times: Vec<f64>,
+    stroke: f64,
+    preparation: f64,
+    retraction: f64,
+}
+
+/// The start of `GestureSignal.schedule` (`:346-361`): poses propagated and scaled by SPC; stroke, preparation and
+/// retraction durations by `FittsLaw` from the poses to the default rest pose, which is still the gesture's own when
+/// the temporizer schedules it.
+fn needed(signal: &Signal, gesture: &Gesture) -> Needed {
+    let mut phases: Vec<Pose> = gesture.phases.clone();
+    for i in 1..phases.len() {
+        let (before, after) = phases.split_at_mut(i);
+        propagate_pose(&before[i - 1], &mut after[0]);
+    }
+    let e = &signal.expressive;
+    for pose in &mut phases {
+        for hand in [&mut pose.left, &mut pose.right].into_iter().flatten() {
+            if let Some(position) = &mut hand.position {
+                position.apply_spatial(e.spc);
+            }
+        }
+    }
+    let rest = rest_hand();
+
+    // `getStrokeDuration`: between consecutive phases, the slower hand.
+    let mut stroke = 0.0;
+    let mut times = vec![0.0; phases.len()];
+    for i in 1..phases.len() {
+        let time = |left| {
+            let (from, to) = (phases[i - 1].hand(left), phases[i].hand(left));
+            movement_time(from, to, e.tmp, e.pwr)
+        };
+        stroke += java_max(time(false), time(true));
+        times[i] = stroke;
+    }
+    // `getPreparationDuration`: from the first phase using each hand, from the rest pose.
+    let preparation = |left: bool| {
+        phases
+            .iter()
+            .find_map(|p| p.hand(left))
+            .map_or(0.0, |hand| {
+                movement_time(Some(hand), Some(&rest), half_tmp(e.tmp), e.pwr * 0.6)
+            })
+    };
+    let (lpd, rpd) = (preparation(true), preparation(false));
+    // `getRetractionDuration`: from the last phase but the first using each hand, else from the rest pose, to it.
+    let retraction = |left: bool| {
+        let from = (1..phases.len())
+            .rev()
+            .find_map(|i| phases[i].hand(left))
+            .unwrap_or(&rest);
+        movement_time(Some(from), Some(&rest), half_tmp(e.tmp), e.pwr * 0.6)
+    };
+    let (lrd, rrd) = (retraction(true), retraction(false));
+    Needed {
+        times,
+        stroke,
+        preparation: if lpd < rpd { rpd } else { lpd },
+        retraction: if lrd < rrd { rrd } else { lrd },
+        phases,
+    }
+}
+
 /// A gesture as the realizer's temporizer leaves it; `None` without an entry in the gestuary, when
 /// `GestureKeyframeGenerator` leaves it out. `GestureSignal.schedule` for the case the planner makes, ready and relax
-/// given (`:571-668`): poses propagated and scaled by SPC; stroke, preparation and retraction durations by `FittsLaw`
-/// from the poses to the default rest pose, which is still the gesture's own when the temporizer schedules it; the
-/// stroke shortened to fit between ready and relax, the rest a hold; start = ready − preparation, end = start + the
-/// phases; a start ≤ 0 becomes 0, the others staying (`Temporizer.java:143-148`).
+/// given (`:571-668`): the stroke shortened to fit between ready and relax, the rest a hold; start = ready −
+/// preparation, end = start + the phases; a start ≤ 0 becomes 0, the others staying (`Temporizer.java:143-148`).
 pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled>, String> {
     let (Some(ready), Some(relax), None, None) =
         (signal.ready, signal.relax, signal.start, signal.end)
@@ -406,53 +472,13 @@ pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled
             signal.id
         ));
     }
-    let mut phases: Vec<Pose> = gesture.phases.clone();
-    for i in 1..phases.len() {
-        let (before, after) = phases.split_at_mut(i);
-        propagate_pose(&before[i - 1], &mut after[0]);
-    }
-    let e = &signal.expressive;
-    for pose in &mut phases {
-        for hand in [&mut pose.left, &mut pose.right].into_iter().flatten() {
-            if let Some(position) = &mut hand.position {
-                position.apply_spatial(e.spc);
-            }
-        }
-    }
-    let rest = rest_hand();
-
-    // `getStrokeDuration`: between consecutive phases, the slower hand.
-    let mut stroke_needed = 0.0;
-    let mut times = vec![0.0; phases.len()];
-    for i in 1..phases.len() {
-        let time = |left| {
-            let (from, to) = (phases[i - 1].hand(left), phases[i].hand(left));
-            movement_time(from, to, e.tmp, e.pwr)
-        };
-        stroke_needed += java_max(time(false), time(true));
-        times[i] = stroke_needed;
-    }
-    // `getPreparationDuration`: from the first phase using each hand, from the rest pose.
-    let preparation = |left: bool| {
-        phases
-            .iter()
-            .find_map(|p| p.hand(left))
-            .map_or(0.0, |hand| {
-                movement_time(Some(hand), Some(&rest), half_tmp(e.tmp), e.pwr * 0.6)
-            })
-    };
-    let (lpd, rpd) = (preparation(true), preparation(false));
-    let prep = if lpd < rpd { rpd } else { lpd };
-    // `getRetractionDuration`: from the last phase but the first using each hand, else from the rest pose, to it.
-    let retraction = |left: bool| {
-        let from = (1..phases.len())
-            .rev()
-            .find_map(|i| phases[i].hand(left))
-            .unwrap_or(&rest);
-        movement_time(Some(from), Some(&rest), half_tmp(e.tmp), e.pwr * 0.6)
-    };
-    let (lrd, rrd) = (retraction(true), retraction(false));
-    let retr = if lrd < rrd { rrd } else { lrd };
+    let Needed {
+        phases,
+        mut times,
+        stroke: stroke_needed,
+        preparation: prep,
+        retraction: retr,
+    } = needed(signal, gesture);
 
     let hold1_to_hold2 = relax - ready;
     let strk = if hold1_to_hold2 < stroke_needed {

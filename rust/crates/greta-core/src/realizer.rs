@@ -125,8 +125,19 @@ impl Realizer {
         now: f64,
     ) -> Result<Realized, String> {
         let mut body = self.body.clone();
-        let mut keyframes = keyframes(signals, &self.libraries, neck_yaw, &mut body)?;
+        let keyframes = keyframes(signals, &self.libraries, neck_yaw, &mut body)?;
         self.body = body;
+        Ok(self.placed(keyframes, signals, mode, now))
+    }
+
+    /// The keyframes of a request in time order, and when it starts and ends.
+    fn placed(
+        &mut self,
+        mut keyframes: Vec<Keyframe>,
+        signals: &[Signal],
+        mode: Mode,
+        now: f64,
+    ) -> Realized {
         // Java's comparator, `(int) Math.signum(a - b)`, in a stable sort.
         keyframes.sort_by(|a, b| a.offset.partial_cmp(&b.offset).unwrap_or(Ordering::Equal));
         let first = keyframes.first().map_or(0.0, |k| k.offset);
@@ -167,7 +178,7 @@ impl Realizer {
                 unknown.push(signal.lexeme.clone());
             }
         }
-        Ok(Realized {
+        Realized {
             mode,
             now,
             absolute_start,
@@ -175,7 +186,7 @@ impl Realizer {
             audio,
             keyframes,
             unknown,
-        })
+        }
     }
 }
 
