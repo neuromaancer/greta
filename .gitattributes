@@ -12,6 +12,7 @@ rust/crates/*/tests/fixtures/** -text
 tools/git-hooks/* text eol=lf
 *.rs text eol=lf
 *.toml text eol=lf
+justfile text eol=lf
 *.gd text eol=lf
 
 # Binaries: never convert, never diff

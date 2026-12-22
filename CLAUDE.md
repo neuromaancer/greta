@@ -26,6 +26,7 @@ in `.claude/skills/` and `docs/rust-port/`.
 ## Tests (three layers)
 
 1. Unit: `uv run pytest`, and in `rust/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
+   All four at once: `just check` (`justfile`); without `just`, the commands themselves.
 2. Configs (compiled jars, no Greta): `uv run pytest tests/test_configs.py`.
 3. Reference (running Greta): `GRETA_TTS_REPLAY=tests/tts ./run.sh minimal-headless-activemq`, then
    `uv run python tests/wait_greta.py` and `GRETA_REQUIRED=1 uv run pytest tests/`.
