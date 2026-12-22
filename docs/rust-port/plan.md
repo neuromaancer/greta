@@ -270,6 +270,7 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
    Classic, or replace it (a Rust or other STOMP broker)? Until decided, the Java broker stays.
    **Direction 2026-12-20 (delegated): no Java broker in the end state** — the Rust core serves the STOMP topics
    clients use, or a non-Java broker does; designed with its own contract in step 8.
+   **Proposed 2026-12-22**: a small STOMP broker inside the Rust core (`contracts/stomp-broker.md`).
 5. **Godot assets**: where does the glTF character come from (the Unity project `isir/gretaUnity`, Ogre meshes?),
    under which license, and who owns the FAP/BAP → blendshape and bone mapping that Unity holds today?
 6. **MODIFF_VQ config**: stays on Java for the whole port, or does it have to move to the Rust core too?
@@ -310,6 +311,7 @@ LLM and Ogre modules; archiving unused modules (§3.3), which is independent of 
     its license? To check before step 7. **Answered 2026-12-22**: 91 % is a copy of JOML (MIT); the body path loads none
     of its classes, so it is not ported (`contracts/animation-keyframe-performer.md`, "Size of the code").
 14. **Configs**: add the Rust-port configs to `tests/supported_configs.txt` as they appear?
+    **Proposed 2026-12-22**: nothing to add, the core reads no Modular config (`contracts/headless-core-switch.md`).
 15. **Furhat** (`GretaFurhatInterface`, needed to compile AzureTTS and CereProc): out of scope for the Rust core?
 16. **Shadow destination naming** (`greta.shadow.<topic>`): fine, or another convention?
 
@@ -480,3 +482,12 @@ from the core (contract, "Rust core, stage 4: result"). Stage 4 is complete, and
   (known bug 10 of the contract); the core handles one message after the other.
 - **Not verified**: the core next to a running Greta on Windows and Linux (its tests pass there in CI); a real
   synthesizer; what a cancel looks like in a viewer.
+
+**Step 8 (the headless path without Java): contracts written on 2026-12-22, for review**:
+`contracts/stomp-broker.md` and `contracts/headless-core-switch.md`. No code yet. Found while writing them:
+- The Rust core, next to a running Greta, passes the 16 reference tests themselves (`tests/test_reference.py` on its
+  shadow topics, macOS).
+- What is left of Java on that path: the broker and the voice. The core speaks recorded sentences only.
+- ActiveMQ's behaviour is recorded (`data/broker-activemq-2026-12-22.tsv`); the clients need a small part of it.
+- Of the 287 FML documents of `bin/Examples` and `tests/fml`, the core refuses 51: 45 with pitch accents, which Java
+  plays and step 8 adds, and 6 with a `<!DOCTYPE>`, which Java does not play either.

@@ -28,16 +28,15 @@ today, the Rust modules during the port. It carries no Greta logic.
 
 Same two transports. What external STOMP clients see (C1 unless stated):
 
-- `CONNECTED` to a `CONNECT` with `accept-version:1.2` and `heart-beat:0,0`:
-  `server:ActiveMQ/${project.version}` (literally, unexpanded), `heart-beat:0,0`, `session:ID:<host>-<port>-<n>-<n>:<n>`,
-  `version:1.2`. Other versions offered by a client: **unverified** (the Python client negotiates 1.1, `stomp.py` 9.0.0
-  `StompConnection11`).
-- **Text vs binary.** A `SEND` without `content-length` reached Greta's text receivers (C1: the four FML were
-  played). JMS `TextMessage`s arrive as `MESSAGE` frames **without** `content-length`; JMS `BytesMessage`s arrive **with**
-  it (C1: every `/topic/audio` and `/topic/greta.furhat.Audio` frame). That a `SEND` *with* `content-length` becomes a
+- `CONNECTED` to a `CONNECT` with `accept-version:1.2` and `heart-beat:0,0`: `server:ActiveMQ/${project.version}`
+  (literally, unexpanded), `heart-beat:0,0`, `session:ID:<host>-<port>-<n>-<n>:<n>`, `version:1.2`. Other versions:
+  capture C2 in `stomp-broker.md` (the Python client negotiates 1.1, `stomp.py` 9.0.0 `StompConnection11`).
+- **Text vs binary.** A `SEND` without `content-length` reached Greta's text receivers (C1: the four FML were played).
+  JMS `TextMessage`s arrive as `MESSAGE` frames **without** `content-length`; JMS `BytesMessage`s arrive **with** it
+  (C1: every `/topic/audio` and `/topic/greta.furhat.Audio` frame). That a `SEND` *with* `content-length` becomes a
   `BytesMessage` (which Greta's text receivers read as `null`, `TextReceiver.java:43-45`) is ActiveMQ's documented
-  mapping and the reason `clients/python/greta_client/client.py:103` sets `auto_content_length=False`; not re-tested in
-  C1: **unverified** here.
+  mapping and the reason `clients/python/greta_client/client.py:103` sets `auto_content_length=False`; confirmed on
+  2026-12-22 (C2 in `stomp-broker.md`): an FML sent with `content-length` gets no feedback.
 - **Headers** of a `MESSAGE`: JMS headers `expires`, `priority`, `message-id`, `timestamp` (epoch ms), `destination`,
   `subscription`, then every JMS property of the message as a header. Order differs between destinations and is not
   meaningful. Values are Java `toString()` of the property: `16000.0` (float), `false` (boolean), `231.41` (double),
@@ -74,13 +73,13 @@ Indirectly by every reference test (all traffic goes through it). Nothing tests 
 - **Wildcard subscriptions log `NoClassDefFoundError`.** C1's `SUBSCRIBE` to `/topic/>` produced two
   `java.lang.NoClassDefFoundError: com/thoughtworks/xstream/io/HierarchicalStreamWriter` in
   `ProtocolConverter.findTranslator` (`greta.log`), at Greta clock ≈ 230.3 s, just after the subscription and before the
-  first FML. XStream is not on Greta's classpath. The connection survived and every expected message arrived. Probable
-  cause, **unverified**: ActiveMQ advisory messages (only a wildcard subscriber gets them) need XStream to be converted.
+  first FML. XStream is not on Greta's classpath. The connection survived and every expected message arrived. Cause,
+  confirmed on 2026-12-22 (`stomp-broker.md`): ActiveMQ's advisory messages, which only a wildcard subscriber gets.
   Clients should subscribe to named topics.
 - `server` header carries the unexpanded `${project.version}`.
 
 ## Open questions / unverified
 
-1. Behaviour with STOMP 1.0/1.1 clients, heart-beating other than `0,0`, and the maximum frame size: not tested.
-2. Cause of the XStream errors (advisories?): confirm by subscribing to `/topic/ActiveMQ.Advisory.>` alone.
-3. The end-state broker is open question Q4 of the plan; until then this module stays Java.
+1. STOMP 1.0 and 1.1 clients, heart-beats, large frames: **answered 2026-12-22**, capture C2 in `stomp-broker.md`.
+2. Cause of the XStream errors: **answered 2026-12-22**, the advisories.
+3. The end-state broker (Q4 of the plan): proposed in `stomp-broker.md`; this module stays with the Java Greta.
