@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use crate::body::data::Intervals;
-use crate::gesture::{Gestuary, span};
+use crate::gesture::{Gestuary, Scheduled, schedule};
 use crate::math::to_radians;
 use crate::signals::{Modality, Signal};
 use crate::spine::{HeadPose, SpineLibrary, TorsoPose, head_keys, torso_keys};
@@ -130,7 +130,7 @@ fn keyframes(
     let mut heads: Vec<&Signal> = Vec::new();
     let mut head_shifts: Vec<Keyframe> = Vec::new();
     let mut gaze_ends: Vec<f64> = Vec::new();
-    let mut gestures: Vec<(&Signal, f64, f64)> = Vec::new();
+    let mut gestures: Vec<(&Signal, Scheduled)> = Vec::new();
     for signal in signals {
         match signal.modality {
             Modality::Speech => speech(signal, &mut speeches),
@@ -150,10 +150,8 @@ fn keyframes(
             }
             Modality::Gaze => gaze(signal, &mut head_shifts, &mut gaze_torsos, &mut gaze_ends)?,
             Modality::Gesture => {
-                let (start, end, filled) = span(signal, &libraries.gestuary)?;
-                if filled {
-                    gestures.push((signal, start, end));
-                }
+                let scheduled = schedule(signal, &libraries.gestuary)?;
+                gestures.extend(scheduled.map(|scheduled| (signal, scheduled)));
             }
             other => {
                 return Err(format!(
@@ -217,12 +215,12 @@ fn keyframes(
 /// `GestureKeyframeGenerator.generateKeyframes` for gestures with a gestuary entry: each from its start to its end
 /// (its other phases lie between). Two gestures whose second starts less than 0.5 s after the first ends are
 /// coarticulated, with the rest poses' state: not ported in stage 1, refused.
-fn gesture(gestures: &mut [(&Signal, f64, f64)], out: &mut Vec<Keyframe>) -> Result<(), String> {
-    gestures.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
-    for (i, (first, _, first_end)) in gestures.iter().enumerate() {
-        if let Some((second, ..)) = gestures[i + 1..]
+fn gesture(gestures: &mut [(&Signal, Scheduled)], out: &mut Vec<Keyframe>) -> Result<(), String> {
+    gestures.sort_by(|a, b| a.1.start.total_cmp(&b.1.start));
+    for (i, (first, times)) in gestures.iter().enumerate() {
+        if let Some((second, _)) = gestures[i + 1..]
             .iter()
-            .find(|(_, start, _)| *start < first_end + 0.5)
+            .find(|(_, second)| second.start < times.end + 0.5)
         {
             return Err(format!(
                 "realizer: gestures {} and {} would be coarticulated, not ported in stage 1",
@@ -230,9 +228,9 @@ fn gesture(gestures: &mut [(&Signal, f64, f64)], out: &mut Vec<Keyframe>) -> Res
             ));
         }
     }
-    for (signal, start, end) in gestures.iter() {
-        out.push(keyframe("GestureKeyframe", "gesture", signal, *start));
-        out.push(keyframe("GestureKeyframe", "gesture", signal, *end));
+    for (signal, times) in gestures.iter() {
+        out.push(keyframe("GestureKeyframe", "gesture", signal, times.start));
+        out.push(keyframe("GestureKeyframe", "gesture", signal, times.end));
     }
     Ok(())
 }

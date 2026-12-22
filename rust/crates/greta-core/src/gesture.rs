@@ -1,5 +1,5 @@
-//! Gesture timing: the gestuary's poses (`Gestuary.java`), the movement times of `FittsLaw.java` and the scheduling
-//! of `GestureSignal.schedule`. Stage 1 needs when a gesture starts and ends; the poses' values come with the frames.
+//! Gestures: the gestuary's poses (`Gestuary.java`), the movement times of `FittsLaw.java` and the scheduling of
+//! `GestureSignal.schedule`.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -7,6 +7,7 @@ use std::path::Path;
 use roxmltree::{Document, Node};
 
 use crate::fml::{elements, named, same_ignoring_case};
+use crate::math::{Quat, Vec3};
 use crate::signals::Signal;
 use crate::xml::{number, read};
 
@@ -33,21 +34,34 @@ impl Position {
             self.z *= (spc * 0.25) + 1.0;
         }
     }
+
+    fn point(&self) -> Vec3 {
+        Vec3 {
+            x: self.x,
+            y: self.y,
+            z: self.z,
+        }
+    }
 }
 
-/// One hand of a pose: what `FittsLaw` reads.
+/// One hand of a pose, with what the pose says of it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hand {
     pub shape: Option<String>,
     pub position: Option<Position>,
-    /// The wrist orientation as a quaternion `(x, y, z, w)`.
-    pub wrist: Option<[f64; 4]>,
+    pub wrist: Option<Quat>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Pose {
     pub left: Option<Hand>,
     pub right: Option<Hand>,
+}
+
+impl Pose {
+    fn hand(&self, left: bool) -> Option<&Hand> {
+        if left { &self.left } else { &self.right }.as_ref()
+    }
 }
 
 /// One gesture of the gestuary.
@@ -183,13 +197,17 @@ fn read_hand(node: Node) -> Result<Hand, String> {
             hand.shape = Some(element.attribute("value").unwrap_or("").to_string());
         } else if same_ignoring_case(name, "wristOrientation") {
             // `getWristOrientationValue`: each component through a float.
-            let mut q = [0.0; 4];
-            for (i, axis) in ["x", "y", "z", "w"].iter().enumerate() {
+            let get = |axis| -> Result<f64, String> {
                 let value = number(element, axis)?
                     .ok_or_else(|| format!("wristOrientation without {axis}"))?;
-                q[i] = f64::from(value as f32);
-            }
-            hand.wrist = Some(q);
+                Ok(f64::from(value as f32))
+            };
+            hand.wrist = Some(Quat {
+                x: get("x")?,
+                y: get("y")?,
+                z: get("z")?,
+                w: get("w")?,
+            });
         }
     }
     Ok(hand)
@@ -232,7 +250,7 @@ fn rest_hand() -> Hand {
             z: 0.0,
             fixed: [true; 3],
         }),
-        wrist: Some([0.0, 0.0, 0.0, 1.0]),
+        wrist: Some(Quat::IDENTITY),
     }
 }
 
@@ -243,16 +261,6 @@ fn java_max(a: f64, b: f64) -> f64 {
     } else {
         a.max(b)
     }
-}
-
-/// `Quaternion.multiplication(a, b)`, components `(x, y, z, w)`.
-fn multiply(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
-    [
-        a[3] * b[0] + b[3] * a[0] + a[1] * b[2] - a[2] * b[1],
-        a[3] * b[1] + b[3] * a[1] + a[2] * b[0] - a[0] * b[2],
-        a[3] * b[2] + b[3] * a[2] + a[0] * b[1] - a[1] * b[0],
-        a[3] * b[3] - b[0] * a[0] - a[1] * b[1] - a[2] * b[2],
-    ]
 }
 
 /// `FittsLaw.getMovementTime`: from `a` to `b`, the largest of the finger, wrist and wrist-orientation distances (at
@@ -266,23 +274,18 @@ fn movement_time(a: Option<&Hand>, b: Option<&Hand>, tmp: f64, pwr: f64) -> f64 
             0.2
         };
         let wrist = match (a.position, b.position) {
-            (Some(p), Some(q)) => {
-                let (dx, dy, dz) = (q.x - p.x, q.y - p.y, q.z - p.z);
-                (dx * dx + dy * dy + dz * dz).sqrt()
-            }
+            (Some(p), Some(q)) => (q.point() - p.point()).length(),
             _ => 0.1,
         };
         let orientation = match (a.wrist, b.wrist) {
             (Some(p), Some(q)) => {
-                let r = multiply([-p[0], -p[1], -p[2], p[3]], q);
-                let norm = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2] + r[3] * r[3]).sqrt();
-                let angle = 2.0 * (r[3] / norm).acos();
-                let angle = if angle <= std::f64::consts::PI {
-                    angle
-                } else {
-                    2.0 * std::f64::consts::PI - angle
+                let back = Quat {
+                    x: -p.x,
+                    y: -p.y,
+                    z: -p.z,
+                    w: p.w,
                 };
-                angle * (std::f64::consts::PI / 4.0)
+                (back * q).normalized().angle() * (std::f64::consts::PI / 4.0)
             }
             _ => 0.0,
         };
@@ -337,29 +340,44 @@ fn propagate_pose(prev: &Pose, next: &mut Pose) {
     }
 }
 
-/// When a gesture starts and ends after the realizer's temporizer, and whether it has a gestuary entry (only then
-/// does `GestureKeyframeGenerator` give it keyframes). `GestureSignal.schedule` for the case the planner makes, ready
-/// and relax given (`:571-668`): poses propagated and scaled by SPC; stroke, preparation and retraction durations by
-/// `FittsLaw` from the poses to the default rest pose, which is still the gesture's own when the temporizer
-/// schedules it; the stroke shortened to fit between ready and relax, the rest a hold; start = ready − preparation,
-/// end = start + the phases; a start ≤ 0 becomes 0, the end staying (`Temporizer.java:143-148`).
-pub fn span(signal: &Signal, gestuary: &Gestuary) -> Result<(f64, f64, bool), String> {
+/// When a gesture takes its poses, seconds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Scheduled {
+    pub start: f64,
+    pub ready: f64,
+    pub stroke_start: f64,
+    pub stroke_end: f64,
+    pub relax: f64,
+    pub end: f64,
+    /// Each pose of the stroke, `(seconds after stroke_start, pose)`; a hand is missing until a pose has it.
+    pub poses: Vec<(f64, Pose)>,
+}
+
+/// A gesture as the realizer's temporizer leaves it; `None` without an entry in the gestuary, when
+/// `GestureKeyframeGenerator` leaves it out. `GestureSignal.schedule` for the case the planner makes, ready and relax
+/// given (`:571-668`): poses propagated and scaled by SPC; stroke, preparation and retraction durations by `FittsLaw`
+/// from the poses to the default rest pose, which is still the gesture's own when the temporizer schedules it; the
+/// stroke shortened to fit between ready and relax, the rest a hold; start = ready − preparation, end = start + the
+/// phases; a start ≤ 0 becomes 0, the others staying (`Temporizer.java:143-148`).
+pub fn schedule(signal: &Signal, gestuary: &Gestuary) -> Result<Option<Scheduled>, String> {
     let (Some(ready), Some(relax), None, None) =
         (signal.ready, signal.relax, signal.start, signal.end)
     else {
         return Err(format!(
-            "realizer: gesture {} is not timed by ready and relax, not ported in stage 1",
+            "realizer: gesture {} is not timed by ready and relax, not ported",
             signal.id
         ));
     };
-    let gesture = gestuary.get(&signal.lexeme);
-    if gesture.is_some_and(|g| same_ignoring_case(&g.category, "rest")) {
+    let Some(gesture) = gestuary.get(&signal.lexeme) else {
+        return Ok(None);
+    };
+    if same_ignoring_case(&gesture.category, "rest") {
         return Err(format!(
-            "realizer: rest gesture {} changes the rest pose, not ported in stage 1",
+            "realizer: rest gesture {} changes the rest pose, not ported",
             signal.id
         ));
     }
-    let mut phases: Vec<Pose> = gesture.map(|g| g.phases.clone()).unwrap_or_default();
+    let mut phases: Vec<Pose> = gesture.phases.clone();
     for i in 1..phases.len() {
         let (before, after) = phases.split_at_mut(i);
         propagate_pose(&before[i - 1], &mut after[0]);
@@ -373,37 +391,23 @@ pub fn span(signal: &Signal, gestuary: &Gestuary) -> Result<(f64, f64, bool), St
         }
     }
     let rest = rest_hand();
-    fn side(pose: &Pose, left: bool) -> Option<&Hand> {
-        if left {
-            pose.left.as_ref()
-        } else {
-            pose.right.as_ref()
-        }
-    }
 
     // `getStrokeDuration`: between consecutive phases, the slower hand.
     let mut stroke_needed = 0.0;
-    for i in 0..phases.len().saturating_sub(1) {
-        stroke_needed += java_max(
-            movement_time(
-                side(&phases[i], false),
-                side(&phases[i + 1], false),
-                e.tmp,
-                e.pwr,
-            ),
-            movement_time(
-                side(&phases[i], true),
-                side(&phases[i + 1], true),
-                e.tmp,
-                e.pwr,
-            ),
-        );
+    let mut times = vec![0.0; phases.len()];
+    for i in 1..phases.len() {
+        let time = |left| {
+            let (from, to) = (phases[i - 1].hand(left), phases[i].hand(left));
+            movement_time(from, to, e.tmp, e.pwr)
+        };
+        stroke_needed += java_max(time(false), time(true));
+        times[i] = stroke_needed;
     }
     // `getPreparationDuration`: from the first phase using each hand, from the rest pose.
     let preparation = |left: bool| {
         phases
             .iter()
-            .find_map(|p| side(p, left))
+            .find_map(|p| p.hand(left))
             .map_or(0.0, |hand| {
                 movement_time(Some(hand), Some(&rest), half_tmp(e.tmp), e.pwr * 0.6)
             })
@@ -414,7 +418,7 @@ pub fn span(signal: &Signal, gestuary: &Gestuary) -> Result<(f64, f64, bool), St
     let retraction = |left: bool| {
         let from = (1..phases.len())
             .rev()
-            .find_map(|i| side(&phases[i], left))
+            .find_map(|i| phases[i].hand(left))
             .unwrap_or(&rest);
         movement_time(Some(from), Some(&rest), half_tmp(e.tmp), e.pwr * 0.6)
     };
@@ -427,9 +431,17 @@ pub fn span(signal: &Signal, gestuary: &Gestuary) -> Result<(f64, f64, bool), St
     } else {
         stroke_needed
     };
+    if strk < stroke_needed {
+        let scale = strk / stroke_needed;
+        for time in &mut times {
+            *time *= scale;
+        }
+    }
     let hold1 = (hold1_to_hold2 - strk) * 0.0;
     let hold2 = hold1_to_hold2 - strk - hold1;
     let start = ready + -prep;
+    let stroke_start = start + (prep + hold1);
+    let stroke_end = start + ((prep + hold1) + strk);
     let end = start + ((((prep + hold1) + strk) + hold2) + retr);
     let start = if start.is_finite() && start > 0.0 {
         start
@@ -441,5 +453,13 @@ pub fn span(signal: &Signal, gestuary: &Gestuary) -> Result<(f64, f64, bool), St
     } else {
         start
     };
-    Ok((start, end, gesture.is_some()))
+    Ok(Some(Scheduled {
+        start,
+        ready,
+        stroke_start,
+        stroke_end,
+        relax,
+        end,
+        poses: times.into_iter().zip(phases).collect(),
+    }))
 }
