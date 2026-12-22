@@ -1,6 +1,6 @@
 # Contract: the headless path without Java
 
-Status: draft (2026-12-22), for the maintainer's review
+Status: reviewed (2026-12-22, by the maintainer; every proposal accepted)
 Replaces: Greta started with `bin/Configurations/Minimal/minimal-headless-activemq.xml`, that is `Modular.jar`, its
 modules and the JVM. Plan: step 8. The broker has its own contract, `stomp-broker.md`.
 
@@ -103,6 +103,9 @@ compared. Acceptance rule 3 does it.
 Today the core, like Java for a document it cannot read, says nothing, and a client waits until its timeout. For a
 sentence that the TTS cannot make, Java plays the request without sound; the core does not start it.
 
+**An FML sent with `content-length` is played.** Java drops it without a word (`stomp-broker.md`, C2); the core never
+told the two apart. Found on 2026-12-22, while writing the task plan.
+
 ## Continuous integration
 
 A new job in `rust.yml`, on Windows, Linux and macOS, without Java: build `greta-core`, start it with
@@ -127,9 +130,9 @@ covers a cancel, a real voice, or an FML outside `tests/fml`.
 1. **The 16 reference tests pass on `greta-core` alone**, with no Java running, on macOS here and on Windows, Linux and
    macOS in the CI job. Goldens, tolerances and `tests/` unchanged.
 2. **The Java Greta still works**: compiled, its 16 reference and 6 config tests pass on macOS.
-3. **The FML of the repository**: both cores get the same made-up voice (`GRETA_TTS_WORKER`) and the 281 documents
-   without a `<!DOCTYPE>`. Same feedback types; duration within the range agreed for stage 1. Differences in the frames
-   are listed for you, with their cause.
+3. **The FML of the repository**: both cores get the same made-up voice (recordings, `GRETA_TTS_REPLAY`) and the 281
+   documents without a `<!DOCTYPE>`, identical copies once (185 different ones). Same feedback types; duration within
+   the range agreed for stage 1. Differences in the frames are listed for you, with their cause.
 4. **Speech through the worker**: the 16 references again, with the Python worker (`GRETA_TTS_WORKER`) reading the
    recordings instead of the core. That checks everything but Azure itself, which needs a key: `SPEECH_KEY.txt` is not
    on this machine.
@@ -137,17 +140,15 @@ covers a cancel, a real voice, or an FML outside `tests/fml`.
    and a cancel is answered with `stopped` within 100 ms.
 6. The broker's own acceptance (`stomp-broker.md`).
 
-## Open questions, with a proposal
+## Decisions (2026-12-22)
 
-1. **Real speech in step 8, through the existing Python worker?** Proposed: yes. Otherwise the core stays limited to
-   recorded sentences until CereProc (step 4, blocked: no SDK).
-2. **`dead` for a request that cannot be played?** Proposed: yes. A difference from Java, for the better: the client
-   learns it at once.
-3. **A cancel also stops requests that are still being prepared, at once, with `dead`?** Proposed: yes, the stage-4
-   rule.
-4. **`greta-core` alone as the default, `--shadow` for the comparison?** Proposed: yes.
-5. **Leave out the SEMAINE commands and the Furhat topics?** Proposed: yes. This also answers the question left open in
-   step 1, unless a program outside the repository reads them.
+1. Real speech in step 8, through the existing Python worker? **Yes.** Otherwise the core stays limited to recorded
+   sentences until CereProc (step 4, blocked: no SDK).
+2. `dead` for a request that cannot be played? **Yes.** A difference from Java, for the better: the client learns it at
+   once.
+3. Does a cancel also stop requests that are still being prepared, at once, with `dead`? **Yes**, the stage-4 rule.
+4. `greta-core` alone as the default, `--shadow` for the comparison? **Yes.**
+5. Leave out the SEMAINE commands and the Furhat topics? **Yes.** This also answers the question left open in step 1.
 
 ## Unverified
 

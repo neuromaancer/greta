@@ -68,7 +68,7 @@ Rust core, stage 4 (cancel, callbacks, `replace`, `append`) — reviewed by the 
 | What a cancel and the modes do, in every part of the core | [cancel-and-composition.md](cancel-and-composition.md) (also the evidence, what the port does with Java's bugs, the acceptance and the stage-4 result) |
 | The `stopped` and `dead` feedback | [behavior-realizer-callbacks.md](behavior-realizer-callbacks.md) (brought up to date) |
 
-Step 8 (the headless path without Java) — draft of 2026-12-22, for the maintainer's review:
+Step 8 (the headless path without Java) — reviewed on 2026-12-22:
 
 | Part | Contract |
 |---|---|

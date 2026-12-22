@@ -1,6 +1,6 @@
 # Contract: STOMP broker without Java
 
-Status: draft (2026-12-22), for the maintainer's review
+Status: reviewed (2026-12-22, by the maintainer; every proposal accepted)
 Replaces, on the headless path, the ActiveMQ Embedded Broker (`activemq-embedded-broker.md`:
 `auxiliary/ActiveMQ/src/greta/auxiliary/activemq/EmbeddedBroker.java`, ActiveMQ 5.15.10). Plan: step 8, Q4.
 The rest of the path: `headless-core-switch.md`.
@@ -127,12 +127,12 @@ of `rust.yml`, and the probe.
 3. The unit tests of the Python client pass unchanged, and `clients/python` is not changed.
 4. The 16 reference tests (`headless-core-switch.md`).
 
-## Open questions, with a proposal
+## Decisions (2026-12-22)
 
-1. **Listen on this machine only by default (B1)?** Proposed: yes; `--listen` for the rest.
-2. **Our own broker inside the core, rather than an installed one?** Proposed: yes, for the reasons above.
-3. **Drop OpenWire and STOMP 1.0?** Proposed: yes. Is there a client outside this repository that uses either, or
-   wildcards? **Unverified**: only you can tell.
+1. Listen on this machine only by default (B1)? **Yes**; `--listen` for the rest.
+2. Our own broker inside the core, rather than an installed one? **Yes**, for the reasons above.
+3. Drop OpenWire and STOMP 1.0? **Yes.** Whether a client outside this repository uses either, or wildcards, stays
+   **unverified**.
 
 ## Unverified
 
