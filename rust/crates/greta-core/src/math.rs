@@ -6,6 +6,11 @@
 use std::f64::consts::PI;
 use std::ops::{Add, Mul, Sub};
 
+/// Java's `Math.toRadians`: Rust's `to_radians` rounds otherwise.
+pub fn to_radians(degrees: f64) -> f64 {
+    degrees / 180.0 * PI
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vec3 {
     pub x: f64,
@@ -119,8 +124,7 @@ impl Quat {
 
     /// `fromEulerXYZByAngle`: roll (X), pitch (Y) and yaw (Z), applied in this order around fixed axes.
     pub fn from_euler_xyz(degrees: [f32; 3]) -> Quat {
-        // Not `to_radians`, which rounds otherwise than Java's.
-        let [r, p, y] = degrees.map(|angle| f64::from(angle) / 180.0 * PI / 2.0);
+        let [r, p, y] = degrees.map(|angle| to_radians(f64::from(angle)) / 2.0);
         let (sin_r, cos_r) = (r.sin(), r.cos());
         let (sin_p, cos_p) = (p.sin(), p.cos());
         let (sin_y, cos_y) = (y.sin(), y.cos());

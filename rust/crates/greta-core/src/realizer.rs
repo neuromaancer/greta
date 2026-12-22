@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use crate::gesture::{Gestuary, span};
+use crate::math::to_radians;
 use crate::signals::{Modality, Signal};
 
 /// What the realizer reads for a character: the poses that its signals name.
@@ -220,11 +221,6 @@ fn gesture(gestures: &mut [(&Signal, f64, f64)], out: &mut Vec<Keyframe>) -> Res
         out.push(keyframe("GestureKeyframe", "gesture", signal, *end));
     }
     Ok(())
-}
-
-/// Java's `Math.toRadians` (`angdeg / 180.0 * PI`), kept for its rounding.
-fn to_radians(degrees: f64) -> f64 {
-    degrees / 180.0 * std::f64::consts::PI
 }
 
 /// `GazeKeyframeGenerator.HEAD_ANGULAR_SPEED`, rad/s; a gaze without speed moves the head 5 times faster.
