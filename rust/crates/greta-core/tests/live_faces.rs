@@ -4,7 +4,8 @@
 //!   later, or the last one the performer read;
 //! - so is every frame of greta-core, and `Face` gives exactly the same ones again.
 //!
-//! Ignored by default; needs a capture of scripts/capture_stage3.py:
+//! Ignored by default; needs a capture of scripts/capture_stage3.py, from a greta-core that had just started, since the
+//! exact comparison begins with the first frame of its stream:
 //!     GRETA_STAGE3_CAPTURE=<folder>/face cargo test --release -p greta-core --test live_faces -- --ignored --nocapture
 
 mod common;

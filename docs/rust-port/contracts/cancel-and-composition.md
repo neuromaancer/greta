@@ -114,8 +114,7 @@ planned:
 | being planned | the cancel waits, and follows its `start` at once (observed, 7 of 8 cancels sent 2 to 16 ms after the request) |
 | not read yet, or queued behind another being planned | **the cancel is lost**, with a warning in the log only; the request plays on (observed: 6 of 6 sent at the same time, 3 of 3 of a queued one, and the 8th above) |
 
-The Realizer's generators are shared by both threads without a lock. **Unverified** whether that ever does harm: in 4
-trials of a cancel during another request's planning nothing was wrong.
+The Realizer's generators are shared by both threads without a lock, which can do harm (known bug 10).
 
 ## State, side effects, randomness
 
@@ -140,6 +139,7 @@ Java core, not with the goldens.
 | 7 | A cancel can be lost (table above) | observed | a client that cancels quickly is not obeyed |
 | 8 | A cancel stops every request | observed: A playing, B appended, B cancelled: `dead` for B, `stopped` for A | A is cut off. Its body only: its audio and lips go on |
 | 9 | `dead` is not in the Python client: `wait()` knows `end` and `stopped` (`clients/python/greta_client/client.py:214`) | read | the wait for a cancelled request that had not started lasts until its timeout |
+| 10 | A cancel and another request realized at the same moment, on two threads, can get each other's keyframes | observed 3 times, 2026-12-22, always in the 4th of 4 trials, where 06 was performed 1 or 2 ms after a cancel: in the data file, and in 2 of 4 passes of `capture_stage4.py` | the rest pose took the length of 06: 70 frames and an `end` after 3.3 s instead of 0.8 s; 06 got no body frame of its own |
 
 ## Port
 
@@ -155,6 +155,7 @@ the feedback: **a request reported `stopped` or `dead` stops**. Java's code is n
 | 6 | **fixed**: each request takes the hold time of the `.ini` | |
 | 7 | **not reproduced**: the core reads one connection and handles its messages in order, so a cancel that arrives after its request finds it. The broker keeps the order between the two topics: of 50 cancels sent right after their request, and of 300 sent at once, the core lost none, Java all (`tests/live.rs`, 2026-12-22, macOS); an unknown id is logged, as in Java | |
 | 9 | the core sends `dead` as Java does; the client takes it as an end since 2026-12-22 | |
+| 10 | **not reproduced**: the core performs one message after the other | |
 
 Details settled with the task plan (`plans/2026-12-22-rust-core-stage-4.md`, "Decisions the contract leaves open"): arms
 at rest are not at 0 and stay where they are when a `replace` without a gesture comes; and since the core handles its
@@ -187,6 +188,58 @@ Both cores next to each other on the same messages, as in stages 1 to 3, the sce
    another request moves it; those that were set when the cancel came are 0. The others are not touched, as in Java
    without a cancel (known bug 2 of `face-keyframe-performer.md`): the eyes of 07 once they have looked down.
 6. The checks of stages 1 to 3 and the 59 tests of the reference layer pass unchanged, tolerances included.
+
+## Rust core, stage 4: result
+
+Measured on 2026-12-22 on macOS only (replayed TTS, `minimal-headless-activemq`, both cores answering the same messages;
+data in `../data/stage4-2026-12-22.tsv`): 28 scenarios, 3 passes, 309 messages. **0 problems.**
+
+1. **Feedback**: Java's, message for message, in 69 of the 84 scenarios played. The other 15 are the exceptions of
+   rule 1, 3 passes each: `HALT over nothing`, `cancel B, queued behind A`, `request and cancel sent together`,
+   `cancel A while B is planned`, `cancel 2 to 16 ms after the request`. There the Rust core gives what the script
+   expects instead: no request and no cancel is lost.
+2. **Times**: from a cancel to its rest pose at most 11.8 ms (Java 26.0). The end of the rest pose and the start of an
+   appended request are within the 40 ms.
+3. **Audio**: every request that Java plays (198) gives the same bytes, at most 25 ms before the `start`, as in Java.
+   The Rust core also plays the 9 that Java loses (known bug 5).
+4. **Body** (`tests/live_compositions.rs`): for some draw of the planner, Java's rule gives every frame compared of
+   both cores: 9,672 of Java (350,849 values) and 8,584 of the Rust core (383,538 values), **no value off**. After a
+   cancel left alone, every channel that the rest pose does not set ends at 0, the turned neck of 07 included. `Body`
+   gives all 9,827 frames of the Rust core again exactly, fades included. The elbow goes back in ten equal steps.
+5. **Face and lips**: still 10 frames after every cancel.
+6. **Nothing broken**: with the core running, the 59 tests of the reference layer pass. The checks of stages 1 to 3 were
+   run unchanged on two captures of 5 passes of the 16 FML. Each one passes on at least one of them, and neither of the
+   two failures is a fault of the core (below):
+
+   | Check | Same core, right after the 84 scenarios | A core that has just started |
+   |---|---|---|
+   | `check_stage1.py` | 0 problems | 0 problems |
+   | `check_stage2.py` | 0 problems, 211,585 values | **1 problem**: the delays of a laugh |
+   | `check_stage3.py` | 0 problems | 0 problems |
+   | `tests/live_draws.rs` | Java's body for all 80 requests | the same |
+   | `tests/live_faces.rs` | **fails**: its exact comparison needs a new core | passes, 12,258 frames given again |
+
+The checks can fail (one pass of four scenarios with a cancel):
+- a core that keeps the old lips after a cancel: `check_stage4.py` refuses all four, the lips still move;
+- a core whose fade has 9 steps: it refuses the three with a held elbow, and `Body` gives the frames of none of the
+  four again.
+
+Found while running it:
+- Java's race between a cancel and another request (known bug 10): once in the 3 passes. That one rest pose is left out
+  of rule 4 for Java, and printed.
+- `tests/live_faces.rs` replays the Rust core from its first frame, so its capture must come from a core that has just
+  started. After the 84 scenarios the stream was already going, and each request began one frame later than in the
+  replay. The test says so now; what it compares is unchanged.
+- `check_stage2.py` allows the delays of a request's body frames to spread 10 ms more than Java's (95th percentile −
+  minimum). The first frame is the one the request falls into: when that began less than 20 ms ago, it goes out late by
+  that time (81 of the 150 longer requests; the 69 others on time; all to 4 ms). A long request hides it above the
+  percentile, a laugh has 2 frames only: 15.7 ms in pass 2, Java 2.3. Java's laughs spread by up to 17.1 ms here, so
+  whether one passes depends on when it comes, for both cores. Stage 4 did not change this. The rule stands as
+  approved; **open**: leave the spread out for requests of 2 frames?
+
+**Not verified**: the core next to a running Greta on Windows and Linux (its tests pass there in CI); a real
+synthesizer, which takes longer, so that more cancels come while a request is being planned; what a cancel looks like
+in a viewer.
 
 ## Decisions (2026-12-22)
 

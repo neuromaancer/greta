@@ -24,6 +24,7 @@ const NECK: usize = 51;
 
 /// The body of the agent: the frames still to give out (`BodyAnimationBapBlender`) and how it stands
 /// (`MPEG4Animatable`, of which only the neck is read).
+#[derive(Clone)]
 pub struct Body {
     converter: Converter,
     holds: Holds,

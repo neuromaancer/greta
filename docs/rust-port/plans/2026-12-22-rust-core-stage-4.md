@@ -310,15 +310,15 @@ constructor); tests `tests/body.rs`, `tests/character.rs` (new).
 6. **Nothing broken**: the captures and checks of stages 1 to 3 (5 passes) give 0 problems, and the 59 tests of the
    reference layer pass with the core running.
 
-- [ ] **Step 1:** Tests of `check_stage4.py` on small made-up captures: `accepts_the_same_feedback`,
+- [x] **Step 1:** Tests of `check_stage4.py` on small made-up captures: `accepts_the_same_feedback`,
   `reports_a_missing_stopped`, `reports_another_order`, `reports_a_late_stop`, `reports_other_audio`,
   `reports_lips_after_a_cancel`, `reports_an_elbow_that_jumps`, `takes_only_the_listed_exceptions`. They fail, then
   pass.
-- [ ] **Step 2:** Show that the check can fail: a build that keeps the old lips, and one whose fade has 9 steps, both
+- [x] **Step 2:** Show that the check can fail: a build that keeps the old lips, and one whose fade has 9 steps, both
   give problems (not committed).
-- [ ] **Step 3:** Run it: Greta with replayed TTS and `greta-core`, 3 passes, then stages 1 to 3, then the reference
+- [x] **Step 3:** Run it: Greta with replayed TTS and `greta-core`, 3 passes, then stages 1 to 3, then the reference
   layer; stop both.
-- [ ] **Step 4:** Record the result, with what was **not** verified (Windows and Linux live, a real synthesizer, how it
+- [x] **Step 4:** Record the result, with what was **not** verified (Windows and Linux live, a real synthesizer, how it
   looks in a viewer), in the contracts and `plan.md`; commit the data and docs, push, follow the CI run.
 
 ## Not in this stage

@@ -35,3 +35,9 @@
   request and stream of frames (number of frames, first and last): scenario, seconds since the first request, event,
   request, Greta's clock (s; for an audio message its `start at`). Written by a temporary script; the frames are not
   kept.
+- `stage4-2026-12-22.tsv`: the stage-4 acceptance run, 3 passes of 28 of these scenarios (all but `an id with stop`,
+  which the Rust core refuses), both cores answering the same messages at the same time (macOS 27.3 arm64,
+  `minimal-headless-activemq`, replayed TTS; `greta-core` of `e4e39c7b`, release build, draws seeded with
+  1797963020804005000). Captured by `rust/crates/greta-core/scripts/capture_stage4.py`, one row per scenario played
+  written by `check_stage4.py --tsv`: the feedback of each core in order, the longest time from a cancel to its rest
+  pose (ms; empty without one), problems. The captures themselves are not kept in the repository.

@@ -463,4 +463,20 @@ accepted: `contracts/cancel-and-composition.md`, with `behavior-realizer-callbac
 a running Greta, 29 scenarios (`data/stage4-java-2026-12-22.tsv`). A cancel ends every request, not only its own; the
 lips go on to the end of the sentence, the arms jump, a turned head stays turned; HALT over nothing loses the request;
 a cancel that comes before its request is read is lost. The port keeps Java's feedback and fixes what the character
-shows. Plan `plans/2026-12-22-rust-core-stage-4.md`, 8 tasks, to be reviewed by the maintainer. No code yet.
+shows. Plan `plans/2026-12-22-rust-core-stage-4.md`, 8 tasks, approved the same day.
+Tasks 1 to 7 done: what Java computes for the modes and the cancel (added to `rust/crates/greta-core/tests/fixtures/`);
+the start time and the feedback of each mode; the rest pose of a cancel; the body's fade, HALT and OVERLAP
+(`src/body/compose.rs`); face and lips stop with their request; cancels and modes on the bus, where the core lost none
+of 350 cancels sent right after their request; the Python client takes `dead` as an end.
+Task 8 done: acceptance next to Java (28 scenarios, 3 passes, `scripts/capture_stage4.py`, `check_stage4.py`): 84
+scenarios played, 0 problems. The feedback is Java's but for the messages that Java loses; a cancel gets its rest pose
+after 11.8 ms at most (Java 26.0). For some draw of the planner Java's rule gives every body frame compared of both
+cores, 734,387 values, all equal (`tests/live_compositions.rs`). The reference layer (59 tests) passes. The checks of
+stages 1 to 3 ran on two captures; each check passes on one at least, and the two failures come from the checks, not
+from the core (contract, "Rust core, stage 4: result"). Stage 4 is complete, and with it the Rust core (steps 6 and 7).
+- **Open**: `check_stage2.py` refuses a laugh now and then, as its first of 2 frames is late by where the laugh falls in
+  a frame; the rule is the maintainer's to change.
+- Found on the way: in Java a cancel and another request realized at the same moment can get each other's keyframes
+  (known bug 10 of the contract); the core handles one message after the other.
+- **Not verified**: the core next to a running Greta on Windows and Linux (its tests pass there in CI); a real
+  synthesizer; what a cancel looks like in a viewer.
