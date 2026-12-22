@@ -15,7 +15,8 @@ use crate::speech::{Spoken, speak};
 use crate::time::{Marker, Scheduler, TimeRef, Timed, temporize};
 
 /// Plans `fml` (the intentions of one request) for `character`, speaking with `voice` through `tts` and drawing
-/// with `draw`. An error stands for an exception Java would throw while planning (the request is then lost).
+/// with `draw`. An error stands for an exception Java would throw while planning (the request is then lost), or for a
+/// sentence that `tts` cannot make, without which Java goes on.
 pub fn plan(
     fml: Vec<Intention>,
     character: &Character,
@@ -213,8 +214,7 @@ impl Timed for Item {
 }
 
 /// The schedule of the intentions (`Temporizable.schedule`). A speech is spoken as `AzureTTS.compute` does: start 0
-/// if it has no value, end = start, then the markers from the bookmarks; on a TTS error, no audio and the other
-/// markers keep no value. Anything else needs nothing: `BasicIntention.schedule` sets start 0 and end ∞, which the
+/// if it has no value, end = start, then the markers from the bookmarks. Anything else needs nothing: `BasicIntention.schedule` sets start 0 and end ∞, which the
 /// temporizer's clamp turns into start 0 and end = start anyway; a laugh has no synthesizer in Java; a boundary
 /// always has references.
 struct Speaker<'a> {
@@ -234,18 +234,15 @@ impl Scheduler for Speaker<'_> {
         let last = markers.len() - 1;
         let start = *markers[0].value.get_or_insert(0.0);
         markers[last].value = Some(start);
-        match speak(speech, self.voice, &mut *self.tts) {
-            Ok(spoken) => {
-                if let Some(((_, end), marks)) = spoken.marks.split_last() {
-                    for (position, (_, at)) in marks.iter().enumerate() {
-                        markers[1 + position].value = Some(start + at);
-                    }
-                    markers[last].value = Some(start + end);
-                }
-                self.spoken.insert(id, spoken);
+        let spoken = speak(speech, self.voice, &mut *self.tts)
+            .map_err(|error| format!("no audio for speech {id}: {error}"))?;
+        if let Some(((_, end), marks)) = spoken.marks.split_last() {
+            for (position, (_, at)) in marks.iter().enumerate() {
+                markers[1 + position].value = Some(start + at);
             }
-            Err(error) => eprintln!("greta-core: no audio for speech {id}: {error}"),
+            markers[last].value = Some(start + end);
         }
+        self.spoken.insert(id, spoken);
         Ok(())
     }
 }

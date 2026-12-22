@@ -124,8 +124,8 @@ and fails loudly on the rest.
 
 Same intentions, in the same order, with Java's names, types and defaults; skips and logs the same elements (a function
 without `id`, a boundary or an accent without `id` or `start`, a `tm` without `id`). A function that Java turns into
-`null` is `FmlError::MissingType` (decision of 2026-12-20). Refused with `FmlError::Unsupported` (the request is
-dropped) because no file uses them: `<mark>`, `<voice>`, any other element, comment or processing instruction inside a
+`null` is `FmlError::MissingType` (decision of 2026-12-20). Refused with `FmlError::Unsupported` (the request gets
+`dead`) because no file uses them: `<mark>`, `<voice>`, any other element, comment or processing instruction inside a
 speech, a `tm` with `time`, a speech `ref`, a boundary or an accent whose start has no `:` (Java throws), an accent that
 ends at a time (Java throws when it writes the SSML), a boundary `duration`, `world`, `ideationalunit`, an emotion
 regulation `fake` or `inhibited`, a `character` attribute, and time references with parentheses (`before(`, `after(`,

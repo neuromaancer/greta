@@ -236,14 +236,14 @@ impl Drop for Broker { /* closes every connection and ends the thread */ }
 - Produces: `Callbacks::refuse(&self, request: &str, now: f64) -> Option<Feedback>`, `dead` unless the id is one Java
   never reports. `planner::plan` returns an error when the voice fails (today it goes on without the sentence).
 
-- [ ] **Step 1:** Change the tests that say otherwise:
+- [x] **Step 1:** Change the tests that say otherwise:
   `a_request_that_cannot_be_played_is_dropped_and_the_next_one_plays` and `a_refused_phoneme_drops_the_whole_request`
   expect one `dead` with the request's id, and nothing else; `a_speech_without_audio_leaves_the_face_as_it_is` becomes
   `a_speech_without_audio_is_dead` (`dead`, no `start`, the face stays); the planner's test of a worker error expects
   the error. New: `a_refused_request_without_id_is_named_as_in_java` (`FMLReceiver`); `a_refused_replace_stops_nothing`
   also expects the `dead`.
-- [ ] **Step 2:** Run them, expected: they fail; implement; run all tests.
-- [ ] **Step 3:** Say so in `behavior-realizer-callbacks.md`. Commit
+- [x] **Step 2:** Run them, expected: they fail; implement; run all tests.
+- [x] **Step 3:** Say so in `behavior-realizer-callbacks.md`. Commit
   `feat(greta-core): a request that cannot be played gets dead`, push.
 
 ### Task 5: Planning beside the frames

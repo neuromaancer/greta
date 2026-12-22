@@ -5,7 +5,7 @@ mod common;
 use std::cell::Cell;
 use std::path::PathBuf;
 
-use common::{VOICE, camille, fml, repo, tts};
+use common::{VOICE, camille, fml, tts};
 use greta_bus::frames::ParamFrame;
 use greta_bus::messages::{Audio, BusMessage, Feedback, FeedbackKind, Topics, decode};
 use greta_bus::requests::Outgoing;
@@ -253,25 +253,28 @@ fn a_spoken_request_gives_javas_audio_then_start_and_end() {
     );
 }
 
-/// A laugh has no audio; neither has a sentence whose recording is missing (Java logs the error and goes on).
+/// A laugh.
 #[test]
 fn request_without_audio_ends() {
-    let empty = Replay {
-        store: repo().join("rust/crates/greta-core/tests/fixtures/no-such-store"),
-    };
-    for (store, name) in [(tts(), "10-rire"), (empty, "01-salutation")] {
-        let mut bench = Bench::new(store);
-        assert_eq!(bench.receive(&request("r1", name)), [], "{name}");
-        assert_eq!(
-            kinds(&bench.play_to_the_end()),
-            [("r1", FeedbackKind::Start), ("r1", FeedbackKind::End)],
-            "{name}"
-        );
-    }
+    let mut bench = Bench::new(tts());
+    assert_eq!(bench.receive(&request("r1", "10-rire")), []);
+    assert_eq!(
+        kinds(&bench.play_to_the_end()),
+        [("r1", FeedbackKind::Start), ("r1", FeedbackKind::End)]
+    );
+}
+
+/// What the core answers at once to a request it cannot play.
+fn dead(id: &str, time_ms: i64) -> BusMessage {
+    BusMessage::Feedback(Feedback {
+        request_id: id.into(),
+        kind: FeedbackKind::Dead,
+        time_ms,
+    })
 }
 
 #[test]
-fn a_request_that_cannot_be_played_is_dropped_and_the_next_one_plays() {
+fn a_request_that_cannot_be_played_is_dead_and_the_next_one_plays() {
     let mut bench = Bench::new(tts());
     let untyped = "<fml-apml><fml><performative id=\"p1\" start=\"0\" end=\"1\"/></fml></fml-apml>";
     for bad in ["", "not xml", "<fml-apml>", untyped] {
@@ -279,15 +282,33 @@ fn a_request_that_cannot_be_played_is_dropped_and_the_next_one_plays() {
             content_id: Some("bad".into()),
             fml: bad.into(),
         };
-        assert_eq!(bench.receive(&message), [], "{bad:?}");
+        assert_eq!(bench.receive(&message), [dead("bad", 10_000)], "{bad:?}");
         assert_eq!(bench.service.next_due(), None, "{bad:?}");
     }
     // Java plays these without telling when they start or end (`Realizer.java:220-227`): not ported.
     for id in ["py-stop-1", "renew1"] {
-        assert_eq!(bench.receive(&request(id, "01-salutation")), [], "{id}");
+        let answer = bench.receive(&request(id, "01-salutation"));
+        assert_eq!(answer, [dead(id, 10_000)], "{id}");
         assert_eq!(bench.service.next_due(), None, "{id}");
     }
     assert_eq!(bench.receive(&request("r1", "01-salutation")).len(), 1);
+}
+
+/// As a request that is played: the root's `id`, the header's, or `FMLReceiver`; nothing for an id Java never reports.
+#[test]
+fn a_refused_request_is_named_as_in_java() {
+    let mut bench = Bench::new(tts());
+    let mut answer = |content_id: Option<&str>, fml: &str| {
+        bench.receive(&BusMessage::Fml {
+            content_id: content_id.map(String::from),
+            fml: fml.into(),
+        })
+    };
+    let untyped = r#"<fml-apml id="own"><fml><beat id="b1" start="0" end="1"/></fml></fml-apml>"#;
+    assert_eq!(answer(Some("header"), untyped), [dead("own", 10_000)]);
+    assert_eq!(answer(Some("header"), "<"), [dead("header", 10_000)]);
+    assert_eq!(answer(None, "<"), [dead("FMLReceiver", 10_000)]);
+    assert_eq!(answer(Some("backchannel-1"), "<"), []);
 }
 
 /// `CancelableFMLReceiver.java:117-118`: the root's `id`, else the `content-id` header, else `FMLReceiver`.
@@ -394,19 +415,18 @@ impl Synthesizer for FailsLater {
     }
 }
 
-/// Without the times of the speech the planner drops the other signals: the face stays as the last request left it.
+/// Java plays the request without its sound, and says `start` and `end`.
 #[test]
-fn a_speech_without_audio_leaves_the_face_as_it_is() {
+fn a_speech_without_audio_is_dead() {
     let mut bench = Bench::with(camille(), Box::new(FailsLater(Some(tts()))), 1);
     bench.receive(&request("r1", "08-emotion-surprise"));
     let played = bench.play_to_the_end();
     let held = faces(&played).last().unwrap().1.values.clone();
-    assert_eq!(bench.receive(&request("r2", "08-emotion-surprise")), []);
-    let played = bench.play_to_the_end();
-    assert_eq!(
-        kinds(&played),
-        [("r2", FeedbackKind::Start), ("r2", FeedbackKind::End)]
-    );
+    let time_ms = (bench.now.get() * 1000.0) as i64;
+    let answer = bench.receive(&request("r2", "08-emotion-surprise"));
+    assert_eq!(answer, [dead("r2", time_ms)]);
+    let played = bench.play_until(bench.now.get() + 1.0);
+    assert_eq!(kinds(&played), []);
     let faces = faces(&played);
     assert!(faces.len() > 10, "{}", faces.len());
     for (id, frame) in faces {
@@ -416,7 +436,7 @@ fn a_speech_without_audio_leaves_the_face_as_it_is() {
 
 /// `a1`, which the TTS gives, has no targets in this character's data: Java's lips would stop with a null pointer.
 #[test]
-fn a_refused_phoneme_drops_the_whole_request() {
+fn a_refused_phoneme_refuses_the_whole_request() {
     let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("only-a.xml");
     std::fs::write(&data, "<lipdata><vowel name=\"a\"/></lipdata>").unwrap();
     let settings = LipSettings {
@@ -427,7 +447,8 @@ fn a_refused_phoneme_drops_the_whole_request() {
     let mut character = camille();
     character.lips = LipModel::load(&data, &settings).unwrap();
     let mut bench = Bench::with(character, Box::new(tts()), 1);
-    assert_eq!(bench.receive(&request("r1", "01-salutation")), []);
+    let answer = bench.receive(&request("r1", "01-salutation"));
+    assert_eq!(answer, [dead("r1", 10_000)]);
     assert_eq!(bench.service.next_due(), None);
     assert_eq!(bench.receive(&request("r2", "10-rire")), []);
     assert_eq!(
@@ -742,7 +763,7 @@ fn a_refused_replace_stops_nothing() {
             content_id: Some("bad".into()),
             fml: bad.into(),
         };
-        assert_eq!(bench.receive(&message), [], "{bad}");
+        assert_eq!(bench.receive(&message), [dead("bad", 11_000)], "{bad}");
         let after = bench.play_to_the_end();
         assert_eq!(kinds(&after), [("r1", FeedbackKind::End)], "{bad}");
         assert!(shown(&after).iter().all(|id| *id == "r1"));

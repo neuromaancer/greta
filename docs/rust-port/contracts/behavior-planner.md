@@ -135,7 +135,7 @@ to 0.0006. Details confirmed in the code on the way:
 - A deictic with a target that is not empty also gets a gaze, from a one-item set whose shape is named `gaze`, aimed
   at what follows the `:` (`:306-311`, `:487-511`). Only `WorldIntention` is targetable (`:517`), so nothing else
   sets a target.
-- Where Java throws or does not return, the Rust core returns an error and the request is dropped: a modality missing
+- Where Java throws or does not return, the Rust core returns an error and the request gets `dead`: a modality missing
   from the baseline (`NullPointerException`; the lexicon's `pointing` item); a multiplicity outside the candidates'
   sizes, i.e. an importance outside [0, 1] (Java loops forever); a first combination whose preference is at most 0.1
   (Java draws among more combinations than it kept and may throw). No test file reaches them.

@@ -87,5 +87,5 @@ Both former questions, the mode attributes and a cancel during planning, were ob
 Stage 1 of the Rust core (`rust/crates/greta-core/src/service.rs`, tests `tests/service.rs`, `tests/live.rs`): same
 request id rule; FML planned one at a time, in arrival order. Only `blend` is ported: a `composition` of `replace` or
 `append` (exact names; Java reads anything else as `blend`, `CompositionType.interpret`) and the other root attributes
-are logged and ignored. A document that is not XML, or that stage 1 cannot play, is dropped with a log line and no
-feedback; Java drops the first the same way. No reconnection: the core stops when the broker closes the connection.
+are logged and ignored. A document that is not XML, or that the core cannot play, gets `dead` since step 8
+(`behavior-realizer-callbacks.md`); Java drops the first without a word. No reconnection: the core stops when the broker closes the connection.

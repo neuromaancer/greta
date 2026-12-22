@@ -3,7 +3,7 @@
 //! [`Service`] decides what to publish, on the clock it is given; [`run`] connects it to a [`BusClient`]. One request
 //! is planned at a time, in arrival order, as in Java (`CancelableFMLReceiver`: planning runs in the listener); how a
 //! planned request joins those that still play is its [`Mode`]. A cancel waits for its turn too, and then stops every
-//! request sent before it. The requests that the core cannot play are dropped with a log line.
+//! request sent before it. The requests that the core cannot play are answered with `dead`, and a log line.
 //!
 //! Planning runs inside [`run`]'s loop, TTS included: with replayed sentences it takes milliseconds. A synthesizer that
 //! takes longer must leave this loop, since Java's callbacks have their own thread and do not wait for it.
@@ -81,13 +81,19 @@ impl Service {
     /// planned, which is when it starts.
     pub fn handle(&mut self, message: &BusMessage, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
         match message {
-            BusMessage::Fml { content_id, fml } => self
-                .play(content_id.as_deref(), fml, clock)
-                .unwrap_or_else(|why| {
-                    let id = content_id.as_deref().unwrap_or("without content-id");
-                    eprintln!("greta-core: request {id} dropped: {why}");
-                    Vec::new()
-                }),
+            BusMessage::Fml { content_id, fml } => {
+                let root = fml::root(fml).map_err(|e| e.to_string());
+                let own = root.as_ref().ok().and_then(|root| root.id.as_ref());
+                let id = own.or(content_id.as_ref());
+                let id = id.map_or("FMLReceiver", String::as_str).to_string();
+                root.and_then(|root| self.play(&id, &root, fml, clock))
+                    .unwrap_or_else(|why| {
+                        eprintln!("greta-core: request {id} refused: {why}");
+                        let dead = self.callbacks.refuse(&id, clock());
+                        let dead = dead.iter();
+                        dead.map(|f| encode_feedback(&self.topics, f)).collect()
+                    })
+            }
             BusMessage::Cancel { request_id } if !self.played.contains(request_id) => {
                 eprintln!("greta-core: cancel of unknown request {request_id}");
                 Vec::new()
@@ -134,12 +140,11 @@ impl Service {
     /// if the core cannot play it.
     fn play(
         &mut self,
-        content_id: Option<&str>,
+        id: &str,
+        root: &fml::Root,
         xml: &str,
         clock: &dyn Fn() -> f64,
     ) -> Result<Vec<Outgoing>, String> {
-        let root = fml::root(xml).map_err(|e| e.to_string())?;
-        let id = root.id.as_deref().or(content_id).unwrap_or("FMLReceiver");
         if id.contains("stop") || id.contains("renew") {
             return Err(format!(
                 "id {id:?} is one of the Realizer's special cases, not ported"

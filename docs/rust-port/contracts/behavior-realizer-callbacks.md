@@ -64,4 +64,10 @@ Ported in `rust/crates/greta-core/src/callbacks.rs` (tests `tests/callbacks.rs`)
 loop, the service sleeps until 1 ms after the next time due; the clock has whole milliseconds, as Java's
 (`DefaultTimeController`), and feedback goes out once the clock is strictly past its time. Not ported in stage 1: cancel
 (ignored with a log line; stage 4, `cancel-and-composition.md`), and ids containing `stop` or `renew`, which Java plays
-without any feedback (`Realizer.java:220-227`): the core drops the request with a log line.
+without any feedback (`Realizer.java:220-227`): the core refuses the request.
+
+**Since 2026-12-22 (step 8)** a request that the core cannot play gets `dead` at once, with the reason in the log, and
+nothing else of it is sent: a document that is not XML, an FML that the core refuses, an id containing `stop` or
+`renew`, a sentence that the voice cannot make. Java says nothing in the first two cases, and plays the last without its
+sound. The id is the one a played request would have (the root's, the header's, `FMLReceiver`); the silent ids stay
+silent. Tests: `tests/callbacks.rs`, `tests/service.rs`.

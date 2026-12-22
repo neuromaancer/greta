@@ -105,8 +105,9 @@ Accepted does not mean equal to Java: beyond the 16 references and the requests 
 compared. Acceptance rule 3 does it.
 
 **A request that cannot be played gets `dead`**, with the reason in the log: not XML, refused, or without its speech.
-Today the core, like Java for a document it cannot read, says nothing, and a client waits until its timeout. For a
-sentence that the TTS cannot make, Java plays the request without sound; the core does not start it.
+Java says nothing for a document it cannot read, and a client waits until its timeout. For a sentence that the TTS
+cannot make, Java plays the request without sound; the core does not start it. Done on 2026-12-22
+(`behavior-realizer-callbacks.md`, "Port").
 
 **An FML sent with `content-length` is played.** Java drops it without a word (`stomp-broker.md`, C2); the core never
 told the two apart. Found on 2026-12-22, while writing the task plan.

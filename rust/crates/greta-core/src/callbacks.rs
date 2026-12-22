@@ -62,6 +62,11 @@ impl Callbacks {
             .collect()
     }
 
+    /// What to tell of a request that cannot be played: `dead`, where Java says nothing.
+    pub fn refuse(&self, request: &str, now: f64) -> Option<Feedback> {
+        feedback(request, FeedbackKind::Dead, now)
+    }
+
     /// The time after which [`Callbacks::poll`] has something to do.
     pub fn next_due(&self) -> Option<f64> {
         let starts = self.pending.iter().map(|t| t.start);

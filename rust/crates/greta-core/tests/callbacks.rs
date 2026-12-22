@@ -145,3 +145,13 @@ fn silent_ids_stop_silently() {
     assert_eq!(callbacks.stop_all(1.5), []);
     assert_eq!(callbacks.next_due(), None);
 }
+
+/// A request that cannot be played, which Java leaves without an answer.
+#[test]
+fn a_refused_request_is_dead() {
+    let callbacks = Callbacks::default();
+    let answer = callbacks.refuse("r1", 1.5);
+    assert_eq!(answer, Some(feedback("r1", FeedbackKind::Dead, 1500)));
+    assert_eq!(callbacks.refuse("backchannel-1", 1.5), None);
+    assert_eq!(callbacks.next_due(), None);
+}

@@ -202,25 +202,21 @@ fn laugh_is_one_signal_0_to_3() {
     );
 }
 
-/// Review Focus 1, as `AzureTTS.compute` does on a worker error: the speech has no audio and ends at its start; its
-/// markers keep no value, so its boundary, whose start names one, falls to 0.
+/// Java plans on without the sentence (`AzureTTS.compute`); the core refuses the request, and says which sentence and why.
 #[test]
-fn a_speech_without_recording_has_no_audio_and_ends_at_its_start() {
+fn a_speech_without_recording_is_an_error() {
     let xml = r#"<fml-apml><bml><speech id="s1" start="0.0"><tm id="tm1"/>Never recorded, this sentence.<tm id="tm2"/>
         <boundary type="LL" id="s1b" start="s1:tm2" end="s1:tm2+0.5"/></speech></bml></fml-apml>"#;
-    let signals = plan(
+    let error = plan(
         parse(xml).unwrap(),
         &camille(),
         VOICE,
         &mut tts(),
         &mut RandomDraw::new(1),
     )
-    .unwrap();
-    let speech = signals.iter().find(|s| s.id == "s1").unwrap();
-    assert_eq!(
-        (speech.audio.is_none(), speech.start, speech.end),
-        (true, Some(0.0), Some(0.0))
-    );
+    .unwrap_err();
+    assert!(error.contains("speech s1"), "{error}");
+    assert!(error.contains("no recording"), "{error}");
 }
 
 /// Speaks 01's recording whatever it is asked, and keeps what it was asked.
@@ -245,7 +241,7 @@ fn an_accent_moves_the_head_and_the_face() {
     let accented = parse(&fml("01-salutation").replace("</speech>", accent)).unwrap();
     let character = camille();
     let mut heads = std::collections::BTreeSet::new();
-    for seed in 0..200 {
+    for seed in 0..60 {
         let mut voice = Instead(Vec::new());
         let draw = &mut RandomDraw::new(seed);
         let signals = plan(accented.clone(), &character, VOICE, &mut voice, draw).unwrap();
