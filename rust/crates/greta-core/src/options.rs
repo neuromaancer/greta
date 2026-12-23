@@ -41,7 +41,7 @@ The ways in, each off unless it is asked for:
       --system-prompt <text>
                       the settings of Java's window (default: the first ones)
       --dialogue-acts what a sentence is for shows in her hands, her face and her head
-      --begin-early   with --dialogue-acts: her hands and her face begin an answer before its voice is there
+      --begin-early   with --dialogue-acts: her eyes, hands and face begin an answer before its voice is there
   --deepgram[=4040]   with --counsellor: what the user says, from the microphone. The core starts its script, with the
                       Python that the variable GRETA_DEEPGRAM names. The user's voice goes to the service.
       --listen-automatically

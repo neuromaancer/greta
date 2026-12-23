@@ -17,7 +17,7 @@ use greta_core::realizer::Realizer;
 use greta_core::signals::{Modality, Signal};
 use greta_core::speech::ssml_of;
 use greta_core::time::TimeRef;
-use greta_core::ways::acts::{ACTS, Meant};
+use greta_core::ways::acts::{ACTS, FACING, Meant};
 use greta_core::ways::counsellor::{Answer, Counsellor, Settings};
 use greta_core::ways::net::Said;
 use greta_core::ways::script::{Did, Heard, Script, program};
@@ -169,6 +169,24 @@ fn every_act_of_the_script_is_known() {
     let labels: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
     let known: Vec<&str> = ACTS.iter().map(|&(label, _)| label).collect();
     assert_eq!(known, [labels.as_slice(), &["Baseline"]].concat());
+}
+
+/// With their feelings, and to greet them.
+#[test]
+fn she_looks_at_the_user_for_some_acts() {
+    for (label, _) in ACTS {
+        let line = format!("ACT:{label}");
+        let expected = match FACING.contains(&label) {
+            true => Answer::Nothing,
+            false => Answer::Thinks,
+        };
+        assert_eq!(with_acts().begins_early().read(&line), expected, "{label}");
+        assert_eq!(with_acts().read(&line), Answer::Nothing, "{label}");
+    }
+    let labels: Vec<&str> = ACTS.iter().map(|&(label, _)| label).collect();
+    assert!(FACING.iter().all(|facing| labels.contains(facing)));
+    let unknown = with_acts().begins_early().read("ACT:Dance");
+    assert!(matches!(unknown, Answer::Log(_)), "{unknown:?}");
 }
 
 #[test]

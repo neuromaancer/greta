@@ -2,6 +2,7 @@
 //! Each is off unless it is asked for.
 
 pub mod acts;
+pub mod aside;
 pub mod counsellor;
 pub mod deepgram;
 pub mod modiff;
@@ -81,8 +82,9 @@ struct Manager {
 struct Answers {
     script: Script,
     counsellor: Counsellor,
-    /// Whether an answer begins before its voice is there.
+    /// Whether an answer begins before its voice is there; and the draws for where she looks then.
     early: bool,
+    aside: RandomDraw,
     /// What comes after an answer: `start` and `end` of a request that says nothing.
     end: Vec<Intention>,
 }
@@ -153,7 +155,8 @@ impl Ways {
             });
         }
         if let Some(asked) = &asked.counsellor {
-            let answers = Answers::open(asked, bin, language, ways.tell.clone()).await;
+            let draw = draw.apart(aside::DRAWS);
+            let answers = Answers::open(asked, bin, language, draw, ways.tell.clone()).await;
             ways.counsellor = Some(answers.map_err(|why| format!("{COUNSELLOR}: {why}"))?);
         }
         if let Some(asked) = &asked.deepgram {
@@ -341,6 +344,7 @@ impl Answers {
         asked: &options::Counsellor,
         bin: &Path,
         language: Language,
+        aside: RandomDraw,
         tell: UnboundedSender<Event>,
     ) -> Result<Answers, String> {
         const SCRIPT: &str = "LLM/MICounselorRL/MICounselorIncrementalDA.py";
@@ -358,10 +362,15 @@ impl Answers {
             Ok(program)
         };
         let tell = move |did| drop(tell.send(Event::Counsellor(did)));
+        let mut counsellor = Counsellor::new(language, asked.settings.clone(), asked.acts);
+        if asked.early {
+            counsellor = counsellor.begins_early();
+        }
         Ok(Answers {
             script: Script::open(COUNSELLOR, asked.port, program, tell).await?,
-            counsellor: Counsellor::new(language, asked.settings.clone(), asked.acts),
+            counsellor,
             early: asked.early,
+            aside,
             end,
         })
     }
@@ -384,6 +393,13 @@ impl Answers {
                         service.submit_early(NAME, sentence);
                     } else {
                         service.submit(NAME, mode, sentence);
+                    }
+                }
+                // What she still says keeps her eyes.
+                Answer::Thinks if service.speaks(now) => {}
+                Answer::Thinks => {
+                    if let Some(direction) = aside::drawn(&mut self.aside) {
+                        service.look_aside(direction, now);
                     }
                 }
                 Answer::End => self.end(service),

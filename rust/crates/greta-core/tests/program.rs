@@ -16,10 +16,12 @@ use greta_bus::requests::{RequestId, conversation_request, fml_request};
 use greta_core::body::joints::{channels, joint};
 use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
+use greta_core::face::Direction;
 use greta_core::fml::{Intention, first_sentence, meaning, parse, sentence};
 use greta_core::gesture::schedule;
 use greta_core::planner::plan;
 use greta_core::signals::Modality;
+use greta_core::ways::aside::{DRAWS, drawn};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::{Child, ChildStdout, Command};
@@ -616,6 +618,47 @@ async fn an_answer_that_begins_early_is_said_as_before() {
         said.push((sounds, told));
     }
     assert_eq!(said[0], said[1]);
+}
+
+#[tokio::test]
+async fn her_eyes_go_aside_before_an_answer() {
+    let text = "Vous pourriez commencer par un soir par semaine.";
+    let answers = format!("ACT:Give Solution\nSTART:{text}\nSTOP\n");
+    let answers = Answers::new("aside", &answers, &[text]);
+    let left =
+        |seed: &u64| drawn(&mut RandomDraw::new(*seed).apart(DRAWS)) == Some(Direction::Left);
+    let seed = (0..100).find(left).unwrap().to_string();
+    for (options, moves) in [
+        (
+            &["--counsellor=0", "--dialogue-acts", "--begin-early"][..],
+            true,
+        ),
+        (&["--counsellor=0", "--dialogue-acts"], false),
+    ] {
+        let seed = [("GRETA_CORE_SEED", seed.as_str())];
+        let core = answers.start_in(&seed, options).await;
+        let topics = Topics::default();
+        let all = [&topics.feedback, &topics.fap].map(String::clone);
+        let mut client = BusClient::connect(&core.address, topics.clone(), &all)
+            .await
+            .unwrap();
+        let start = conversation_request(&topics, "start");
+        client.send(start).await.unwrap();
+        let mut yaw = BTreeSet::new();
+        loop {
+            let message = timeout(PATIENCE, client.next()).await.expect("no end");
+            match message.expect("closed").unwrap() {
+                BusMessage::Fap { frames, .. } => {
+                    yaw.extend(frames.iter().filter_map(|frame| frame.values[22]));
+                }
+                BusMessage::Feedback(told) if told.kind == FeedbackKind::End => break,
+                BusMessage::Feedback(_) => {}
+                other => panic!("{other:?}"),
+            }
+        }
+        let most = yaw.last().copied().unwrap_or(0);
+        assert_eq!(most > 10_000, moves, "{options:?}: {yaw:?}");
+    }
 }
 
 /// Also while the one before is still being said.

@@ -1,6 +1,6 @@
 //! The counsellor: what a script is asked, and what its lines mean (`MICounselorRL.java`).
 
-use super::acts::{ACTS, GREET, Meant, of_sentence};
+use super::acts::{ACTS, FACING, GREET, Meant, of_sentence};
 use crate::character::Language;
 
 /// Between two parts of a request.
@@ -49,6 +49,8 @@ pub enum Answer {
         /// What it is for, if that shows, and the number of the word that shows it, if it is one.
         meant: Option<(Meant, Option<usize>)>,
     },
+    /// What it will be for is known, and she may look aside until then.
+    Thinks,
     /// The answer is complete.
     End,
     /// Not for the user.
@@ -63,6 +65,8 @@ pub struct Counsellor {
     answering: bool,
     /// Whether its sentences are to have a meaning.
     acts: bool,
+    /// Whether an answer begins with its act.
+    early: bool,
     /// What the sentences of this answer are for, if the script has told it and the text does not decide.
     act: Option<Meant>,
     /// Whether she has greeted in this answer.
@@ -77,8 +81,17 @@ impl Counsellor {
             settings,
             answering: false,
             acts,
+            early: false,
             act: None,
             greeted: false,
+        }
+    }
+
+    /// One that says when she [thinks](Answer::Thinks).
+    pub fn begins_early(self) -> Counsellor {
+        Counsellor {
+            early: true,
+            ..self
         }
     }
 
@@ -162,6 +175,7 @@ impl Counsellor {
         let meant = known.and_then(|&(_, meant)| meant);
         self.act = meant.filter(|&meant| meant != GREET || !self.greeted);
         match known {
+            Some(_) if self.early && !FACING.contains(&label) => Answer::Thinks,
             Some(_) => Answer::Nothing,
             None => Answer::Log(format!("no such dialogue act: {label:?}")),
         }

@@ -12,7 +12,7 @@ struct Key {
 }
 
 /// How far ahead of the clock a `replace` takes the face it goes to neutral from (`frameDelay`).
-const TAKEN: i32 = 5;
+pub const TAKEN: i32 = 5;
 /// How far ahead it usually has it there (`RESET_DURATION_IN_FRAME_NUM`).
 pub const NEUTRAL: i32 = 10;
 /// The same when the face began before the voice: the sentence shows it again, and with a shorter way it would sink to

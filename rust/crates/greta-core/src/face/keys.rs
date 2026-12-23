@@ -139,7 +139,7 @@ pub fn glance(direction: Direction, degrees: f64) -> Vec<(f64, ActionUnits)> {
 }
 
 /// The eyes of these sides, turned.
-fn turned(direction: Direction, degrees: f64, sides: &[Side]) -> ActionUnits {
+pub(super) fn turned(direction: Direction, degrees: f64, sides: &[Side]) -> ActionUnits {
     use Direction::*;
     let sideways = match direction {
         Left | UpLeft | DownLeft => Some(61),

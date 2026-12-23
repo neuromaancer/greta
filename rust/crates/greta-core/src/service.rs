@@ -186,6 +186,11 @@ impl Service {
         self.face.glance(direction, degrees, now);
     }
 
+    /// Her eyes go aside for a moment ([`Face::look_aside`]). No request either.
+    pub fn look_aside(&mut self, direction: Direction, now: f64) {
+        self.face.look_aside(direction, now);
+    }
+
     /// Whether one of her sentences sounds at `now`.
     pub fn speaks(&self, now: f64) -> bool {
         let mut sounds = self.sounds.iter();

@@ -1,5 +1,6 @@
 //! The face of a model that listens, under that of the requests, against Java's module, its Face Blender and the lip
-//! blender behind them; and the microsaccades (fixtures in `tests/fixtures/ways/`).
+//! blender behind them; the microsaccades (fixtures in `tests/fixtures/ways/`); and the eyes that go aside, which Java
+//! does not have.
 
 mod common;
 
@@ -13,10 +14,11 @@ use greta_core::draw::RandomDraw;
 use greta_core::face::units::{ActionUnits, Fap, Side};
 use greta_core::face::{Direction, Face, blender, glance};
 use greta_core::fml;
-use greta_core::mode::Mode;
+use greta_core::mode::{Mode, Reaction};
 use greta_core::realizer::Realizer;
 use greta_core::service::Service;
 use greta_core::signals::{Expressive, Modality, Signal};
+use greta_core::ways::aside::drawn;
 use greta_core::ways::modiff::{Listening, UNITS};
 use greta_core::ways::saccades::Saccades;
 
@@ -623,4 +625,117 @@ fn the_movements_are_complete() {
     let pauses = requests.windows(2).map(|two| two[1].clock - two[0].clock);
     assert!(pauses.clone().all(|pause| (0.299..0.5).contains(&pause)));
     assert!(java.len() > 270);
+}
+
+/// Where FAP `fap` stands in each frame from 100 to 180, when `act` is called before each of them.
+fn eyes(fap: usize, mut act: impl FnMut(&mut Face, i32)) -> Vec<i32> {
+    let (mut face, mut stands) = (face(), 0);
+    let mut shown = Vec::new();
+    for number in 100..=180 {
+        act(&mut face, number);
+        for (_, frame) in face.due(clock(number)) {
+            stands = frame.values[fap - 1].unwrap_or(stands);
+        }
+        shown.push(stands);
+    }
+    shown
+}
+
+fn aside(face: &mut Face, number: i32) {
+    if number == 100 {
+        face.look_aside(Direction::Left, clock(number));
+    }
+}
+
+#[test]
+fn the_eyes_go_aside_and_come_back() {
+    let yaw = eyes(23, aside);
+    // From 0.2 s to 2.1 s, and from 2.4 s on.
+    assert!(yaw[5..=52].iter().all(|value| *value > 10_000), "{yaw:?}");
+    assert!(yaw[60..].iter().all(|value| *value == 0), "{yaw:?}");
+    let down = eyes(25, |face, number| {
+        if number == 100 {
+            face.look_aside(Direction::Down, clock(number));
+        }
+    });
+    assert!(down[5..=52].iter().all(|value| *value > 10_000), "{down:?}");
+}
+
+/// They come back in their own time, also when her voice is there before.
+#[test]
+fn a_sentence_does_not_bring_the_eyes_back() {
+    let with_a_sentence = eyes(23, |face, number| {
+        aside(face, number);
+        if number == 120 {
+            let joy = Request {
+                clock: clock(number),
+                mode: Mode::Replace(Reaction::None),
+                ..stream_in("ways", "chain").0.remove(0)
+            };
+            face.perform("joy", &joy.realized(&mut realizer()));
+        }
+    });
+    assert_eq!(with_a_sentence, eyes(23, aside));
+}
+
+#[test]
+fn small_movements_wait_until_the_eyes_are_back() {
+    let glancing_at = |at: i32| {
+        eyes(23, |face, number| {
+            aside(face, number);
+            if number == at {
+                face.glance(Direction::Right, 4.0, clock(number));
+            }
+        })
+    };
+    let alone = eyes(23, aside);
+    assert_eq!(glancing_at(125), alone);
+    let after = glancing_at(160);
+    assert!(after[80] < -1000, "{after:?}");
+}
+
+/// From where small movements have brought them, without going back and forth.
+#[test]
+fn they_go_aside_from_where_they_are() {
+    let yaw = eyes(23, |face, number| {
+        if [100, 107].contains(&number) {
+            face.glance(Direction::Right, 4.0, clock(number));
+        }
+        if number == 110 {
+            face.look_aside(Direction::Left, clock(number));
+        }
+    });
+    assert!(yaw[9] < -1000, "{yaw:?}");
+    assert!(yaw[9..=30].is_sorted(), "{yaw:?}");
+    assert!(yaw[30] > 10_000, "{yaw:?}");
+}
+
+/// A second act in the same turn does not begin it anew.
+#[test]
+fn they_go_aside_once() {
+    let twice = eyes(23, |face, number| {
+        aside(face, number);
+        if number == 125 {
+            face.look_aside(Direction::Right, clock(number));
+        }
+    });
+    assert_eq!(twice, eyes(23, aside));
+}
+
+/// Andrist, Mutlu, Gleicher 2013: 73.1 % of the time; then up 21.3 %, down 29.5 %, to a side 49.2 %.
+#[test]
+fn people_look_aside_this_often() {
+    let mut draw = RandomDraw::new(1);
+    let drawn: Vec<_> = (0..10_000).map(|_| drawn(&mut draw)).collect();
+    for (direction, expected) in [
+        (None, 26.9),
+        (Some(Direction::Up), 15.6),
+        (Some(Direction::Down), 21.6),
+        (Some(Direction::Left), 18.0),
+        (Some(Direction::Right), 18.0),
+    ] {
+        let count = drawn.iter().filter(|it| **it == direction).count();
+        let share = count as f64 / 100.0;
+        assert!((share - expected).abs() < 2.0, "{direction:?}: {share} %");
+    }
 }

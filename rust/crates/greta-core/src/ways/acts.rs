@@ -34,6 +34,16 @@ pub const ACTS: [(&str, Option<Meant>); 15] = [
     ("Baseline", None),
 ];
 
+/// The acts for which her eyes stay on the user while she thinks: those about feelings, and those that greet or show
+/// that she listens. A judgement: a neutral face seems more empathic with direct gaze, a face of pain with either
+/// (Marcoux, Tessier, Jackson 2023).
+pub const FACING: [&str; 4] = [
+    "Empathic Reaction",
+    "Ask about current Emotions",
+    "Backchannel",
+    "Greeting or Closing",
+];
+
 /// What `text` is for in a turn with `act`, and the number of the word that shows it, if it is one; `None` if nothing
 /// shows. The act is chosen before the turn is written, so a question asks whatever the act is. A statement without an
 /// act shows one of its [`words`](super::words): in 10 of 87 sentences of counsellors (the examples in the script's

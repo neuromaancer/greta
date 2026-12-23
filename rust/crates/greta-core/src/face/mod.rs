@@ -12,14 +12,15 @@ use std::collections::{BTreeMap, VecDeque};
 
 use greta_bus::frames::ParamFrame;
 
+use crate::body::frames::FRAMES_PER_SECOND;
 use crate::body::{current_frame, time_of};
 use crate::mode::Mode;
 use crate::realizer::{Part, Realized};
 pub(crate) use keys::face_keys;
 pub use keys::{Direction, glance};
 use lips::LipModel;
-use timeline::{NEUTRAL, NEUTRAL_EARLY, Timeline};
-use units::{ActionUnits, AuLibrary, Fap};
+use timeline::{NEUTRAL, NEUTRAL_EARLY, TAKEN, Timeline};
+use units::{ActionUnits, AuLibrary, Fap, Side};
 
 /// Which face a frame shows: the one 4 frames later. In Java it depends on two threads, 3 to 5; 4 is the most frequent.
 const LEAD: i32 = 4;
@@ -38,6 +39,12 @@ const FACE_HELD: i32 = 5;
 const MODEL: &str = "From-AU-Parser_0";
 /// The id of a frame when only microsaccades moved her so far.
 const GLANCES: &str = "idle-Microsaccard_0";
+/// How long the eyes stay away when they go aside, seconds: as long as people's at the start of what they say (Andrist,
+/// Mutlu, Gleicher 2013); and how far they turn, in the degrees of [`glance`]: about 10 to a side and 11 down, 6 up.
+pub const ASIDE: f64 = 2.3;
+pub const ASIDE_DEGREES: f64 = 15.0;
+/// Over how many frames they go there, and come back.
+const ASIDE_WAY: i32 = 4;
 /// How many frames may leave late; with more, the stream goes on at the clock.
 const LATE: i32 = 25;
 
@@ -60,6 +67,8 @@ pub struct Face {
     /// The small movements of the eyes, apart from the requests, which they leave as they are; and the last one read.
     glances: Timeline,
     eyes: Option<Fap>,
+    /// The frame at which the eyes are back when they have gone aside.
+    back: i32,
     /// With a model, the faces of the requests to come: hers is shown under theirs of the same number.
     asked: VecDeque<(i32, (String, Fap))>,
     /// What the frames show until something else comes, with its number.
@@ -83,6 +92,7 @@ impl Face {
             listening: None,
             glances: Timeline::default(),
             eyes: None,
+            back: 0,
             asked: VecDeque::new(),
             face: None,
             mouth: None,
@@ -149,12 +159,43 @@ impl Face {
     }
 
     /// A small movement of the eyes at `now`, blended into the one before and added to what the frames show. It is no
-    /// request: they keep the id that they have.
+    /// request: they keep the id that they have. None while the eyes are aside.
     pub fn glance(&mut self, direction: Direction, degrees: f64, now: f64) {
+        if current_frame(now) < self.back {
+            return;
+        }
         let start = now + keys::GLANCE_BEFORE;
         let keys = glance(direction, degrees).into_iter();
         let keys = keys.map(|(offset, units)| (current_frame(offset + start), units));
         self.glances.blend(keys.collect(), None);
+        self.begin_to_look(now);
+    }
+
+    /// The eyes go aside at `now`, for [`ASIDE`] seconds, whatever the requests do meanwhile. Nothing if they are there
+    /// already.
+    pub fn look_aside(&mut self, direction: Direction, now: f64) {
+        let start = current_frame(now);
+        if start < self.back {
+            return;
+        }
+        let lasts = (ASIDE * FRAMES_PER_SECOND) as i32;
+        self.back = start + lasts;
+        let turned = |degrees| keys::turned(direction, degrees, &[Side::Left, Side::Right]);
+        let keys = [
+            (0, 0.0),
+            (ASIDE_WAY, ASIDE_DEGREES),
+            (lasts - ASIDE_WAY, ASIDE_DEGREES),
+            (lasts, 0.0),
+        ];
+        // What a small movement has turned goes back on the way.
+        self.glances.replace(start, Vec::new(), "", NEUTRAL);
+        let keys = keys.map(|(after, degrees)| (start + TAKEN + after, turned(degrees)));
+        self.glances.blend(keys.into(), None);
+        self.begin_to_look(now);
+    }
+
+    /// The first movement of the eyes begins the frames, if nothing did.
+    fn begin_to_look(&mut self, now: f64) {
         if self.next.is_none() {
             self.next = Some(current_frame(now));
             self.request = GLANCES.to_string();
