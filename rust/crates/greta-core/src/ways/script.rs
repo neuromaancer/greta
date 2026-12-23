@@ -9,7 +9,7 @@ use std::thread;
 
 use greta_tts::child::{Program, Running, Talk, spawn};
 
-use super::net::{Port, Reach, Said};
+use super::net::{Port, Said};
 use super::say;
 
 /// The least time between two starts, in seconds.
@@ -78,7 +78,8 @@ pub struct Script {
 }
 
 struct Runs {
-    _program: Running,
+    /// `None` once it was ended; the end of its output is still to come.
+    program: Option<Running>,
     /// Its input, on which nothing is said. It stays open, as in Java.
     _input: Sender<Vec<u8>>,
 }
@@ -95,7 +96,8 @@ impl Script {
         let tell: Arc<dyn Fn(Did) + Send + Sync> = Arc::new(tell);
         let told = tell.clone();
         let said = move |said| told(Did::Port(said));
-        let port = Port::open(port, Reach::Localhost, None, said).await?;
+        // What it says there, it says on its output too.
+        let port = Port::open_unread(port, said).await?;
         let mut script = Script {
             name,
             program: program(port.port())?,
@@ -119,7 +121,7 @@ impl Script {
         let (program, Talk { requests, lines }) = spawn(&self.program)
             .map_err(|why| format!("{} cannot be started: {why}", self.program.path.display()))?;
         self.running = Some(Runs {
-            _program: program,
+            program: Some(program),
             _input: requests,
         });
         let tell = self.tell.clone();
@@ -143,6 +145,16 @@ impl Script {
         }
         self.waiting.push(line);
         self.poll(now)
+    }
+
+    /// Tells it something that has no sense later, `line` with its end; whether it is there. If not, what it was to be
+    /// asked is taken back: the script of DeepGram reads one line at a time, and would take two that wait for one.
+    pub fn send_now(&mut self, line: &[u8]) -> bool {
+        let sent = self.connected && self.port.send(line);
+        if !sent {
+            self.waiting.clear();
+        }
+        sent
     }
 
     /// When to call [`Script::poll`].
@@ -174,10 +186,13 @@ impl Script {
                 }
                 Heard::Came
             }
-            // What it says there, it says on its output too.
             Did::Port(Said::Line(_)) => Heard::Nothing,
             Did::Port(Said::Left) => {
                 self.connected = false;
+                // The scripts connect once: one that goes on would not hear anything any more.
+                if let Some(runs) = &mut self.running {
+                    runs.program = None;
+                }
                 Heard::Nothing
             }
             Did::Output(Some(line)) => Heard::Line(line),

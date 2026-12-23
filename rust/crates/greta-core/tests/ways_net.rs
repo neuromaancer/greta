@@ -63,6 +63,27 @@ async fn everything(client: &mut TcpStream) -> String {
     String::from_utf8(got).unwrap()
 }
 
+/// DeepGram.py sends each sentence there too, without an end.
+#[tokio::test]
+async fn what_nobody_reads_ends_nothing() {
+    let (tell, mut said) = unbounded_channel();
+    let tell = move |what| drop(tell.send(what));
+    let port = Port::open_unread(0, tell).await.unwrap();
+    let mut next = async || timeout(PATIENCE, said.recv()).await.expect("nothing said");
+    let mut client = connect(port.port()).await;
+    assert_eq!(next().await, Some(Said::Came));
+    // More than the system keeps for a reader that is late.
+    let much = vec![b'a'; 200 * LONGEST];
+    let sent = timeout(PATIENCE, client.write_all(&much)).await;
+    sent.expect("it is not read").unwrap();
+    assert!(port.send(b"FR\n"));
+    let mut got = [0; 3];
+    client.read_exact(&mut got).await.unwrap();
+    assert_eq!(&got, b"FR\n");
+    drop(client);
+    assert_eq!(next().await, Some(Said::Left));
+}
+
 #[tokio::test]
 async fn lines_arrive_whole() {
     let mut open = Open::new(None).await;

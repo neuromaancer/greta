@@ -31,6 +31,7 @@ fn program(environment: &[(&str, &str)]) -> Command {
         .env_remove("GRETA_TTS_WORKER")
         .env_remove("GRETA_TTS_REPLAY")
         .env_remove("GRETA_COUNSELLOR")
+        .env_remove("GRETA_DEEPGRAM")
         .envs(environment.iter().copied())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -309,16 +310,16 @@ async fn openface_reaches_a_model() {
     core.says("greta-core: OpenFace: connected").await;
 }
 
-/// A folder with what a script answers and a voice that can say it; deleted afterwards.
+/// A folder with what the scripts answer and a voice that can say it; deleted afterwards.
 struct Answers(PathBuf);
 
 impl Answers {
-    /// `answers` as the script prints them, with `--` between two; `spoken` are the sentences in them.
+    /// `answers` as the counsellor prints them, with `--` between two; `spoken` are the sentences in them.
     fn new(name: &str, answers: &str, spoken: &[&str]) -> Answers {
         let name = format!("{name}-{}", std::process::id());
         let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("answers.txt"), answers).unwrap();
+        std::fs::write(folder.join("MICounselorIncrementalDA.txt"), answers).unwrap();
         let end = std::fs::read_to_string(repo().join("bin/fml_endSentence.xml")).unwrap();
         let mut voice = MadeUp::default();
         for text in spoken {
@@ -330,16 +331,14 @@ impl Answers {
     }
 
     async fn start(&self, options: &[&str]) -> Core {
-        let answers = self.0.join("answers.txt");
+        let (folder, script) = (self.0.to_str().unwrap(), fake_script());
+        let script = script.to_str().unwrap();
         let environment = [
-            ("GRETA_TTS_REPLAY", self.0.to_str().unwrap()),
-            ("GRETA_COUNSELLOR", fake_script().to_str().unwrap()),
-            ("FAKE_SCRIPT", answers.to_str().unwrap()),
-        ]
-        .map(|(name, value)| (name, value.to_string()));
-        let environment = environment
-            .each_ref()
-            .map(|(name, value)| (*name, value.as_str()));
+            ("GRETA_TTS_REPLAY", folder),
+            ("GRETA_COUNSELLOR", script),
+            ("GRETA_DEEPGRAM", script),
+            ("FAKE_SCRIPT", folder),
+        ];
         start_with(&environment, options).await
     }
 }
@@ -483,26 +482,112 @@ async fn a_script_that_ends_is_started_again() {
     let answers = Answers::new("again", "exit\n", &[]);
     let mut core = answers.start(&["--counsellor=0"]).await;
     let topics = Topics::default();
-    let mut client = BusClient::connect(&core.address, topics.clone(), &[])
+    let feedback = [topics.feedback.clone()];
+    let mut client = BusClient::connect(&core.address, topics.clone(), &feedback)
         .await
         .unwrap();
-    for _ in 0..2 {
+    for n in 0..2 {
         let start = conversation_request(&topics, "start");
         client.send(start).await.unwrap();
         for said in ["asked to start", "the script has ended"] {
-            core.begins(&format!("greta-core: counsellor: {said}"))
-                .await;
+            let said = format!("greta-core: counsellor: {said}");
+            core.begins(&said).await;
+        }
+        // The end of an answer comes all the same: DeepGram and the clients wait for it.
+        for kind in [FeedbackKind::Start, FeedbackKind::End] {
+            let message = timeout(PATIENCE, client.next()).await.expect("no end");
+            let Some(Ok(BusMessage::Feedback(told))) = message else {
+                panic!("{message:?}");
+            };
+            let id = format!("fml-endSentence-{n}");
+            assert_eq!((told.request_id, told.kind), (id, kind));
         }
     }
 }
 
 #[tokio::test]
 async fn without_its_variable_the_core_does_not_start() {
-    let mut alone = program(&[RECORDED]);
-    alone.args(["--port", "0", "--counsellor=0"]);
-    let (code, error) = ended(alone).await;
-    assert_eq!(code, Some(1), "{error}");
-    assert!(error.contains("GRETA_COUNSELLOR"), "{error}");
+    let script = fake_script();
+    let counsellor = ("GRETA_COUNSELLOR", script.to_str().unwrap());
+    for (environment, missing) in [
+        (&[RECORDED][..], "GRETA_COUNSELLOR"),
+        (&[RECORDED, counsellor], "GRETA_DEEPGRAM"),
+    ] {
+        let mut alone = program(environment);
+        alone.args(["--port", "0", "--counsellor=0", "--deepgram=0"]);
+        let (code, error) = ended(alone).await;
+        assert_eq!(code, Some(1), "{error}");
+        assert!(error.contains(missing), "{error}");
+    }
+}
+
+/// Not even when a client has asked for the answer.
+#[tokio::test]
+async fn she_does_not_listen_to_herself() {
+    let answers = Answers::new("herself", "START:Bonjour.\nSTOP\n", &["Bonjour."]);
+    std::fs::write(answers.0.join("DeepGram.txt"), "").unwrap();
+    let options = ["--counsellor=0", "--deepgram=0", "--listen-automatically"];
+    let mut core = answers.start(&options).await;
+    let topics = Topics::default();
+    let mut client = BusClient::connect(&core.address, topics.clone(), &[])
+        .await
+        .unwrap();
+    core.begins("greta-core: DeepGram: listens: ").await;
+    let start = conversation_request(&topics, "start");
+    client.send(start).await.unwrap();
+    for said in [
+        "greta-core: DeepGram: listens no more",
+        "request fml-mistral-midSentence-0: start ",
+        "request fml-endSentence-1: start ",
+        "greta-core: DeepGram: listens: ",
+    ] {
+        core.begins(said).await;
+    }
+}
+
+/// The user speaks, the counsellor answers, and she listens again when that was said, twice in a row.
+#[tokio::test]
+async fn a_conversation_goes_round() {
+    let answers = "START:Oui, et vous ?\nSTOP\n--\nSTART:Au revoir.\nSTOP\n";
+    let answers = Answers::new("round", answers, &["Oui, et vous ?", "Au revoir."]);
+    let heard = "Speech Started\nInterim Results: private\nIs Final: private\nSpeech Final: Ça va ?\n--\n\
+        Utterance End: private\nSpeech Final: Très bien.\n";
+    std::fs::write(answers.0.join("DeepGram.txt"), heard).unwrap();
+    let options = [
+        "--counsellor=0",
+        "--deepgram=0",
+        "--listen-automatically",
+        "--language",
+        "FR",
+    ];
+    let mut core = answers.start(&options).await;
+    let mut error = BufReader::new(core.child.stderr.take().unwrap()).lines();
+    let (mut deepgram, mut counsellor) = (Vec::new(), Vec::new());
+    let round = async {
+        while deepgram.len() < 5 {
+            let line = error.next_line().await.unwrap().expect("it ended");
+            if let Some(got) = line.strip_prefix("fake_script: DeepGram got ") {
+                deepgram.push(got.to_string());
+            } else if let Some((_, got)) = line.split_once("DA got ") {
+                counsellor.push(got.to_string());
+            }
+        }
+    };
+    let round = timeout(PATIENCE, round).await;
+    assert_eq!(deepgram, ["FR", "STOP", "FR", "STOP", "FR"], "{round:?}");
+    assert_eq!(counsellor.len(), 2, "{counsellor:?}");
+    for (got, said) in counsellor.iter().zip(["Ça va ?", "Très bien."]) {
+        assert!(got.contains(&format!("#SEP#{said}#SEP#")), "{got}");
+    }
+    // What was not sent to the counsellor is not repeated.
+    core.child.start_kill().unwrap();
+    let mut said = core.before.clone();
+    while let Some(line) = core.output.next_line().await.unwrap() {
+        said.push(line);
+    }
+    let asked = said.iter().filter(|line| line.contains("asked")).count();
+    assert_eq!(asked, 2, "{said:?}");
+    assert!(!said.iter().any(|line| line.contains("private")), "{said:?}");
 }
 
 #[tokio::test]
@@ -641,11 +726,11 @@ mod signals {
         let script = async {
             let mut number = String::new();
             while let Some(line) = error.next_line().await.unwrap() {
-                let line = line.strip_prefix("fake_script: ").unwrap_or_default();
-                if let Some((script, _)) = line.split_once(" for ") {
-                    number = script.to_string();
-                } else if line.starts_with("got ") {
-                    return number;
+                let line = line.strip_prefix("fake_script: MICounselorIncrementalDA ");
+                match line.and_then(|line| line.split_once(' ')) {
+                    Some(("is", script)) => number = script.to_string(),
+                    Some(("got", _)) => return number,
+                    _ => {}
                 }
             }
             panic!("no script");

@@ -2,6 +2,7 @@
 //! 9, contract `modiff-vq-config.md`). Each is off unless it is asked for.
 
 pub mod counsellor;
+pub mod deepgram;
 pub mod modiff;
 pub mod net;
 pub mod openface;
@@ -11,7 +12,9 @@ pub mod turns;
 use std::io::Write;
 use std::path::Path;
 
+use greta_bus::messages::Feedback;
 use greta_bus::requests::Outgoing;
+use greta_tts::child::Program;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::character::Language;
@@ -22,6 +25,7 @@ use crate::options::{self, Asked, ModiffVq, TurnManager};
 use crate::service::Service;
 use crate::xml;
 use counsellor::{Answer, Counsellor};
+use deepgram::{Do, Ear};
 use modiff::Listening;
 use net::{Port, Reach, Said};
 use openface::Relay;
@@ -37,6 +41,7 @@ pub enum Event {
     /// Where it could hear whether she speaks. It says nothing there.
     Speaks(Said),
     Counsellor(Did),
+    DeepGram(Did),
 }
 
 /// The ways in that are open.
@@ -47,6 +52,7 @@ pub struct Ways {
     model: Option<Model>,
     turn_manager: Option<Manager>,
     counsellor: Option<Answers>,
+    deepgram: Option<Microphone>,
     _openface: Option<Relay>,
 }
 
@@ -74,12 +80,21 @@ struct Answers {
     end: Vec<Intention>,
 }
 
+/// DeepGram.
+struct Microphone {
+    script: Script,
+    ear: Ear,
+    /// The line that makes the script listen.
+    language: &'static [u8],
+}
+
 pub const MODIFF_VQ: &str = "MODIFF_VQ";
 /// The port for its words.
 pub const TURNS: &str = "turn manager";
 /// The port where it could hear whether she speaks.
 pub const SPEAKS: &str = "turn manager, second port";
 pub const COUNSELLOR: &str = "counsellor";
+pub const DEEPGRAM: &str = "DeepGram";
 /// The commands of a client.
 const CONVERSATION: &str = "conversation";
 
@@ -100,6 +115,7 @@ impl Ways {
             model: None,
             turn_manager: None,
             counsellor: None,
+            deepgram: None,
             _openface: None,
         };
         if let Some(ModiffVq { port, units }) = &asked.modiff_vq {
@@ -129,6 +145,10 @@ impl Ways {
             let answers = Answers::open(asked, bin, language, ways.tell.clone()).await;
             ways.counsellor = Some(answers.map_err(|why| format!("{COUNSELLOR}: {why}"))?);
         }
+        if let Some(asked) = &asked.deepgram {
+            let microphone = Microphone::open(asked, bin, language, ways.tell.clone()).await;
+            ways.deepgram = Some(microphone.map_err(|why| format!("{DEEPGRAM}: {why}"))?);
+        }
         // Last, since what is open by now is closed again when another one cannot be had.
         let openface = asked.openface.as_ref();
         ways._openface = openface.map(|asked| Relay::start(&asked.from, &asked.to));
@@ -157,7 +177,9 @@ impl Ways {
         let turns = turns.flat_map(|turns| [(SPEAKS, &turns.speaks), (TURNS, &turns.words)]);
         let answers = self.counsellor.iter();
         let answers = answers.map(|answers| (COUNSELLOR, answers.script.port()));
-        let ports = model.chain(turns).chain(answers);
+        let microphone = self.deepgram.iter();
+        let microphone = microphone.map(|microphone| (DEEPGRAM, microphone.script.port()));
+        let ports = model.chain(turns).chain(answers).chain(microphone);
         ports.map(|(way, port)| (way, port.port())).collect()
     }
 
@@ -193,12 +215,58 @@ impl Ways {
                     answers.handle(did, service, clock());
                 }
             }
+            Event::DeepGram(did) => {
+                if let Some(microphone) = &mut self.deepgram {
+                    let what = microphone.heard(did, clock());
+                    self.hear(what, service, clock());
+                }
+            }
         }
         Vec::new()
     }
 
+    /// Does what the state of the listening asks for.
+    fn hear(&mut self, what: Do, service: &mut Service, now: f64) {
+        let Some(microphone) = &mut self.deepgram else {
+            return;
+        };
+        match what {
+            Do::Nothing => {}
+            Do::Listen => microphone.listen(now),
+            Do::Stop => microphone.stop(),
+            Do::Send(text) => {
+                microphone.stop();
+                self.ask("send", &text, service, now);
+            }
+            Do::Log(line) => say(DEEPGRAM, &line),
+        }
+    }
+
+    /// Hears what was told of the requests: she listens again when she has answered.
+    pub fn told(&mut self, told: &[Feedback], service: &mut Service, now: f64) {
+        for feedback in told {
+            if let Some(microphone) = &mut self.deepgram {
+                let what = microphone.ear.told(feedback);
+                self.hear(what, service, now);
+            }
+        }
+    }
+
+    /// `start`, `stop`, or `send` with what the user said. She does not listen until the answer has ended.
+    fn ask(&mut self, command: &str, text: &str, service: &mut Service, now: f64) {
+        let Some(answers) = &mut self.counsellor else {
+            return say(CONVERSATION, "the counsellor is off");
+        };
+        if answers.command(command, text, service, now)
+            && let Some(microphone) = &mut self.deepgram
+            && microphone.ear.answers() == Do::Stop
+        {
+            microphone.stop();
+        }
+    }
+
     /// Does what a client asks for on the topic of the conversation.
-    pub fn command(&mut self, text: &str, clock: &dyn Fn() -> f64) {
+    pub fn command(&mut self, text: &str, service: &mut Service, now: f64) {
         // What was said may be private: it is not repeated here.
         const KNOWN: &str = "not one of: start, stop, send <text>, listen, stop listening";
         let (command, text) = match text.trim_start().split_once(char::is_whitespace) {
@@ -206,28 +274,48 @@ impl Ways {
             _ => (text.trim(), ""),
         };
         match command {
-            "start" | "stop" | "send" => match &mut self.counsellor {
-                Some(answers) => answers.command(command, text, clock()),
-                None => say(CONVERSATION, "the counsellor is off"),
+            "start" | "stop" | "send" => self.ask(command, text, service, now),
+            "listen" | "stop listening" => match &mut self.deepgram {
+                Some(microphone) => {
+                    let what = microphone.ear.asked(command == "listen");
+                    self.hear(what, service, now);
+                }
+                None => say(CONVERSATION, "DeepGram is off"),
             },
-            "listen" | "stop listening" => say(CONVERSATION, "DeepGram is off"),
             _ => say(CONVERSATION, KNOWN),
         }
     }
 
     /// When to call [`Ways::poll`].
     pub fn next_due(&self) -> Option<f64> {
-        self.counsellor.as_ref()?.script.next_due()
+        let answers = self.counsellor.iter().map(|it| it.script.next_due());
+        let microphone = self.deepgram.iter();
+        let microphone = microphone.flat_map(|it| [it.script.next_due(), it.ear.next_due()]);
+        answers.chain(microphone).flatten().reduce(f64::min)
     }
 
     /// Does what is due.
-    pub fn poll(&mut self, now: f64) {
+    pub fn poll(&mut self, service: &mut Service, now: f64) {
         if let Some(answers) = &mut self.counsellor
             && !answers.script.poll(now)
         {
-            answers.counsellor.ended();
+            answers.ended(service);
+        }
+        if let Some(microphone) = &mut self.deepgram {
+            if !microphone.script.poll(now) {
+                microphone.ear.connected(false);
+            }
+            let what = microphone.ear.poll(now);
+            self.hear(what, service, now);
         }
     }
+}
+
+/// How to start `script` with the Python that `variable` names, once its port is known.
+fn python(variable: &str, script: &str, bin: &Path) -> impl FnOnce(u16) -> Result<Program, String> {
+    let python = std::env::var_os(variable);
+    let repo = bin.parent().unwrap_or(bin);
+    move |port| script::program(variable, python.as_deref(), script, port, repo)
 }
 
 impl Answers {
@@ -237,16 +325,11 @@ impl Answers {
         language: Language,
         tell: UnboundedSender<Event>,
     ) -> Result<Answers, String> {
-        const VARIABLE: &str = "GRETA_COUNSELLOR";
         const SCRIPT: &str = "LLM/MICounselorRL/MICounselorIncrementalDA.py";
         let end = bin.join("fml_endSentence.xml");
         let end = fml::parse(&xml::read_declared(&end)?)
             .map_err(|why| format!("{}: {why}", end.display()))?;
-        let program = |port| {
-            let python = std::env::var_os(VARIABLE);
-            let repo = bin.parent().unwrap_or(bin);
-            script::program(VARIABLE, python.as_deref(), SCRIPT, port, repo)
-        };
+        let program = python("GRETA_COUNSELLOR", SCRIPT, bin);
         let tell = move |did| drop(tell.send(Event::Counsellor(did)));
         Ok(Answers {
             script: Script::open(COUNSELLOR, asked.port, program, tell).await?,
@@ -258,7 +341,7 @@ impl Answers {
     fn handle(&mut self, did: Did, service: &mut Service, now: f64) {
         match self.script.handle(did, now) {
             Heard::Nothing | Heard::Came => {}
-            Heard::Ended => self.counsellor.ended(),
+            Heard::Ended => self.ended(service),
             Heard::Line(line) => match self.counsellor.read(&line) {
                 Answer::Sentence { first, text } => {
                     let mode = match first {
@@ -267,31 +350,43 @@ impl Answers {
                     };
                     service.submit("fml_mistral_midSentence", mode, fml::sentence(&text));
                 }
-                Answer::End => {
-                    service.submit("fml_endSentence", Mode::Append, self.end.clone());
-                }
+                Answer::End => self.end(service),
                 Answer::Log(line) => say(COUNSELLOR, &line),
                 Answer::Nothing => {}
             },
         }
     }
 
-    /// `start`, `stop`, or `send` with what the user said.
-    fn command(&mut self, command: &str, text: &str, now: f64) {
+    fn end(&self, service: &mut Service) {
+        service.submit("fml_endSentence", Mode::Append, self.end.clone());
+    }
+
+    /// The script has ended. An answer that it was writing ends here, since others wait for its end.
+    fn ended(&mut self, service: &mut Service) {
+        if self.counsellor.ended() {
+            self.end(service);
+        }
+    }
+
+    /// `start`, `stop`, or `send` with what the user said; whether an end of an answer will come.
+    fn command(&mut self, command: &str, text: &str, service: &mut Service, now: f64) -> bool {
         let (request, asked) = match command {
             "start" => (self.counsellor.start(), "asked to start".to_string()),
             "stop" => (Ok(self.counsellor.stop()), "asked to stop".to_string()),
             _ => (self.counsellor.ask(text), format!("asked {text:?}")),
         };
-        match request {
-            Ok(line) => {
-                say(COUNSELLOR, &asked);
-                if !self.script.send(line, now) {
-                    self.counsellor.ended();
-                }
+        let line = match request {
+            Ok(line) => line,
+            Err(why) => {
+                say(COUNSELLOR, &format!("{why}: the request is dropped"));
+                return false;
             }
-            Err(why) => say(COUNSELLOR, &format!("{why}: the request is dropped")),
+        };
+        say(COUNSELLOR, &asked);
+        if !self.script.send(line, now) {
+            self.ended(service);
         }
+        true
     }
 }
 
@@ -365,6 +460,50 @@ impl Manager {
 impl Drop for Manager {
     fn drop(&mut self) {
         self.words.send(b"kill\r\n");
+    }
+}
+
+impl Microphone {
+    async fn open(
+        asked: &options::DeepGram,
+        bin: &Path,
+        language: Language,
+        tell: UnboundedSender<Event>,
+    ) -> Result<Microphone, String> {
+        let program = python("GRETA_DEEPGRAM", "DeepASR/DeepGram/DeepGram.py", bin);
+        let tell = move |did| drop(tell.send(Event::DeepGram(did)));
+        Ok(Microphone {
+            script: Script::open(DEEPGRAM, asked.port, program, tell).await?,
+            ear: Ear::new(asked.automatic),
+            language: match language {
+                Language::En => b"EN\n",
+                Language::Fr => b"FR\n",
+            },
+        })
+    }
+
+    fn heard(&mut self, did: Did, now: f64) -> Do {
+        match self.script.handle(did, now) {
+            Heard::Nothing => Do::Nothing,
+            Heard::Came => self.ear.connected(true),
+            Heard::Ended => self.ear.connected(false),
+            Heard::Line(line) => self.ear.heard(&line, now),
+        }
+    }
+
+    fn listen(&mut self, now: f64) {
+        say(
+            DEEPGRAM,
+            "listens: what the microphone hears goes to the service",
+        );
+        if !self.script.send(self.language.to_vec(), now) {
+            self.ear.connected(false);
+        }
+    }
+
+    fn stop(&mut self) {
+        say(DEEPGRAM, "listens no more");
+        self.script.send_now(b"STOP\n");
     }
 }
 

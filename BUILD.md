@@ -97,6 +97,7 @@ The Python programs of this configuration stay as they are; each option replaces
   bus.send("/topic/greta.input.conversation", "start")
   bus.disconnect()
   ```
+- **What the user says**: `--deepgram` next to `--counsellor`, with the Python of its environment (`init_env.bat` in `bin/Common/Data/DeepASR/DeepGram` makes `greta_deepgram`; the script needs a key in `api_key.txt`): `GRETA_DEEPGRAM=<...>/envs/greta_deepgram/bin/python`. Start the microphone's server first, `mic_server.py` in `bin/Common/Data/microphone`; other machines of the network can reach it. It listens after `listen` on `greta.input.conversation`, until a sentence is finished or `stop listening`; with `--listen-automatically` at once, and again after each answer. **While it listens, the user's voice goes to DeepGram's service**; the output says when. `--deepgram=7000` is another port than 4040.
 
 ## AzureTTS
 

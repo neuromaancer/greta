@@ -413,7 +413,7 @@ pub async fn run(
             message = bus.next() => match message {
                 None => return Err("the broker closed the connection".into()),
                 Some(Ok(BusMessage::Conversation { text })) => {
-                    ways.command(&text, clock);
+                    ways.command(&text, service, clock());
                     Vec::new()
                 }
                 Some(Ok(message)) => service.handle(&message, clock),
@@ -426,14 +426,15 @@ pub async fn run(
             signals = prepared.recv() => service.prepared(signals.ok_or(DIED)?, clock),
             event = ways.next() => ways.handle(event, service, clock),
             () = tokio::time::sleep(wait(due, clock())) => {
-                ways.poll(clock());
+                ways.poll(service, clock());
                 service.poll(clock())
             }
         };
+        let told = service.told();
+        ways.told(&told, service, clock());
         if let Some(intentions) = service.next_job() {
             jobs.send(intentions).map_err(|_| DIED)?;
         }
-        service.told(); // nobody asks yet
         for out in published {
             bus.send(out).await.map_err(|e| e.to_string())?;
         }

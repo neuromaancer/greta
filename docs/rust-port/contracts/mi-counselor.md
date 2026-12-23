@@ -91,6 +91,7 @@ script). The bugs are fixed or kept as the table below proposes.
   the earliest; one that ends before it connects loses what it was asked, or it would be started for it for ever.
 - `start`, `stop` and `send <text>` come on the topic `greta.input.conversation`. A request that is dropped, because an
   answer is being written, is told on the output.
+- If the script ends while it writes an answer, the end mark is said all the same: DeepGram and the clients wait for it.
 - The end mark has a sound of its own, the pause of its boundary, like in Java.
 - `<`, `>`, `#!` and `!#` in a sentence are left out: the voice's document takes them for tags. So are control
   characters.

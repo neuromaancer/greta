@@ -40,7 +40,11 @@ The ways in, each off unless it is asked for:
       --condition Baseline|RL
       --system-prompt <text>
                       the settings of Java's window (default: the first ones)
-  --language EN|FR    of the turn manager and the counsellor (default: that of the character's voice)";
+  --deepgram[=4040]   with --counsellor: what the user says, from the microphone. The core starts its script, with the
+                      Python that the variable GRETA_DEEPGRAM names. The user's voice goes to the service.
+      --listen-automatically
+                      at once, and again after each answer (default: only when it is asked for)
+  --language EN|FR    of those that talk (default: that of the character's voice)";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
@@ -60,6 +64,7 @@ pub struct Asked {
     pub openface: Option<OpenFace>,
     pub turn_manager: Option<TurnManager>,
     pub counsellor: Option<Counsellor>,
+    pub deepgram: Option<DeepGram>,
     /// Else that of the character.
     pub language: Option<Language>,
 }
@@ -106,6 +111,15 @@ pub struct Counsellor {
     pub settings: Settings,
 }
 
+/// What the user says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeepGram {
+    /// The port that its script connects to; 0 for any free one.
+    pub port: u16,
+    /// Whether it listens without being asked.
+    pub automatic: bool,
+}
+
 impl Options {
     /// The options in `args`, without the program's name.
     pub fn read(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
@@ -122,6 +136,7 @@ impl Options {
         let (mut modiff_vq, mut units) = (None, None);
         let (mut openface, mut pass_on) = (None, Vec::new());
         let (mut counsellor, mut settings, mut set) = (None, Settings::default(), None);
+        let (mut deepgram, mut automatic) = (None, false);
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or(format!("{arg} needs a value"));
             let bad = |text: &str| format!("bad {arg} {text:?}");
@@ -137,6 +152,7 @@ impl Options {
                     listen = Some(Listen::Address(text.parse().map_err(|_| bad(&text))?));
                 }
                 "--shadow" => shadow = true,
+                "--listen-automatically" => automatic = true,
                 "--host" => host = Some(value()?),
                 "--language" => {
                     let text = value()?;
@@ -191,6 +207,10 @@ impl Options {
                             let port: u16 = place.unwrap_or("4000").parse().map_err(|_| bad())?;
                             counsellor = Some(port);
                         }
+                        "--deepgram" => {
+                            let port: u16 = place.unwrap_or("4040").parse().map_err(|_| bad())?;
+                            deepgram = Some(port);
+                        }
                         _ => return Err(format!("unknown argument {arg:?}")),
                     }
                 }
@@ -214,6 +234,14 @@ impl Options {
             (Some(port), _) => Some(Counsellor { port, settings }),
             (None, Some(set)) => return Err(format!("{set} goes with --counsellor")),
             (None, None) => None,
+        };
+        options.ways.deepgram = match deepgram {
+            Some(_) if counsellor.is_none() => {
+                return Err("--deepgram goes with --counsellor".into());
+            }
+            Some(port) => Some(DeepGram { port, automatic }),
+            None if automatic => return Err("--listen-automatically goes with --deepgram".into()),
+            None => None,
         };
         let asked = &options.ways;
         let talks = asked.turn_manager.is_some() || asked.counsellor.is_some();
@@ -399,6 +427,22 @@ mod tests {
     }
 
     #[test]
+    fn deepgram_listens_when_it_is_told_to() {
+        let deepgram = |args: &[&str]| read(args).unwrap().ways.deepgram.unwrap();
+        let javas = DeepGram {
+            port: 4040,
+            automatic: false,
+        };
+        assert_eq!(deepgram(&["--deepgram", "--counsellor"]), javas);
+        let other = DeepGram {
+            port: 0,
+            automatic: true,
+        };
+        let args = ["--listen-automatically", "--counsellor", "--deepgram=0"];
+        assert_eq!(deepgram(&args), other);
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         for (args, why) in [
             (&["--port", "x"][..], "\"x\""),
@@ -430,6 +474,12 @@ mod tests {
                 "--language goes with --turn-manager or --counsellor",
             ),
             (&["--counsellor=x"], "\"--counsellor=x\""),
+            (&["--counsellor", "--deepgram=x"], "\"--deepgram=x\""),
+            (&["--deepgram"], "--deepgram goes with --counsellor"),
+            (
+                &["--counsellor", "--listen-automatically"],
+                "--listen-automatically goes with --deepgram",
+            ),
             (
                 &["--counsellor", "--theme", "Tea"],
                 "\"Tea\": one of Drinking, Smoking, Sport",

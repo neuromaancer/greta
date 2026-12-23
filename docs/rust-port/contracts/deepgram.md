@@ -98,12 +98,31 @@ Nothing in `tests/golden`. A fake script in the tests that prints these lines; t
 | 4 | Switching off stops the server, not the script | **fixed**: the core ends what it started |
 | 5 | Interrupted while the end mark still waits (a `turnShift` in the last sentence, a cancel): it is told `dead` (`CallbackSender.java:155-165`), which DeepGram does not know (`D:253-279`). Automatic mode never listens again. Found on 2026-12-23, while the plan was written | **fixed** (proposed with the plan): `dead` counts as `stopped` |
 | 6 | Checks and installs a conda environment | not reproduced: the command is the user's |
+| 7 | Automatic, and a conversation begun with "Start": it stops listening only when the end mark starts, so the agent hears herself, and what she says goes to the counsellor. Found on 2026-12-23, while it was ported | **fixed**: she does not listen from the question to the end of the answer |
+| 8 | `Speech Started` after `STOP` was sent: automatic mode notes that it listens, and does not send the language after the answer if that was interrupted before its end mark began | **fixed**: that line changes nothing |
+| 9 | **The script's**: `main()` registers its handlers again each time it listens (`P:109-116`), and the SDK (3.3.2, `clients/live/v1/client.py:231`) only adds them. The n-th time, what was said before a pause within a sentence comes n times: `Ça va, Ça va, Ça va, l'été ?` | **not fixed**: the scripts are not changed in this step. For the maintainer: register them once, before the loop |
+| 10 | **The script's**: when its connection ends it looks for the next line for ever (`P:234-250`) | the core ends it, and starts it again when it is needed |
 
 **Not ported**: the start of the microphone's server. The user starts it, as the other programs that connect by
 themselves.
 
 ## Open questions / unverified
 
-- The lines above are read in the script, not captured: there is no key here.
+- The lines above are read in the script, not captured from the service: there is no key here.
 - For the maintainer: is the microphone meant to be reached by other machines? Proposed: the script is not changed in
   this step; it is noted here.
+
+## Rust core: result (2026-12-23)
+
+`greta-core --counsellor --deepgram[=4040]`, by itself with `--listen-automatically`; else with `listen` and
+`stop listening` on `greta.input.conversation`. Code: `ways/deepgram.rs` (when it listens), `ways/script.rs` (the
+script).
+
+- `tests/ways_deepgram.rs`: the table of lines, the filter, the bugs above. `tests/program.rs`: a conversation that goes
+  round twice, with programs that stand for both scripts.
+- The real `DeepGram.py`, with a stand-in for the SDK and the microphone (2026-12-23, macOS): five rounds; the language,
+  `STOP` and the accents are understood on both sides. Bug 9 was seen there.
+- What the script sends on the socket has no line ends. The core drops it unread.
+- After a failure (`Could not open socket`, `Failed to connect to Deepgram`) automatic mode tries again after 5 s.
+- Only a sentence that goes to the counsellor is shown on the output; nothing is written to a file.
+- **Unverified**: the exchange with the service itself, and with `mic_server.py`.

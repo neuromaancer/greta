@@ -49,6 +49,24 @@ impl Port {
         hello: Option<&'static str>,
         tell: impl Fn(Said) + Send + 'static,
     ) -> Result<Port, String> {
+        Port::serve(port, reach, hello, true, tell).await
+    }
+
+    /// The same for programs of `localhost` whose words nobody needs: they are dropped, and need no ends.
+    pub async fn open_unread(
+        port: u16,
+        tell: impl Fn(Said) + Send + 'static,
+    ) -> Result<Port, String> {
+        Port::serve(port, Reach::Localhost, None, false, tell).await
+    }
+
+    async fn serve(
+        port: u16,
+        reach: Reach,
+        hello: Option<&'static str>,
+        reads: bool,
+        tell: impl Fn(Said) + Send + 'static,
+    ) -> Result<Port, String> {
         let taken = || format!("port {port} is taken by another program");
         // On macOS a port can be had on one address while another program has it on all, and the other way round.
         let probe = TcpStream::connect((Ipv4Addr::LOCALHOST, port));
@@ -71,7 +89,7 @@ impl Port {
             _ => format!("port {port} cannot be opened: {e}"),
         })?;
         let client = Client::default();
-        let serving = tokio::spawn(serve(listener, client.clone(), hello, tell));
+        let serving = tokio::spawn(serve(listener, client.clone(), hello, reads, tell));
         Ok(Port {
             port,
             client,
@@ -130,6 +148,7 @@ async fn serve(
     listener: tokio::net::TcpListener,
     client: Client,
     hello: Option<&'static str>,
+    reads: bool,
     tell: impl Fn(Said),
 ) {
     loop {
@@ -160,7 +179,7 @@ async fn serve(
         let mut read = BufReader::new(read);
         loop {
             let line = tokio::select! {
-                line = next_line(&mut read) => line,
+                line = next(&mut read, reads) => line,
                 () = cut.notified() => None,
             };
             let Some(line) = line else { break };
@@ -174,6 +193,15 @@ async fn serve(
 /// Whether a peer at `peer`, connected to the address `here` of this machine, is on this machine.
 pub fn admits(peer: IpAddr, here: IpAddr) -> bool {
     peer.to_canonical().is_loopback() || peer == here
+}
+
+/// The next line if anybody `reads` it; else what comes is dropped until the connection ends.
+async fn next(read: &mut BufReader<OwnedReadHalf>, reads: bool) -> Option<String> {
+    if reads {
+        return next_line(read).await;
+    }
+    let _ = tokio::io::copy(read, &mut tokio::io::sink()).await;
+    None
 }
 
 /// `None` when the connection has ended, be it in the middle of a line, or when a line is too long.

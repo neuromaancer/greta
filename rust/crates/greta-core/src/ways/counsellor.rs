@@ -139,8 +139,8 @@ impl Counsellor {
         Answer::Sentence { first, text }
     }
 
-    /// The script has ended: no answer is being written any more.
-    pub fn ended(&mut self) {
-        self.answering = false;
+    /// The script has ended: no answer is being written any more. Whether there was one.
+    pub fn ended(&mut self) -> bool {
+        std::mem::take(&mut self.answering)
     }
 }

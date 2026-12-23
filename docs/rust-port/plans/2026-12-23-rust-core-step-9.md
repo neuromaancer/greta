@@ -414,13 +414,17 @@ impl Ear {
     pub fn connected(&mut self, there: bool) -> Do;
     /// A line of its output.
     pub fn heard(&mut self, line: &str, now: f64) -> Do;
+    /// She is asked for an answer: she does not listen until its end.
+    pub fn answers(&mut self) -> Do;
     pub fn told(&mut self, feedback: &Feedback) -> Do;
     /// `listen`, `stop listening`.
     pub fn asked(&mut self, listen: bool) -> Do;
+    pub fn next_due(&self) -> Option<f64>;   // the next try after a failure
+    pub fn poll(&mut self, now: f64) -> Do;
 }
 // ways/mod.rs: `run` hands over `Service::told` after each step
 impl Ways {
-    pub fn told(&mut self, told: &[Feedback], service: &mut Service, clock: &dyn Fn() -> f64) -> Vec<Outgoing>;
+    pub fn told(&mut self, told: &[Feedback], service: &mut Service, now: f64);
 }
 ```
 - `Listen` sends the language, `Stop` sends `STOP`. What the script sends on the socket is read and dropped.
@@ -430,14 +434,14 @@ impl Ways {
 - `Could not open socket` and `Failed to connect to Deepgram` mean that it does not listen: a line on the output, and in
   automatic mode the next try after 5 s. An `Interim Results` line is never shown.
 
-- [ ] **Step 1:** Tests: `each_line_does_what_java_does` (the table of the contract, listening or not, automatic or
+- [x] **Step 1:** Tests: `each_line_does_what_java_does` (the table of the contract, listening or not, automatic or
   not); `the_filter_is_javas` (empty; twice in one turn; the same but for accents, capitals and marks within 3 s, and
   after); `a_pause_does_not_end_the_listening` (bug 1); `she_listens_again_after_an_answer`;
   `she_listens_again_after_an_interruption` (`stopped`, and `dead`); `other_requests_change_nothing` (a client's, a
   nod); `a_failure_is_told_and_tried_again`.
-- [ ] **Step 2:** `tests/program.rs`: `a_conversation_goes_round` (both fakes, automatic: `Speech Final: …` → the
+- [x] **Step 2:** `tests/program.rs`: `a_conversation_goes_round` (both fakes, automatic: `Speech Final: …` → the
   counsellor gets that text → its answer is spoken → `STOP` before it and the language after it, twice in a row).
-- [ ] **Step 3:** Implement. Commit `feat(greta-core): DeepGram without Java`, push.
+- [x] **Step 3:** Implement. Commit `feat(greta-core): DeepGram without Java`, push.
 
 ### Task 9: Microsaccades
 
