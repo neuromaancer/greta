@@ -97,6 +97,7 @@ its first `_`, and read `From` with Java.
 
 ## Open questions / unverified
 
-- Does the model itself run on a Mac, and how fast? **Unverified**: it needs PyTorch and a large audio model.
+- Does the model itself run on a Mac, and how fast? **Unverified**: it needs PyTorch and a large audio model
+  (`../step-9-by-hand.md`, 2).
 - Which boxes are ticked in the experiment? The written steps (`Modiff_vq_interface_runing_steps.txt`) do not say.
   Proposed: all of them by default, with an option for a list.

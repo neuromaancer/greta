@@ -474,20 +474,21 @@ impl Service { pub fn glance(&mut self, direction: Direction, degrees: f64, now:
 **Files:** Create `docs/rust-port/step-9-by-hand.md`; modify the contracts, `docs/rust-port/{plan.md,data/README.md}`,
 `BUILD.md`.
 
-- [ ] **Step 1: nothing changed without options.** The 16 reference tests on `greta-core` here and in CI on all three
+- [x] **Step 1: nothing changed without options.** The 16 reference tests on `greta-core` here and in CI on all three
   systems; `check_stage3.py` and `check_stage4.py` beside Java; Java itself: `tests/test_configs.py` and its reference
   tests.
-- [ ] **Step 2: everything at once**, a minute, with LENA, the fakes, lines of a model at 25 a second and all options.
+- [x] **Step 2: everything at once**, a minute, with LENA, the fakes, lines of a model at 25 a second and all options.
   Expected: no frame of body or face missing or doubled, every word answered, sentences in order, no line of an error;
   memory at the end not above that after 10 s by more than 10 %.
 - [ ] **Step 3: the real MODIFF_VQ model.** Its files are in the repository; PyTorch and its audio model are not on this
   machine, and are large. **Ask the maintainer before downloading.** Then: OpenFace lines from the fixture go in, faces
   come out; how many a second. Without the download it joins the list of step 4.
-- [ ] **Step 4: the list for the maintainer**, `step-9-by-hand.md`: DeepGram.py, the counsellor, Sam VAP, OpenFace and
+  *Not done: it is on that list until the maintainer says yes to the download.*
+- [x] **Step 4: the list for the maintainer**, `step-9-by-hand.md`: DeepGram.py, the counsellor, Sam VAP, OpenFace and
   the model, one after the other, then together: the command, what must be seen, and which contract to look at if not.
   With a minute of OpenFace to record for the fixtures, and a warning: the counsellor writes each conversation into its
   folder `logs/`, which git does not ignore, in a public repository.
-- [ ] **Step 5:** Results into the contracts and `plan.md`: step 9 done but for what step 4 lists, by name as
+- [x] **Step 5:** Results into the contracts and `plan.md`: step 9 done but for what step 4 lists, by name as
   **unverified**. Commit `test(greta-core): acceptance of step 9`, push.
 
 ## Done when

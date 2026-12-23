@@ -99,4 +99,4 @@ at most.
 ## Open questions / unverified
 
 - No OpenFace on this machine: the messages above are read from Java's parser, not captured from OpenFace. A recording
-  of a minute from the maintainer's setup would settle it.
+  of a minute from the maintainer's setup would settle it (`../step-9-by-hand.md`, 1).

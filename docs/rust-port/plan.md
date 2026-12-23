@@ -114,9 +114,9 @@ decides, independent of the port).
 ### 3.2 Only the MODIFF_VQ config
 
 All **Keep Java** (or **Keep Python** for the models) until step 9: this experiment config uses a separate broker
-(`ActiveMQ Broker`), CereProc, Ogre and sensors, and is not on the headless core's path (Q6). What step 9 ports of it is
-decided module by module in `contracts/modiff-vq-config.md` (reviewed 2026-12-23); the table below is how the
-configuration runs today.
+(`ActiveMQ Broker`), CereProc, Ogre and sensors, and is not on the headless core's path (Q6). What step 9 ported of it
+stands module by module in `contracts/modiff-vq-config.md` (2026-12-23); the table below is how the configuration runs
+with Java, which is unchanged.
 
 | Project | Modules | Recommendation |
 |---|---|---|
@@ -513,3 +513,26 @@ recordings, `dead` at once for what cannot be played, `--shadow` for the compari
 - **Not verified**: Azure itself through the core (no key here); the comparison with Java on Windows and Linux;
   programs outside this repository that read Greta's topics.
 - **Still on Java**: `minimal-headless`, `minimal-visual`, `minimal-visual-activemq` (Unity) and MODIFF_VQ (Q6).
+
+**Step 9 (the MODIFF_VQ configuration without Java): contracts reviewed on 2026-12-23**, every proposal accepted:
+`contracts/modiff-vq-config.md` and the eight that it names. The task plan, `plans/2026-12-23-rust-core-step-9.md` (10
+tasks), approved the same day. What Greta did there with windows is an option of `greta-core` each, off by default
+(`BUILD.md`, "The configuration MODIFF_VQ without Java"): the listening face of the model, the pictures of OpenFace
+passed on, the nods and the "oui" of the turn manager, the counsellor's answers, DeepGram, the microsaccades.
+Tasks 1 to 10 done on 2026-12-23, but for what needs a model, a key or a microphone. Acceptance
+(`contracts/modiff-vq-config.md`, "Result"):
+- With every option off nothing has changed: the 16 reference tests, and the checks of the stages beside Java. Two
+  remarks of those checks are explained there; neither is a fault of the core.
+- With every option on and programs that stand for the real ones, a minute holds: no frame of face or body missing or
+  doubled, 35 words of the turn manager answered, the sentences in order, 1 % more memory after a minute than after
+  10 s.
+- CI on Linux found two faults that this Mac never showed, both fixed: a command right after the start could be lost
+  (since step 8), and a script that was started again could be ended by the one before it.
+- The faces, the nods and the movements of the eyes are Java's, recorded from its own classes (`tests/fixtures/ways/`).
+- **Left for the maintainer**: `step-9-by-hand.md`, the real programs one by one. Until then these are **unverified**:
+  the exchange with OpenFace, with the MODIFF_VQ model (it needs PyTorch, which was not downloaded), with Sam VAP, with
+  the counsellor's language model, with DeepGram's service and with `mic_server.py`.
+- **Open**: `DeepGram.py` repeats what was said before a pause, once more in each round (`contracts/deepgram.md`, bug
+  9), in Java too; a fault of the script, which step 9 does not change.
+- **Still on Java**: `minimal-headless`, `minimal-visual`, `minimal-visual-activemq`, and the voice (step 4) and the
+  picture (step 5) of the agent of this configuration.

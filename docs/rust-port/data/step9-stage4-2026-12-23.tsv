@@ -1,0 +1,85 @@
+pass	scenario	java_feedback	rust_feedback	java_cancel_ms	rust_cancel_ms	problems
+1	cancel 04	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	13.3	4.2	0
+1	cancel 06	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	9.8	3.8	0
+1	cancel 07	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	9.4	2.5	0
+1	cancel 11	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	6.8	2.1	0
+1	11, then 11 cancelled	start a, end a, start ba, stopped ba, start cancel-ba, end cancel-ba	start a, end a, start ba, stopped ba, start cancel-ba, end cancel-ba	7.6	1.5	0
+1	cancel A while B blends over it	start a, start b, stopped a, stopped b, start cancel-a, end cancel-a	start a, start b, stopped a, stopped b, start cancel-a, end cancel-a	12.5	3.8	0
+1	cancel A, over, while B plays	start a, end a, start b, stopped b, start cancel-a, end cancel-a	start a, end a, start b, stopped b, start cancel-a, end cancel-a	9.8	2.4	0
+1	cancel A, over, nothing plays	start a, end a, start cancel-a, end cancel-a	start a, end a, start cancel-a, end cancel-a	8.1	1.8	0
+1	cancel twice	start a, stopped a, start cancel-a, stopped cancel-a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, stopped cancel-a, start cancel-a, end cancel-a	8.9	2.5	0
+1	cancel 2 to 16 ms after the request	start 0, start 1, stopped 0, stopped 1, start cancel-1, end cancel-1, start 2, stopped 2, start cancel-2, end cancel-2, start 3, stopped 3, start cancel-3, end cancel-3, start 4, stopped 4, start cancel-4, end cancel-4, start 5, stopped 5, start cancel-5, end cancel-5, start 6, stopped 6, start cancel-6, end cancel-6, start 7, stopped 7, start cancel-7, end cancel-7	start 0, stopped 0, start cancel-0, end cancel-0, start 1, stopped 1, start cancel-1, end cancel-1, start 2, stopped 2, start cancel-2, end cancel-2, start 3, stopped 3, start cancel-3, end cancel-3, start 4, stopped 4, start cancel-4, end cancel-4, start 5, stopped 5, start cancel-5, end cancel-5, start 6, stopped 6, start cancel-6, end cancel-6, start 7, stopped 7, start cancel-7, end cancel-7	30.7	4.1	0
+1	cancel B, queued behind A	start 0a, start 0b, start 1a, start 1b, start 2a, start 2b, end 0a, end 0b, end 1a, end 1b, end 2a, end 2b	dead 0a, dead 0b, start cancel-0b, end cancel-0b, start 1a, dead 1b, stopped 1a, start cancel-1b, end cancel-1b, start 2a, start 2b, stopped 2a, stopped 2b, start cancel-2b, end cancel-2b		4.0	0
+1	request and cancel sent together	start 0, start 1, start 2, end 0, start 3, end 1, start 4, end 2, start 5, end 3, end 4, end 5	dead 0, start cancel-0, end cancel-0, dead 1, start cancel-1, end cancel-1, dead 2, start cancel-2, end cancel-2, dead 3, start cancel-3, end cancel-3, dead 4, start cancel-4, end cancel-4, dead 5, start cancel-5, end cancel-5		3.6	0
+1	cancel A while B is planned	start 0a, stopped 0a, start cancel-0a, start 0b, end cancel-0a, start 1a, stopped 0b, stopped 1a, start cancel-1a, start 1b, end cancel-1a, start 2a, stopped 1b, stopped 2a, start cancel-2a, start 2b, end cancel-2a, start 3a, start 3b, stopped 2b, stopped 3a, stopped 3b, start cancel-3a, end cancel-3a	start 0a, dead 0b, stopped 0a, start cancel-0a, end cancel-0a, start 1a, start 1b, stopped 1a, stopped 1b, start cancel-1a, end cancel-1a, start 2a, start 2b, stopped 2a, stopped 2b, start cancel-2a, end cancel-2a, start 3a, start 3b, stopped 3a, stopped 3b, start cancel-3a, end cancel-3a	6.9	5.5	0
+1	B replaces A	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+1	B without a face replaces A with one	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+1	a laugh replaces A	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+1	a gesture appended	start a, start b, end a, end b	start a, start b, end a, end b			0
+1	HALT	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+1	OVERLAP	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+1	HALT after an OVERLAP	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+1	HALT over speech without a gesture	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+1	B and C appended to A	start a, start b, end a, start c, end b, end c	start a, start b, end a, start c, end b, end c			0
+1	cancel B, appended, before its start	start a, dead b, stopped a, start cancel-b, end cancel-b	start a, dead b, stopped a, start cancel-b, end cancel-b	7.7	2.5	0
+1	B appended right after a cancel	start a, stopped a, start cancel-a, start b, end cancel-a, end b	start a, stopped a, start cancel-a, start b, end cancel-a, end b	5.4	2.1	0
+1	append, nothing plays	start a, end a	start a, end a			0
+1	HALT over nothing	start c, end c	start b, end b, start c, end c			0
+1	HALT over nothing, id with idle	start c, end c	start c, end c			0
+1	HALT over nothing, id with rest	start c, end c	start c, end c			0
+2	cancel 04	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	7.7	3.7	0
+2	cancel 06	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	6.8	2.2	0
+2	cancel 07	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	14.4	2.2	0
+2	cancel 11	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	4.3	1.3	0
+2	11, then 11 cancelled	start a, end a, start ba, stopped ba, start cancel-ba, end cancel-ba	start a, end a, start ba, stopped ba, start cancel-ba, end cancel-ba	6.8	2.0	0
+2	cancel A while B blends over it	start a, start b, stopped a, stopped b, start cancel-a, end cancel-a	start a, start b, stopped a, stopped b, start cancel-a, end cancel-a	12.9	2.3	0
+2	cancel A, over, while B plays	start a, end a, start b, stopped b, start cancel-a, end cancel-a	start a, end a, start b, stopped b, start cancel-a, end cancel-a	7.8	3.1	0
+2	cancel A, over, nothing plays	start a, end a, start cancel-a, end cancel-a	start a, end a, start cancel-a, end cancel-a	7.5	1.9	0
+2	cancel twice	start a, stopped a, start cancel-a, stopped cancel-a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, stopped cancel-a, start cancel-a, end cancel-a	7.4	2.2	0
+2	cancel 2 to 16 ms after the request	start 0, start 1, stopped 0, stopped 1, start cancel-1, end cancel-1, start 2, stopped 2, start cancel-2, end cancel-2, start 3, stopped 3, start cancel-3, end cancel-3, start 4, stopped 4, start cancel-4, end cancel-4, start 5, stopped 5, start cancel-5, end cancel-5, start 6, stopped 6, start cancel-6, end cancel-6, start 7, stopped 7, start cancel-7, end cancel-7	start 0, stopped 0, start cancel-0, end cancel-0, start 1, stopped 1, start cancel-1, end cancel-1, start 2, stopped 2, start cancel-2, end cancel-2, start 3, stopped 3, start cancel-3, end cancel-3, start 4, stopped 4, start cancel-4, end cancel-4, start 5, stopped 5, start cancel-5, end cancel-5, start 6, stopped 6, start cancel-6, end cancel-6, start 7, stopped 7, start cancel-7, end cancel-7	19.1	4.4	0
+2	cancel B, queued behind A	start 0a, start 0b, start 1a, start 1b, start 2a, start 2b, end 0a, end 0b, end 1a, end 1b, end 2a, end 2b	dead 0a, dead 0b, start cancel-0b, end cancel-0b, start 1a, dead 1b, stopped 1a, start cancel-1b, end cancel-1b, start 2a, start 2b, stopped 2a, stopped 2b, start cancel-2b, end cancel-2b		3.3	0
+2	request and cancel sent together	start 0, start 1, start 2, end 0, start 3, end 1, start 4, end 2, start 5, end 3, end 4, end 5	dead 0, start cancel-0, end cancel-0, dead 1, start cancel-1, end cancel-1, dead 2, start cancel-2, end cancel-2, dead 3, start cancel-3, end cancel-3, dead 4, start cancel-4, end cancel-4, dead 5, start cancel-5, end cancel-5		3.4	0
+2	cancel A while B is planned	start 0a, stopped 0a, start cancel-0a, start 0b, end cancel-0a, start 1a, stopped 0b, stopped 1a, start cancel-1a, start 1b, end cancel-1a, start 2a, stopped 1b, stopped 2a, start cancel-2a, start 2b, end cancel-2a, start 3a, start 3b, stopped 2b, stopped 3a, stopped 3b, start cancel-3a, end cancel-3a	start 0a, dead 0b, stopped 0a, start cancel-0a, end cancel-0a, start 1a, start 1b, stopped 1a, stopped 1b, start cancel-1a, end cancel-1a, start 2a, start 2b, stopped 2a, stopped 2b, start cancel-2a, end cancel-2a, start 3a, start 3b, stopped 3a, stopped 3b, start cancel-3a, end cancel-3a	7.8	4.0	0
+2	B replaces A	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+2	B without a face replaces A with one	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+2	a laugh replaces A	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+2	a gesture appended	start a, start b, end a, end b	start a, start b, end a, end b			0
+2	HALT	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+2	OVERLAP	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+2	HALT after an OVERLAP	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+2	HALT over speech without a gesture	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+2	B and C appended to A	start a, start b, end a, start c, end b, end c	start a, start b, end a, start c, end b, end c			0
+2	cancel B, appended, before its start	start a, dead b, stopped a, start cancel-b, end cancel-b	start a, dead b, stopped a, start cancel-b, end cancel-b	6.4	1.9	0
+2	B appended right after a cancel	start a, stopped a, start cancel-a, start b, end cancel-a, end b	start a, stopped a, start cancel-a, start b, end cancel-a, end b	6.8	2.3	0
+2	append, nothing plays	start a, end a	start a, end a			0
+2	HALT over nothing	start c, end c	start b, end b, start c, end c			0
+2	HALT over nothing, id with idle	start c, end c	start c, end c			0
+2	HALT over nothing, id with rest	start c, end c	start c, end c			0
+3	cancel 04	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	13.2	2.6	0
+3	cancel 06	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	6.6	2.3	0
+3	cancel 07	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	14.0	2.2	0
+3	cancel 11	start a, stopped a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, end cancel-a	6.6	1.8	0
+3	11, then 11 cancelled	start a, end a, start ba, stopped ba, start cancel-ba, end cancel-ba	start a, end a, start ba, stopped ba, start cancel-ba, end cancel-ba	12.0	2.6	0
+3	cancel A while B blends over it	start a, start b, stopped a, stopped b, start cancel-a, end cancel-a	start a, start b, stopped a, stopped b, start cancel-a, end cancel-a	13.1	2.6	0
+3	cancel A, over, while B plays	start a, end a, start b, stopped b, start cancel-a, end cancel-a	start a, end a, start b, stopped b, start cancel-a, end cancel-a	6.1	2.0	0
+3	cancel A, over, nothing plays	start a, end a, start cancel-a, end cancel-a	start a, end a, start cancel-a, end cancel-a	17.9	2.4	0
+3	cancel twice	start a, stopped a, start cancel-a, stopped cancel-a, start cancel-a, end cancel-a	start a, stopped a, start cancel-a, stopped cancel-a, start cancel-a, end cancel-a	7.5	2.6	0
+3	cancel 2 to 16 ms after the request	start 0, stopped 0, start cancel-0, end cancel-0, start 1, start 2, stopped 1, stopped 2, start cancel-2, end cancel-2, start 3, stopped 3, start cancel-3, end cancel-3, start 4, stopped 4, start cancel-4, end cancel-4, start 5, stopped 5, start cancel-5, end cancel-5, start 6, stopped 6, start cancel-6, end cancel-6, start 7, stopped 7, start cancel-7, end cancel-7	start 0, stopped 0, start cancel-0, end cancel-0, start 1, stopped 1, start cancel-1, end cancel-1, start 2, stopped 2, start cancel-2, end cancel-2, start 3, stopped 3, start cancel-3, end cancel-3, start 4, stopped 4, start cancel-4, end cancel-4, start 5, stopped 5, start cancel-5, end cancel-5, start 6, stopped 6, start cancel-6, end cancel-6, start 7, stopped 7, start cancel-7, end cancel-7	31.9	3.4	0
+3	cancel B, queued behind A	start 0a, start 0b, start 1a, start 1b, start 2a, start 2b, end 0a, end 0b, end 1a, end 1b, end 2a, end 2b	dead 0a, dead 0b, start cancel-0b, end cancel-0b, start 1a, dead 1b, stopped 1a, start cancel-1b, end cancel-1b, start 2a, start 2b, stopped 2a, stopped 2b, start cancel-2b, end cancel-2b		4.2	0
+3	request and cancel sent together	start 0, start 1, start 2, end 0, start 3, end 1, start 4, end 2, start 5, end 3, end 4, end 5	dead 0, start cancel-0, end cancel-0, dead 1, start cancel-1, end cancel-1, dead 2, start cancel-2, end cancel-2, dead 3, start cancel-3, end cancel-3, dead 4, start cancel-4, end cancel-4, dead 5, start cancel-5, end cancel-5		3.4	0
+3	cancel A while B is planned	start 0a, stopped 0a, start cancel-0a, start 0b, end cancel-0a, start 1a, stopped 0b, stopped 1a, start cancel-1a, start 1b, end cancel-1a, start 2a, stopped 1b, stopped 2a, start cancel-2a, start 2b, end cancel-2a, start 3a, stopped 2b, stopped 3a, start cancel-3a, start 3b, end cancel-3a, end 3b	start 0a, dead 0b, stopped 0a, start cancel-0a, end cancel-0a, start 1a, start 1b, stopped 1a, stopped 1b, start cancel-1a, end cancel-1a, start 2a, start 2b, stopped 2a, stopped 2b, start cancel-2a, end cancel-2a, start 3a, start 3b, stopped 3a, stopped 3b, start cancel-3a, end cancel-3a	11.2	6.4	0
+3	B replaces A	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+3	B without a face replaces A with one	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+3	a laugh replaces A	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+3	a gesture appended	start a, start b, end a, end b	start a, start b, end a, end b			0
+3	HALT	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+3	OVERLAP	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+3	HALT after an OVERLAP	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+3	HALT over speech without a gesture	start a, stopped a, start b, end b	start a, stopped a, start b, end b			0
+3	B and C appended to A	start a, start b, end a, start c, end b, end c	start a, start b, end a, start c, end b, end c			0
+3	cancel B, appended, before its start	start a, dead b, stopped a, start cancel-b, end cancel-b	start a, dead b, stopped a, start cancel-b, end cancel-b	7.5	2.5	0
+3	B appended right after a cancel	start a, stopped a, start cancel-a, start b, end cancel-a, end b	start a, stopped a, start cancel-a, start b, end cancel-a, end b	7.5	3.6	0
+3	append, nothing plays	start a, end a	start a, end a			0
+3	HALT over nothing	start c, end c	start b, end b, start c, end c			0
+3	HALT over nothing, id with idle	start c, end c	start c, end c			0
+3	HALT over nothing, id with rest	start c, end c	start c, end c			0

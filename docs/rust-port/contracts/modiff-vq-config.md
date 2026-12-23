@@ -104,7 +104,8 @@ Programs that load Greta's own classes, and the Rust core:
 
 Not possible on this machine: RealTimeGreta.py (its model is not in the repository), DeepGram.py and the online
 counsellor (keys), Java's TurnManagementModel, DeepGram and counsellor as they are (`cmd.exe`, `.bat`, `\` in paths).
-Whether RealTimePipeVQ.py runs on a Mac is **unverified**; its model files are in the repository.
+Whether RealTimePipeVQ.py runs on a Mac is **unverified**; its model files are in the repository. All of these:
+`../step-9-by-hand.md`.
 
 ## What the port changes for the user (proposed)
 
@@ -152,6 +153,40 @@ must stay green, and say nothing about step 9.
 3. **The real Python programs**, where they can run: RealTimePipeVQ.py if it runs here. The others need keys, a model
    and a microphone, so the maintainer's machine: a list of steps to go through, with what to see at each.
 4. LENA against Java: the 16 documents of `tests/fml` on both, as in step 8. Done, see "The character".
+
+## Result (2026-12-23)
+
+macOS 27.3 arm64, `greta-core` release build. With all options off nothing has changed; with all on, a minute of it
+holds with programs that stand for the real ones. **The real ones are still to be tried**, on a machine that has the
+keys, the models and a microphone: `../step-9-by-hand.md` says how, one by one.
+
+| Rule | Command | Result |
+|---|---|---|
+| The 16 reference tests on `greta-core` alone | `GRETA_REQUIRED=1 uv run pytest tests/test_reference.py` | macOS here: 16 passed in 106.81 s (`11cb3310`). CI, job `reference`: Windows 16 passed in 105.30 s, Linux in 106.84 s, macOS in 213.93 s (that runner starts Python slowly, as in step 8) |
+| Java itself | Greta alone, `GRETA_REQUIRED=1 uv run pytest tests/` | 85 passed in 118.47 s, the 6 of `test_configs.py` and the 16 reference tests among them. No Java source, `Modular.xml`, configuration or script changed in step 9 |
+| Both side by side, 5 passes of the 16 FML | `capture_stage3.py`, `check_stage1.py`, `check_stage3.py` | 80 requests, 0 problems; 13,347 face frames of the core, 0 problems |
+| | `tests/live_draws.rs`, `tests/live_faces.rs` | Java's body for all 80 requests, 285,968 values, and its face, 247,549 values: all equal |
+| | `check_stage2.py` | 204,812 values equal; **1 problem**, a laugh whose 2 frames arrive 16.9 ms apart from their beat, Java's 0.6: the open question of `cancel-and-composition.md` (Java's reach 17.1 ms too) |
+| Both side by side, 3 passes of the 28 scenarios | `capture_stage4.py`, `check_stage4.py` | 84 played, 0 problems |
+| | `tests/live_compositions.rs` | the core 382,652 values, Java 348,253, all equal; 1 of Java's 69 cancels does not fit (below) |
+| Everything at once, a minute | `cargo test --release -p greta-core --test program everything -- --ignored` | passed, 7 times: 1,500 face and 1,455 to 1,458 body frames, at most 6.9 ms late; 35 words answered, 1,501 pictures passed on, 24 sentences; about 14 MB of memory, at most 1.1 % more after a minute than after 10 s |
+
+Everything at once is: LENA, every option, 25 pictures of OpenFace and 25 lines of a model a second, a word of the turn
+manager every 1.7 s, a question as soon as she listens, and three sentences of the counsellor for each. The test asks
+that no frame of face or body is missing or doubled, that the questions are asked and the sentences spoken in order,
+without an overlap, that every word gets its `start` or `dead`, in order, and that nothing unknown is said on the error
+output. A nod is `dead` when an answer comes in the same millisecond.
+
+- **The cancel of Java that did not fit**: pass 3 of "cancel 2 to 16 ms after the request". The check looks for its
+  start up to 15 ms before Java told it. Java took longer that time: looking 22 ms back, its frames are equal too. The
+  check stays as it was.
+- A keyframe that Java's performer left out at the end of a face: 6 of 75 requests (`lip-blender.md` counts them; 5 in
+  stage 3). Java's race of known bug 10 came once, as before.
+- **Found on the way, by CI on Linux; this Mac never showed them**: a command sent right after `greta-core ready` could
+  be lost (`stomp-broker.md`, "Found later"), and a script that was started again could be ended by the late goodbye of
+  the one before it (`mi-counselor.md`). Both fixed.
+- The body frame that a request loses when it starts half-way between two frames is Java's too (known bug 1 of
+  `animation-keyframe-performer.md`); the test allows for it.
 
 ## Questions for the maintainer
 

@@ -62,3 +62,8 @@
   replayed TTS; `greta-core` release build of `96bf6d9c`, draws seeded with 1797983289103702000). Captured by
   `capture_stage3.py`, compared by `tests/live_draws.rs` and `tests/live_faces.rs` with `GRETA_CHARACTER`. Columns of
   `step8-2026-12-22.tsv`, and how many values are 1 off.
+- `step9-stage3-2026-12-23.tsv`, `step9-stage4-2026-12-23.tsv`: the checks of stages 3 and 4 again at the end of step 9,
+  with every way in off: 5 passes of the 16 FML and 3 passes of the 28 scenarios, both cores answering the same messages
+  at the same time (macOS 27.3 arm64, `minimal-headless-activemq`, replayed TTS; `greta-core` release build of
+  `86c44c5b`, draws seeded with 1797990339226326000 and 1797990886089889000). Columns of `stage3-2026-12-22.tsv` and
+  `stage4-2026-12-22.tsv`.

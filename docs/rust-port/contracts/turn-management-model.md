@@ -96,7 +96,7 @@ give the frames of Java, ±1 unit. The bugs are fixed or kept as the table below
 - French is what the character's `CEREPROC_LANG` says, or `--language`. The draws come from the seed of the run, so
   that `GRETA_CORE_SEED` repeats them.
 - A document that cannot be used ends the core at its start, with the file's name; Java goes on without it.
-- **Unverified**: the exchange with the model itself, whose file is not in the repository.
+- **Unverified**: the exchange with the model itself, whose file is not in the repository (`../step-9-by-hand.md`, 3).
 
 ## Known bugs, and what the port does (proposed)
 

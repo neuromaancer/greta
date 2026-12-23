@@ -125,4 +125,4 @@ script).
 - What the script sends on the socket has no line ends. The core drops it unread.
 - After a failure (`Could not open socket`, `Failed to connect to Deepgram`) automatic mode tries again after 5 s.
 - Only a sentence that goes to the counsellor is shown on the output; nothing is written to a file.
-- **Unverified**: the exchange with the service itself, and with `mic_server.py`.
+- **Unverified**: the exchange with the service itself, and with `mic_server.py` (`../step-9-by-hand.md`, 5).
