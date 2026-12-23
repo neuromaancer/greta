@@ -220,7 +220,8 @@ Known bugs of Java that are visible in the frames are kept, and a comment in the
 - **The window** turns the eyes by 45 degrees at most; Java's Ogre player turns them until only the white is seen.
 
 Not ported: the windows of Modular, Unity (`minimal-visual`), the Frame Recorder, SEMAINE's command messages, the topics
-for the Furhat robot, NVBG, Body Head Noise, and voices other than CereProc's and Azure's.
+for the Furhat robot, NVBG, Meaning Miner, the Listener Intent Planner, Body Head Noise, and voices other than CereProc's
+and Azure's.
 
 Changed outside `rust/` and `renderer/`, and good for both: `AzureTTS.java` starts the program that `GRETA_TTS_WORKER`
 names, if it is set; `CallbackSender.java` no longer answers a request without length, such as a laugh, with `dead` when
