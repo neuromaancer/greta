@@ -20,12 +20,13 @@ pub fn fixture(name: &str) -> PathBuf {
 }
 
 /// A checkout with only these files of `media/`, in an empty folder of its own.
-pub fn checkout(folder: &str, files: &[&str]) -> PathBuf {
+pub fn checkout(folder: &str, files: &[impl AsRef<str>]) -> PathBuf {
     let repo = Path::new(env!("CARGO_TARGET_TMPDIR")).join(folder);
     if repo.exists() {
         std::fs::remove_dir_all(&repo).unwrap();
     }
-    for file in files {
+    std::fs::create_dir_all(repo.join("bin")).unwrap();
+    for file in files.iter().map(AsRef::as_ref) {
         let path = repo.join("bin/Player/Data/media").join(file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, media(file)).unwrap();

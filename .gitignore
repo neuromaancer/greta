@@ -139,3 +139,5 @@ cerevoice_sdk*/
 
 # Characters made by greta-avatar convert: on this computer only, their licence is open
 renderer/characters/
+# Written by Godot
+renderer/godot/.godot/

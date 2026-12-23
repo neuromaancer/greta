@@ -49,7 +49,8 @@ and frames come 25 times: between two it takes the way in the middle (Java stand
 same 100 ms, so lips and voice stay together.
 
 **G6. The scene is that of the configuration**: grey, a camera on head and shoulders, 30°. A key shows the whole body.
-No furniture, no wrinkles.
+No furniture, no wrinkles. The light is reckoned as Ogre does it, with the numbers of the pictures as they are: Godot's
+Compatibility renderer writes such a colour to the screen unchanged (measured with 4.8: 0.5 gives 128).
 
 **G7. Characters: the nine with 144 bones**, Lena and Camille first. Not Franck (another skeleton, 91 bones, no roll
 bones), and not the five old ones.

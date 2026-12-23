@@ -107,14 +107,14 @@ plays the sound at the same distance.
 - `files.tsv`: for each character and part, what `ogre.py` reads: material, vertices, triangles, and the sums of places,
   normals, picture coordinates and weight × bone number.
 
-- [ ] **Step 1:** The probe: `AutodeskAgent`, `BapMapper`, `FapMapper`, `MPEG4Agent` compiled **unchanged**, stand-ins
+- [x] **Step 1:** The probe: `AutodeskAgent`, `BapMapper`, `FapMapper`, `MPEG4Agent` compiled **unchanged**, stand-ins
   for `vib…natives.*`, `Ogre`, `OgreThread`, `Skeleton`, `WrinklesFapMapper` and `GretaFurhatRotationSender`. Each frame
   gets a new agent, so nothing is left from the one before.
-- [ ] **Step 2:** `record.py`: Camille and Lena: five frames of each FML of `tests/golden/`, spread over its length;
+- [x] **Step 2:** `record.py`: Camille and Lena: five frames of each FML of `tests/golden/`, spread over its length;
   each FAP and BAP that the mapping reads, alone, at two values of opposite sign; 20 frames with every channel at random
   (fixed seed); and `kept`, the frames of 05 one after the other on **one** agent. The other seven: `start` and three of
   the random frames. All files together under 2 MB.
-- [ ] **Step 3:** Record twice; the files must be identical (`shasum`). README as in `greta-core`'s fixtures: what runs,
+- [x] **Step 3:** Record twice; the files must be identical (`shasum`). README as in `greta-core`'s fixtures: what runs,
   versions, sessions, format. Commit `test(greta-avatar): Java's bones for the frames we have`, push.
 
 ### Task 2: Ogre's files
@@ -139,10 +139,10 @@ pub fn pictures(material_file: &str) -> HashMap<String, String>;
 ```
 - Read by the kinds of the blocks, in order; **the lengths in the files are wrong in places** (contract).
 
-- [ ] **Step 1:** Tests: `the_nine_are_read` (each value of `files.tsv`; sums within 1e-6 of their size);
+- [x] **Step 1:** Tests: `the_nine_are_read` (each value of `files.tsv`; sums within 1e-6 of their size);
   `all_have_the_same_144_bones`; `a_file_cut_short_is_an_error` (Lena's two files cut at 200 places: an `Err` that names
   what was being read, never a panic); `another_version_is_refused` (Franck's files are read or refused, no panic).
-- [ ] **Step 2:** See them fail, implement, see them pass. Commit `feat(greta-avatar): read Ogre's characters`, push.
+- [x] **Step 2:** See them fail, implement, see them pass. Commit `feat(greta-avatar): read Ogre's characters`, push.
 
 ### Task 3: The body
 
@@ -166,12 +166,12 @@ impl Figure {
 ```
 - Every rule is in `ogre-player.md`, "Before the first frame" and "The body". The order of the operations is Java's.
 
-- [ ] **Step 1:** Tests: `the_start_is_javas` (all nine; what is not listed is as in Ogre's file); `the_body_is_javas`
+- [x] **Step 1:** Tests: `the_start_is_javas` (all nine; what is not listed is as in Ogre's file); `the_body_is_javas`
   (every frame of the fixtures, the body's bones and the agent's place, 1e-5; `q` and `−q` are the same turn; the
   message names character, frame, bone and the difference); `nothing_else_moves` (bones the fixture does not list are as
   at the start); `joints_are_cut_to_whole_units` (two joints of the neck whose product is not a whole BAP);
   `the_lower_leg_stays_as_in_java` (known bug 2); `other_skeletons_are_refused`.
-- [ ] **Step 2:** See them fail, implement, see them pass. Commit `feat(greta-avatar): the body as Java moves it`, push.
+- [x] **Step 2:** See them fail, implement, see them pass. Commit `feat(greta-avatar): the body as Java moves it`, push.
 
 ### Task 4: The face
 
@@ -179,10 +179,10 @@ impl Figure {
 
 **Produces:** `impl Figure { pub fn face(&self, values: &[Option<i32>]) -> Vec<(u16, Place)>; }`, `values[0]` is FAP 1.
 
-- [ ] **Step 1:** Tests: `the_face_is_javas` (as for the body; the frames with the right nostril alone are left out by
+- [x] **Step 1:** Tests: `the_face_is_javas` (as for the body; the frames with the right nostril alone are left out by
   name); `the_right_nostril_alone_moves_the_nose` (G8: FAP 62 alone gives what 61 alone gives);
   `a_negative_nostril_counts` (the larger of those that are **set**); `face_and_body_share_no_bone`.
-- [ ] **Step 2:** See them fail, implement, see them pass. Commit `feat(greta-avatar): the face as Java moves it`; the
+- [x] **Step 2:** See them fail, implement, see them pass. Commit `feat(greta-avatar): the face as Java moves it`; the
   nostril in a commit of its own, `fix(greta-avatar): the right nostril alone moves the nose`. Push.
 
 ### Task 5: The converter
@@ -206,12 +206,12 @@ pub fn convert(repo: &Path, name: &str) -> Result<PathBuf, String>;
   material has metal 0, roughness 1, `doubleSided`; the glass is named `eye_glass`, `BLEND`, alpha 0, so another viewer
   shows the eyes too.
 
-- [ ] **Step 1:** Tests: `a_glb_holds_what_ogre_holds` (the nine: vertices, normals, triangles, weights bit for bit;
+- [x] **Step 1:** Tests: `a_glb_holds_what_ogre_holds` (the nine: vertices, normals, triangles, weights bit for bit;
   bones and parents; the JPEGs byte for byte); `at_rest_the_skin_is_the_mesh` (each vertex by bones and inverse matrices
   is where the file has it, 1e-5 m); `the_file_is_well_formed` (header, lengths, blocks at multiples of 4, `min` and
   `max` of the places, buffer views inside the buffer); `a_failed_conversion_leaves_the_old_file` (the picture is
   missing); `it_writes_into_a_folder_with_accents`; `an_unknown_name_lists_the_nine` (with exit code 2).
-- [ ] **Step 2:** See them fail, implement, see them pass. By hand: `greta-avatar convert --all`, and nothing new in
+- [x] **Step 2:** See them fail, implement, see them pass. By hand: `greta-avatar convert --all`, and nothing new in
   `git status`. Commit `feat(greta-avatar): characters as glTF, made on the user's computer`, push.
 
 ### Task 6: The messages
@@ -243,11 +243,11 @@ impl Outbox {
 }
 ```
 
-- [ ] **Step 1:** Tests: `each_message_byte_for_byte` (one of each kind, written out by hand from the contract, with an
+- [x] **Step 1:** Tests: `each_message_byte_for_byte` (one of each kind, written out by hand from the contract, with an
   accent in the path); `they_come_back`; `a_message_in_pieces` (one byte at a time); `poses_give_way_and_sound_does_not`
   (1000 poses and 3 sounds with nobody reading: the newest 25 of each half, all sounds, in order);
   `a_new_hello_drops_what_waited`.
-- [ ] **Step 2:** See them fail, implement, see them pass. Commit `feat(greta-avatar): what goes to a window`, push.
+- [x] **Step 2:** See them fail, implement, see them pass. Commit `feat(greta-avatar): what goes to a window`, push.
 
 ### Task 7: The bridge
 
@@ -276,16 +276,16 @@ impl Bridge {
 - The core is tried once a second; the output says once that it is not there, and once that it is.
 - Without the `.glb` the bridge does not start and names the command: `greta-avatar convert camille`.
 
-- [ ] **Step 1:** Tests of `Bridge`: `channels_keep_their_values`; `an_older_frame_changes_nothing`;
+- [x] **Step 1:** Tests of `Bridge`: `channels_keep_their_values`; `an_older_frame_changes_nothing`;
   `a_restarted_core_moves_her` (frame 900, `restart`, frame 2); `who_comes_late_gets_the_sound_too` (and not one that is
   over or `stopped`); `big_endian_is_turned_round`; `another_format_is_left_out`; `stopped_ends_the_sound` (`start` and
   `end` send nothing); `the_path_is_one_that_godot_opens`.
-- [ ] **Step 2:** Tests of the program, with `greta_bus::broker::Broker` in the test and a window in Rust:
+- [x] **Step 2:** Tests of the program, with `greta_bus::broker::Broker` in the test and a window in Rust:
   `every_frame_and_the_whole_sound_arrive` (01, 05 and 06 by `greta-core` as a library with `tests/tts`: every number on
   the topics comes as a pose, in order; the sound byte for byte); `it_waits_for_the_core_and_for_the_window` (both
   orders; the broker ends and comes back on the same port); `two_windows_see_the_same`;
   `a_window_that_reads_nothing_holds_up_nobody`; `a_taken_port_is_named`; `without_the_glb_it_names_the_command`.
-- [ ] **Step 3:** See them fail, implement, see them pass. Commit `feat(greta-avatar): bones and voice for a window`,
+- [x] **Step 3:** See them fail, implement, see them pass. Commit `feat(greta-avatar): bones and voice for a window`,
   push.
 
 ### Task 8: The window
@@ -309,7 +309,7 @@ func time(now: float) -> float                      # Greta's time to show now: 
 func add(frame: int, bones: Dictionary) -> void     # bone number → Transform parts
 func at(time: float) -> Dictionary
 # figure.gd  loads the .glb while running (GLTFDocument.append_from_file), finds bones by name, sets them
-func load_glb(path: String, bones: PackedStringArray) -> Error
+func show_character(path: String, bones: PackedStringArray) -> String   # empty, or why not
 func set_bones(bones: Dictionary) -> void
 ```
 - Options after `--`: `--port 9913`; `--log <file>`: a line of JSON for each picture (time, frame, bones as Godot holds
@@ -319,15 +319,15 @@ func set_bones(bones: Dictionary) -> void
 - The names of Godot's classes and functions here are from memory, **unverified**: look each up in the documentation of
   4.8 before using it.
 
-- [ ] **Step 1:** Tests in GDScript, `godot --headless --path renderer/godot --script tests/run.gd` (exit code 1 and the
+- [x] **Step 1:** Tests in GDScript, `godot --headless --path renderer/godot --script tests/run.gd` (exit code 1 and the
   reason when one fails): `messages_in_pieces`; `the_clock_takes_the_fastest`; `the_clock_begins_again`;
   `half_way_between_two_frames`; `a_pause_does_not_drift`; `after_a_pause_the_newest_counts`.
-- [ ] **Step 2:** Test in Rust, ignored unless asked for: `godot_holds_the_bones_it_is_told` (`--headless`, Lena and
+- [x] **Step 2:** Test in Rust, ignored unless asked for: `godot_holds_the_bones_it_is_told` (`--headless`, Lena and
   Camille from `Gréta été/`, 05: for each picture that falls on a frame, all bones as in the pose, 1e-5; no line of an
   error on Godot's output).
-- [ ] **Step 3:** Implement. Then **look**: pictures of 05, 06 and 07 of both beside the throwaway pictures of
+- [x] **Step 3:** Implement. Then **look**: pictures of 05, 06 and 07 of both beside the throwaway pictures of
   2026-12-23; whole body; Alice's scaled bone. Send them to the maintainer.
-- [ ] **Step 4:** Commit `feat(renderer): the agent in Godot`, push.
+- [x] **Step 4:** Commit `feat(renderer): the agent in Godot`, push.
 
 ### Task 9: Sound and lips
 
