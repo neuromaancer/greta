@@ -2,6 +2,7 @@
 //! (`docs/rust-port/contracts/ogre-player.md`).
 
 mod body;
+mod face;
 
 use std::f64::consts::PI;
 
@@ -36,6 +37,7 @@ pub struct Figure {
     start: Vec<Place>,
     root: usize,
     body: Vec<body::Main>,
+    face: face::Face,
 }
 
 impl Figure {
@@ -74,9 +76,11 @@ impl Figure {
             })
         };
         let body = body::mains(hinge)?;
+        let face = face::Face::new(find, &start)?;
         Ok(Figure {
             root,
             body,
+            face,
             start,
             bones,
         })
