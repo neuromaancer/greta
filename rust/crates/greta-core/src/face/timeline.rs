@@ -11,10 +11,13 @@ struct Key {
     request: Option<String>,
 }
 
-/// How far ahead of the clock a `replace` takes the face it goes to neutral from (`frameDelay`), and has it there
-/// (`RESET_DURATION_IN_FRAME_NUM`).
+/// How far ahead of the clock a `replace` takes the face it goes to neutral from (`frameDelay`).
 const TAKEN: i32 = 5;
-const NEUTRAL: i32 = 10;
+/// How far ahead it usually has it there (`RESET_DURATION_IN_FRAME_NUM`).
+pub const NEUTRAL: i32 = 10;
+/// The same when the face began before the voice: the sentence shows it again, and with a shorter way it would sink to
+/// 0.6 of its strength between the two.
+pub const NEUTRAL_EARLY: i32 = 20;
 
 /// Keys in the order of their frames, at most one a frame.
 #[derive(Debug, Clone, Default)]
@@ -62,20 +65,26 @@ impl Timeline {
 
     /// The keys of a request in place of all that are there (`FaceKeyframePerformer.updateAUs`): the face that they
     /// would show goes to neutral, and the new ones are blended into that. `now` is the number of the frame at the
-    /// clock. The way to neutral is the new request's; in Java it is nobody's.
-    pub fn replace(&mut self, now: i32, keys: Vec<(i32, ActionUnits)>, request: &str) {
+    /// clock, and it is neutral `neutral` frames later. The way there is the new request's; in Java it is nobody's.
+    pub fn replace(
+        &mut self,
+        now: i32,
+        keys: Vec<(i32, ActionUnits)>,
+        request: &str,
+        neutral: i32,
+    ) {
         let shown = self.at(now + TAKEN);
         self.keys.clear();
         if shown.is_empty() && keys.is_empty() {
             return;
         }
-        let mut neutral = ActionUnits::default();
+        let mut nothing = ActionUnits::default();
         for slot in 0..ActionUnits::SLOTS {
             if shown.marked(slot).is_some() {
-                neutral.apply(slot, 0);
+                nothing.apply(slot, 0);
             }
         }
-        let away = vec![(now + TAKEN, shown), (now + NEUTRAL, neutral)];
+        let away = vec![(now + TAKEN, shown), (now + neutral, nothing)];
         self.blend(away, Some(request));
         self.blend(keys, Some(request));
     }

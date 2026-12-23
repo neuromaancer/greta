@@ -18,7 +18,7 @@ use crate::realizer::{Part, Realized};
 pub(crate) use keys::face_keys;
 pub use keys::{Direction, glance};
 use lips::LipModel;
-use timeline::Timeline;
+use timeline::{NEUTRAL, NEUTRAL_EARLY, Timeline};
 use units::{ActionUnits, AuLibrary, Fap};
 
 /// Which face a frame shows: the one 4 frames later. In Java it depends on two threads, 3 to 5; 4 is the most frequent.
@@ -48,6 +48,8 @@ pub struct Face {
     units: AuLibrary,
     lips: LipModel,
     timeline: Timeline,
+    /// Whether a face waits there for its sentence.
+    early: bool,
     /// The lips to come, by number, each with its request.
     spoken: BTreeMap<i32, (String, Fap)>,
     /// Those handed over, and the last number that was.
@@ -74,6 +76,7 @@ impl Face {
             units,
             lips,
             timeline: Timeline::default(),
+            early: false,
             spoken: BTreeMap::new(),
             handed: VecDeque::new(),
             last_handed: -1,
@@ -86,6 +89,13 @@ impl Face {
             next: None,
             request: String::new(),
         }
+    }
+
+    /// Blends in the face of a sentence whose voice is not there yet ([`crate::realizer::Realizer::begin`]).
+    pub fn begin(&mut self, request: &str, realized: &Realized) {
+        self.perform(request, realized);
+        let is_face = |part: &Part| matches!(part, Part::Face(_));
+        self.early = realized.keyframes.iter().any(|it| is_face(&it.part));
     }
 
     /// Blends the face of a request into what is to come; its lips take the place of those under the same numbers. With
@@ -111,7 +121,9 @@ impl Face {
                 // The last frame that is out, when some are late: the others show the way to neutral too.
                 let clock = current_frame(realized.now);
                 let now = self.next.map_or(clock, |next| clock.min(next - 1));
-                self.timeline.replace(now, keys, request);
+                let early = std::mem::take(&mut self.early) && !keys.is_empty();
+                let neutral = if early { NEUTRAL_EARLY } else { NEUTRAL };
+                self.timeline.replace(now, keys, request, neutral);
                 if let Some((_, (of, _))) = &mut self.face {
                     *of = request.to_string();
                 }

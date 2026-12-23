@@ -10,6 +10,7 @@ use greta_core::body::pose::Converter;
 use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
 use greta_core::early::{Early, Guess, HELD};
+use greta_core::face::Face;
 use greta_core::fml::{Intention, first_sentence, meaning, parse, parse_with_bml};
 use greta_core::gesture::schedule;
 use greta_core::mode::{Mode, Reaction};
@@ -476,4 +477,128 @@ fn the_rest_of_the_body_goes_on() {
         assert!(ours.len() >= alone.len());
         assert_eq!(ours[..alone.len()], alone);
     }
+}
+
+/// Sadness, from 10 s on: how strong the brows show it in each frame, by number, as a share of the most.
+struct Sadness {
+    face: Face,
+    realizer: Realizer,
+    signals: Vec<Signal>,
+    shown: Vec<(i32, i32)>,
+}
+
+impl Sadness {
+    fn new(camille: &Character) -> Sadness {
+        let empathy = meaning(first_sentence(SUGGESTION), ("emotion", "sadness"), None);
+        Sadness {
+            face: Face::new(camille.units.clone(), camille.lips.clone()),
+            realizer: Realizer::new(0.0, camille.libraries.clone()),
+            signals: guessed(empathy, camille, 1),
+            shown: Vec::new(),
+        }
+    }
+
+    fn play_until(&mut self, now: f64) {
+        let first = self.shown.last().map_or(250, |(number, _)| number + 1);
+        for number in first..=(now * 25.0) as i32 {
+            for (_, frame) in self.face.due(f64::from(number) * 0.04 + 0.013) {
+                let brows = (31..=38).map(|fap| frame.values[fap - 1].unwrap_or(0).abs());
+                self.shown.push((frame.number, brows.max().unwrap()));
+            }
+        }
+    }
+
+    fn begin(&mut self, now: f64) {
+        self.play_until(now);
+        let early = Early {
+            gesture: None,
+            faces: Early::of(&self.signals, &camille().libraries).faces,
+        };
+        let realized = self.realizer.begin(&early, now);
+        self.face.begin("early", &realized);
+    }
+
+    fn say(&mut self, now: f64) {
+        self.play_until(now);
+        let mode = Mode::Replace(Reaction::None);
+        let realized = self.realizer.compose(&self.signals, mode, 0.0, now);
+        self.face.perform("sentence", &realized.unwrap());
+    }
+
+    fn rest(&mut self, now: f64) {
+        self.play_until(now);
+        let realized = self.realizer.rest(now);
+        self.face.perform("rest", &realized);
+    }
+
+    /// The weakest from `from` to `to`, as a share of the strongest of all.
+    fn weakest(&self, from: f64, to: f64) -> f64 {
+        let strongest = self.shown.iter().map(|(_, brows)| *brows).max().unwrap();
+        let within = self.shown.iter().filter(|(number, _)| {
+            let time = f64::from(*number) / 25.0;
+            (from..=to).contains(&time)
+        });
+        let weakest = within.map(|(_, brows)| *brows).min().unwrap();
+        f64::from(weakest) / f64::from(strongest)
+    }
+
+    /// How many frames after `now` her brows are at rest.
+    fn frames_to_rest(&self, now: f64) -> i32 {
+        let start = (now * 25.0) as i32;
+        let mut after = self.shown.iter().filter(|(number, _)| *number > start);
+        after.find(|(_, brows)| *brows == 0).unwrap().0 - start
+    }
+}
+
+#[test]
+fn an_early_face_does_not_dip() {
+    let mut sadness = Sadness::new(&camille());
+    sadness.begin(10.0);
+    sadness.say(10.72);
+    sadness.play_until(11.72);
+    let weakest = sadness.weakest(10.72, 11.72);
+    assert!(weakest > 0.85, "{weakest}");
+}
+
+#[test]
+fn an_early_face_goes_away_by_itself() {
+    let mut sadness = Sadness::new(&camille());
+    sadness.begin(10.0);
+    sadness.play_until(15.0);
+    assert!(sadness.weakest(10.5, 12.2) > 0.85);
+    let after = sadness.shown.iter().filter(|(number, _)| *number >= 350);
+    assert!(after.into_iter().all(|(_, brows)| *brows == 0));
+}
+
+/// A cancel, and every sentence but the one that the face began for, take the face as they always did.
+#[test]
+fn only_the_next_sentence_takes_longer() {
+    let camille = camille();
+    let mut usual = Sadness::new(&camille);
+    usual.say(10.0);
+    usual.say(10.72);
+    usual.rest(11.4);
+    usual.play_until(12.0);
+
+    let mut cancelled = Sadness::new(&camille);
+    cancelled.begin(10.0);
+    cancelled.rest(10.72);
+    cancelled.play_until(11.4);
+    assert_eq!(cancelled.frames_to_rest(10.72), usual.frames_to_rest(11.4));
+    cancelled.say(11.4);
+    cancelled.say(12.12);
+    cancelled.play_until(13.12);
+
+    let mut second = Sadness::new(&camille);
+    second.begin(10.0);
+    second.say(10.72);
+    second.say(11.44);
+    second.play_until(12.44);
+    // Not to the frame the same: the clock is cut to whole frames.
+    let sinks = [
+        usual.weakest(10.72, 11.4),
+        cancelled.weakest(12.12, 12.8),
+        second.weakest(11.44, 12.12),
+    ];
+    assert!(sinks.iter().all(|it| (0.55..0.7).contains(it)), "{sinks:?}");
 }
