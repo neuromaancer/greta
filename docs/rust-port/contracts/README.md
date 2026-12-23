@@ -88,3 +88,10 @@ Step 9 (the MODIFF_VQ configuration without Java) — reviewed by the maintainer
 | DeepGram and Microphone | [deepgram.md](deepgram.md) |
 | MI Counselor RL | [mi-counselor.md](mi-counselor.md) |
 | Microsaccade; Body Head Noise (not ported, proposed) | [idle-movements.md](idle-movements.md) |
+
+Step 5 (the agent's picture, in Godot) — draft of 2026-12-23, waits for the maintainer's review:
+
+| Part | Contract |
+|---|---|
+| The new renderer: parts, connection, checks, the proposals G1 to G8 | [godot-renderer.md](godot-renderer.md) |
+| Ogre Player: the characters, FAP and BAP → bones | [ogre-player.md](ogre-player.md) |

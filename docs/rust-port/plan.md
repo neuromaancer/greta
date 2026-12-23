@@ -276,6 +276,10 @@ archiving unused modules (§3.3), which is independent of the port.
    **Decided 2026-12-22**: a small STOMP broker inside the Rust core (`contracts/stomp-broker.md`).
 5. **Godot assets**: where does the glTF character come from (the Unity project `isir/gretaUnity`, Ogre meshes?),
    under which license, and who owns the FAP/BAP → blendshape and bone mapping that Unity holds today?
+   **2026-12-23: characters and mapping are in this repository** (`bin/Player/Data/media`, the Java Ogre Player); the
+   face is moved by bones, there are no blend shapes. **The licence of the characters is still open.** Draft contracts
+   `contracts/godot-renderer.md` and `contracts/ogre-player.md`; the first proposes changes to the "Renderer"
+   paragraph above (TCP instead of a WebSocket, the mapping in Rust), which holds until they are accepted.
 6. **MODIFF_VQ config**: stays on Java for the whole port, or does it have to move to the Rust core too?
    **Direction 2026-12-20 (delegated): it moves too**, after the core (step 9 of the new order); its Python models
    (MODIFF_VQ, Sam VAP) stay Python. **2026-12-23**: contracts reviewed,
@@ -350,7 +354,7 @@ archiving unused modules (§3.3), which is independent of the port.
 **Order changed 2026-12-20 (delegated, to remove Java sooner)**: 3 → 6 (Planner) → 7 (Realizer and performers)
 → 8 (core end to end in Rust, including what Modular does — loading a config and wiring the modules — and the broker,
 Q4) → 9 (the Java modules of the MODIFF_VQ config, Q6) → retirement of the Java. Steps 4 (CereProc: needs the SDK)
-and 5 (Godot: needs the character assets, Q5) run in parallel once their inputs exist. Each step still starts with
+and 5 (Godot: the character assets were found on 2026-12-23, Q5) run in parallel once their inputs exist. Each step still starts with
 its contracts and the maintainer's review.
 
 **Step 3 (TTS worker), done 2026-12-20 on macOS only** (on `rust-port`, not pushed):
