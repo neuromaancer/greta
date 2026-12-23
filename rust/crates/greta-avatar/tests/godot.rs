@@ -10,21 +10,32 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use common::bones::{apart, figure, recorded};
+use common::running::{Avatar, LONG, broker, camille_plays};
 use common::{checkout, repo};
 use greta_avatar::characters::{NAMES, convert};
 use greta_avatar::figure::{Figure, Place};
 use greta_avatar::wire::{Half, Message};
+use greta_bus::messages::BusMessage;
 use greta_core::math::{Quat, Vec3};
 use serde_json::Value;
 
 const FRAME: f64 = 0.04;
-const LONG: Duration = Duration::from_secs(60);
 
 fn godot(project: &Path) -> Command {
     let program = std::env::var_os("GRETA_GODOT").expect("GRETA_GODOT names no Godot");
     let mut godot = Command::new(program);
     godot.arg("--headless").arg("--path").arg(project);
+    // The last one counts.
+    if let Some(sound) = loudspeaker() {
+        godot.arg("--audio-driver").arg(sound);
+    }
     godot
+}
+
+/// Without a screen Godot plays into nothing, and that runs about 4 % too slowly (measured with 4.8). With the name of
+/// a real driver (`CoreAudio`, `WASAPI`, `PulseAudio`) in `GRETA_GODOT_SOUND` she is heard, and all of it is checked.
+fn loudspeaker() -> Option<String> {
+    std::env::var("GRETA_GODOT_SOUND").ok()
 }
 
 /// The client's files, copied into a checkout of the test's own, so that Godot writes nothing into the real one.
@@ -45,55 +56,48 @@ fn project(checkout: &Path) -> PathBuf {
     to
 }
 
-/// The window, connected to the test. It ends with this.
+/// The window. It ends with this.
 struct Window {
     godot: Child,
-    stream: TcpStream,
     log: PathBuf,
     said: PathBuf,
 }
 
 impl Window {
-    fn open(checkout: &Path) -> Window {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port().to_string();
+    /// For the bridge on this port.
+    fn start(checkout: &Path, port: u16) -> Window {
         let (log, said) = (checkout.join("log.jsonl"), checkout.join("said.txt"));
         let output = std::fs::File::create(&said).unwrap();
-        let mut godot = godot(&project(checkout))
-            .args(["--", "--port", &port, "--log"])
+        let godot = godot(&project(checkout))
+            .args(["--", "--port", &port.to_string(), "--log"])
             .arg(&log)
             .stdin(Stdio::null())
             .stderr(output.try_clone().unwrap())
             .stdout(output)
             .spawn()
             .unwrap();
+        Window { godot, log, said }
+    }
+
+    /// Connected to the test, which speaks to it in place of the bridge.
+    fn open(checkout: &Path) -> (Window, Teller) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let window = Window::start(checkout, listener.local_addr().unwrap().port());
         listener.set_nonblocking(true).unwrap();
         let begun = Instant::now();
         let stream = loop {
             match listener.accept() {
                 Ok((stream, _)) => break stream,
                 Err(_) if begun.elapsed() < LONG => std::thread::sleep(Duration::from_millis(20)),
-                Err(e) => {
-                    let _ = godot.kill();
-                    panic!(
-                        "no window: {e}\n{}",
-                        std::fs::read_to_string(&said).unwrap()
-                    );
-                }
+                Err(e) => panic!(
+                    "no window: {e}\n{}",
+                    std::fs::read_to_string(&window.said).unwrap()
+                ),
             }
         };
         stream.set_nonblocking(false).unwrap();
         stream.set_nodelay(true).unwrap();
-        Window {
-            godot,
-            stream,
-            log,
-            said,
-        }
-    }
-
-    fn tell(&mut self, message: &Message) {
-        self.stream.write_all(&message.encode()).unwrap();
+        (window, Teller(stream))
     }
 
     /// Ends it. What it has written into its log, unless it has found a fault.
@@ -118,6 +122,14 @@ impl Window {
     fn end(&mut self) {
         let _ = self.godot.kill();
         let _ = self.godot.wait();
+    }
+}
+
+struct Teller(TcpStream);
+
+impl Teller {
+    fn tell(&mut self, message: &Message) {
+        self.0.write_all(&message.encode()).unwrap();
     }
 }
 
@@ -215,10 +227,10 @@ fn the_bones_it_is_told(character: &str) {
         .collect();
     assert_eq!(kept.len(), 23);
 
-    let mut window = Window::open(&checkout);
-    window.tell(&hello(character, &glb, &figure));
+    let (window, mut teller) = Window::open(&checkout);
+    teller.tell(&hello(character, &glb, &figure));
     for message in poses(&figure, -1, &[], &[]) {
-        window.tell(&message);
+        teller.tell(&message);
     }
     // What the whole figure is at each frame.
     let mut frames = Vec::new();
@@ -229,7 +241,7 @@ fn the_bones_it_is_told(character: &str) {
         std::thread::sleep(due.saturating_sub(begun.elapsed()));
         let mut whole = start.clone();
         for message in poses(&figure, frame, &recorded.body, &recorded.face) {
-            window.tell(&message);
+            teller.tell(&message);
             let Message::Pose { bones, .. } = message else {
                 unreachable!()
             };
@@ -293,6 +305,116 @@ fn godot_holds_the_bones_it_is_told_lena() {
     the_bones_it_is_told("lena");
 }
 
+/// How far the jaw is open, in radians.
+fn opened(jaw: Place, shut: Place) -> f64 {
+    let (a, b) = (jaw.turn, shut.turn);
+    let cosine = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    2.0 * cosine.abs().min(1.0).acos()
+}
+
+/// The whole chain, with the core and the bridge: Camille says something, and what Godot plays and shows belongs
+/// together as in what the core has sent, to a frame.
+async fn lips_and_voice(name: &str) {
+    const OPEN: f64 = 0.02;
+    let figure = figure("camille");
+    let jaw = figure
+        .bones()
+        .iter()
+        .position(|bone| bone.name == "Jaw")
+        .unwrap();
+    let shut = figure.start()[jaw];
+
+    let checkout = checkout(&format!("lips {name}"), &character_files("camille"));
+    convert(&checkout, "camille").unwrap();
+    let broker = broker(0);
+    let mut avatar = Avatar::start(&checkout, broker.port()).await;
+    avatar.hears_the_core().await;
+    let window = Window::start(&checkout, avatar.port());
+    avatar.says("greta-avatar: a window has connected").await;
+
+    // From the core: when the sound begins and how long it is, and how far the jaw is open at each frame.
+    let (mut start, mut length, mut frames) = (None, 0.0, Vec::new());
+    let mut channels = Vec::new();
+    camille_plays(name, &broker, async |said| match said {
+        BusMessage::Audio(audio) => {
+            start = Some(audio.start_s);
+            length = audio.pcm.len() as f64 / 2.0 / audio.format.sample_rate;
+        }
+        BusMessage::Fap { frames: sent, .. } => {
+            for frame in sent {
+                channels.resize(frame.values.len(), None);
+                for (now, new) in channels.iter_mut().zip(frame.values) {
+                    *now = new.or(*now);
+                }
+                let face = figure.face(&channels);
+                let bone = face.iter().find(|(bone, _)| usize::from(*bone) == jaw);
+                frames.push((f64::from(frame.number), opened(bone.unwrap().1, shut)));
+            }
+        }
+        _ => {}
+    })
+    .await;
+    let start = start.expect("no sound");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let log = window.close();
+    let number = |line: &Value, key: &str| line[key].as_f64().unwrap();
+
+    // From the first sound to the first open jaw, there and here.
+    let next = frames
+        .iter()
+        .position(|(_, open)| *open > OPEN)
+        .expect("the jaw stays shut");
+    let ((before, a), (after, b)) = (frames[next - 1], frames[next]);
+    assert_eq!(before + 1.0, after, "a gap in the frames");
+    let sent = (before + (OPEN - a) / (b - a)) * FRAME - start;
+    let open = log
+        .iter()
+        .find(|line| opened(held(line)[jaw], shut) > OPEN)
+        .unwrap();
+    let begins = log
+        .iter()
+        .find(|line| line["heard"]["r1"].is_number())
+        .expect("no sound");
+    let shown = number(open, "now") - (number(begins, "now") - number(&begins["heard"], "r1"));
+    println!("{name}: the jaw opens {sent:.3} s after the sound begins; in Godot {shown:.3} s");
+    assert!((shown - sent).abs() <= FRAME, "{shown} instead of {sent}");
+
+    // And then, in every picture, the sound is where the picture is; without a loudspeaker it may fall behind.
+    let slow = if loudspeaker().is_some() { 0.0 } else { 0.1 };
+    let heard = |line: &Value| line["heard"]["r1"].as_f64();
+    let playing: Vec<_> = log.iter().filter(|line| heard(line).is_some()).collect();
+    let mut most = 0.0f64;
+    for line in &playing {
+        let shown = number(line, "time") - start;
+        let apart = heard(line).unwrap() - shown;
+        assert!(
+            apart <= FRAME && -apart <= FRAME + slow * shown,
+            "{apart} s apart at {shown}"
+        );
+        if apart.abs() > most.abs() {
+            most = apart;
+        }
+    }
+    let played = number(playing[playing.len() - 1], "now") - number(playing[0], "now");
+    println!(
+        "{name}: {played:.2} of {length:.2} s heard, at most {most:.4} s apart from the picture"
+    );
+    let whole = length - 0.2..=length * (1.0 + slow) + 0.2;
+    assert!(whole.contains(&played), "{played} of {length} s heard");
+}
+
+#[tokio::test]
+#[ignore = "needs Godot"]
+async fn lips_and_voice_stay_together_01() {
+    lips_and_voice("01-salutation").await;
+}
+
+#[tokio::test]
+#[ignore = "needs Godot"]
+async fn lips_and_voice_stay_together_05() {
+    lips_and_voice("05-geste-iconique").await;
+}
+
 /// All nine load, one after the other in one window, and stand as in Ogre's file.
 #[test]
 #[ignore = "needs Godot"]
@@ -302,12 +424,12 @@ fn every_character_loads() {
         .flat_map(|name| character_files(name))
         .collect();
     let checkout = checkout("all nine", &files);
-    let mut window = Window::open(&checkout);
+    let (window, mut teller) = Window::open(&checkout);
     for name in NAMES {
         let glb = convert(&checkout, name).unwrap();
-        window.tell(&hello(name, &glb, &figure(name)));
+        teller.tell(&hello(name, &glb, &figure(name)));
         for message in poses(&figure(name), 0, &[], &[]) {
-            window.tell(&message);
+            teller.tell(&message);
         }
         // Until a picture shows her: the last line of the log has her bones.
         let start = figure(name).start().to_vec();

@@ -342,11 +342,11 @@ func update(time: float) -> void                    # begins what is due
 - What is heard at a moment is the sound that belongs to the picture shown then: the delay of the loudspeaker, which
   Godot tells, is taken off.
 
-- [ ] **Step 1:** Tests: `it_begins_at_its_time`; `a_late_sound_begins_inside` (2 s late: from second 2; later than its
+- [x] **Step 1:** Tests: `it_begins_at_its_time`; `a_late_sound_begins_inside` (2 s late: from second 2; later than its
   end: not at all); `stop_ends_it_and_what_waits`; `two_sentences_follow`; `a_new_hello_ends_all`.
-- [ ] **Step 2:** `lips_and_voice_stay_together` (Rust with Godot, 01 and 05: from first open jaw to first sound, as in
+- [x] **Step 2:** `lips_and_voice_stay_together` (Rust with Godot, 01 and 05: from first open jaw to first sound, as in
   the frames and `start` of the core, within 40 ms).
-- [ ] **Step 3:** Implement. By ear on this Mac: `greta-core` with recordings, `uv run python tests/play.py`, a cancel
+- [x] **Step 3:** Implement. By ear on this Mac: `greta-core` with recordings, `uv run python tests/play.py`, a cancel
   in the middle of a sentence. What a headless Godot cannot show about the loudspeaker is written down as **unverified**
   or as heard. Commit `feat(renderer): her voice, with the lips`, push.
 

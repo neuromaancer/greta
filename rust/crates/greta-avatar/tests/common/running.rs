@@ -75,6 +75,10 @@ impl Avatar {
         said.unwrap_or_else(|_| panic!("it never said {start:?}"))
     }
 
+    pub fn port(&self) -> u16 {
+        self.address.rsplit_once(':').unwrap().1.parse().unwrap()
+    }
+
     pub async fn hears_the_core(&mut self) {
         self.says("greta-avatar: the core is there").await;
     }

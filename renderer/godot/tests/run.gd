@@ -6,6 +6,7 @@ extends SceneTree
 const Clock := preload("res://scripts/clock.gd")
 const Link := preload("res://scripts/link.gd")
 const Track := preload("res://scripts/track.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 const BODY := 0
 
@@ -13,6 +14,10 @@ var _failed := 0
 
 
 func _initialize() -> void:
+	# A test that breaks off never comes back.
+	create_timer(60).timeout.connect(func() -> void:
+		_fail("it stands still")
+		quit(1))
 	# Before the first frame no node is in the tree.
 	await process_frame
 	var tests := 0
@@ -24,6 +29,8 @@ func _initialize() -> void:
 			tests += 1
 			print("%s %s" % ["ok    " if _failed == before else "FAILED", test.trim_prefix("test_")])
 	print("%d tests, %d faults" % [tests, _failed])
+	# Godot gives a sound back only when it mixes the next piece.
+	await create_timer(0.3).timeout
 	quit(1 if _failed else 0)
 
 
@@ -226,6 +233,120 @@ func test_after_a_pause_the_newest_counts() -> void:
 	expect(track.waiting() <= 4, true, "the old ones are gone")
 
 #endregion
+#region The voice
+
+const RATE := 16000
+
+
+func silence(seconds: float) -> PackedByteArray:
+	var pcm := PackedByteArray()
+	pcm.resize(roundi(seconds * RATE) * 2)
+	return pcm
+
+
+func a_voice() -> Voice:
+	var voice := Voice.new()
+	root.add_child(voice)
+	return voice
+
+
+## Which sounds are heard, and where each of them is, to a tenth of a second.
+func heard(voice: Voice) -> Dictionary:
+	var places := voice.heard()
+	for request: String in places:
+		places[request] = snappedf(places[request], 0.1)
+	return places
+
+
+func test_it_begins_at_its_time() -> void:
+	var voice := a_voice()
+	voice.add("a", 1.0, RATE, 1, silence(2.0))
+	voice.update(-INF)
+	expect(heard(voice), {}, "before the first frame")
+	voice.update(0.5)
+	expect(heard(voice), {}, "too early")
+	voice.update(1.0)
+	expect(heard(voice), {"a": 0.0}, "at its time")
+	voice.update(1.02)
+	expect(voice.get_child_count(), 1, "once")
+	voice.free()
+
+
+## Both channels count, or it would be heard at half the speed.
+func test_it_ends_when_it_is_over() -> void:
+	for channels: int in [1, 2]:
+		var voice := a_voice()
+		voice.add("a", 1.0, RATE, channels, silence(0.3 * channels))
+		voice.update(1.0)
+		var player: AudioStreamPlayer = voice.get_child(0)
+		near(player.stream.get_length(), 0.3, "%d channels" % channels)
+		while voice.get_child_count() > 0:
+			await process_frame
+		expect(voice.heard(), {}, "afterwards")
+		voice.free()
+
+
+func test_a_late_sound_begins_inside() -> void:
+	var voice := a_voice()
+	voice.add("a", 1.0, RATE, 1, silence(2.5))
+	voice.update(3.0)
+	expect(heard(voice), {"a": 2.0}, "two seconds late")
+	voice.add("b", 1.0, RATE, 1, silence(1.5))
+	voice.update(3.0)
+	expect(heard(voice), {"a": 2.0}, "after its end")
+	voice.free()
+
+
+## A picture may come up to 40 ms after the moment: nothing is cut off at the beginning for that.
+func test_a_little_late_nothing_is_cut_off() -> void:
+	var voice := a_voice()
+	voice.add("a", 1.0, RATE, 1, silence(2.0))
+	voice.update(1.03 - Voice._delay())
+	# Godot has already read 128 samples ahead.
+	near((voice.get_child(0) as AudioStreamPlayer).get_playback_position(), 0.0, "", 0.01)
+	voice.free()
+
+
+func test_stop_ends_it_and_what_waits() -> void:
+	var voice := a_voice()
+	voice.add("a", 1.0, RATE, 1, silence(2.0))
+	voice.add("a", 3.0, RATE, 1, silence(2.0))
+	voice.add("b", 1.0, RATE, 1, silence(2.0))
+	voice.update(1.0)
+	voice.stop("a")
+	expect(heard(voice), {"b": 0.0}, "stopped")
+	voice.update(3.5)
+	expect(heard(voice).has("a"), false, "the one that waited")
+	voice.free()
+
+
+func test_two_sentences_follow() -> void:
+	var voice := a_voice()
+	voice.add("a", 1.0, RATE, 1, silence(0.5))
+	voice.add("b", 1.5, RATE, 1, silence(0.5))
+	voice.update(1.0)
+	expect(heard(voice), {"a": 0.0})
+	voice.update(1.5)
+	expect(heard(voice).has("b"), true)
+	voice.free()
+
+
+func test_a_new_hello_ends_all() -> void:
+	var window: Node = preload("res://main.tscn").instantiate()
+	root.add_child(window)
+	var voice: Voice = window.get_node("Voice")
+	var sound := {kind = "sound", request = "a", start = 1.0, rate = RATE, channels = 1, pcm = silence(2.0)}
+	window._handle(sound, 0.0)
+	voice.update(1.0)
+	window._handle(sound, 0.0)
+	var hello := {kind = "hello", version = 1, character = "x", glb = "/no/such.glb", bones = PackedStringArray()}
+	window._handle(hello, 0.0)
+	voice.update(1.0)
+	expect(voice.heard(), {})
+	window.free()
+
+#endregion
+
 #region The window
 
 func press(key: Key) -> void:

@@ -232,10 +232,11 @@ fn big_endian_is_turned_round() {
 
 #[test]
 fn another_format_is_left_out() {
-    let changes: [fn(&mut AudioFormat); 5] = [
+    let changes: [fn(&mut AudioFormat); 6] = [
         |format| format.encoding = "ULAW".into(),
         |format| format.sample_size_bits = 8,
         |format| format.channels = 0,
+        |format| format.channels = 3,
         |format| format.sample_rate = -1.0, // Java's "not specified"
         |format| format.sample_rate = 0.5,
     ];

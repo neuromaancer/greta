@@ -46,7 +46,9 @@ started, stopped and run twice while the core goes on.
 **G5. The picture is 100 ms behind, and smooth.** `docs/choix-pont.md` measured that a renderer needs about 100 ms in
 store: the core sends a frame when it plays it, and it arrives 0 to 80 ms late. Godot draws 60 times a second or more,
 and frames come 25 times: between two it takes the way in the middle (Java stands still for 40 ms). The sound waits the
-same 100 ms, so lips and voice stay together.
+same 100 ms, so lips and voice stay together: at most 11 ms apart in every picture of 01 and 05 (macOS, 2026-12-23,
+from what Godot says of its own player). What the loudspeaker adds after that, Godot tells on some systems; on macOS it
+says 0, so there the voice is late by the loudspeaker's own delay, how much is **unverified**.
 
 **G6. The scene is that of the configuration**: grey, a camera on head and shoulders, 30°. A key shows the whole body.
 No furniture, no wrinkles. The light is reckoned as Ogre does it, with the numbers of the pictures as they are: Godot's
@@ -88,7 +90,7 @@ Godot finds the difference to its own clock from the messages that came fastest,
 | Godot is slow | up to 25 poses of each part wait for it, then the oldest are dropped; sound is never dropped. If it takes nothing for 30 s, the bridge closes the connection, and it can connect again |
 | Several Godots | all get the same, and a slow one holds up nobody |
 | No `.glb` | the message names the command that makes it |
-| Sound that is not signed 16 bit PCM | left out, with a line on the output; the picture goes on. Big-endian is turned round |
+| Sound that is not signed 16 bit PCM in one or two channels | left out, with a line on the output; the picture goes on. Big-endian is turned round |
 | A cancel (`stopped`) | the sound ends at once; the body goes on with what comes, as in Java |
 | The port is taken | an error that names it, as for the core's other ports |
 

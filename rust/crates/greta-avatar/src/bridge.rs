@@ -161,18 +161,20 @@ fn no_frame() -> ParamFrame {
     }
 }
 
-/// Only sound of signed 16 bits: the rest is left out, and the user is told.
+/// Only what Godot plays, signed 16 bits in one or two channels: the rest is left out, and the user is told.
 fn for_window(audio: Audio) -> Option<Message> {
     let format = &audio.format;
     let rate = format.sample_rate as u32;
     let known = format.encoding == "PCM_SIGNED"
         && format.sample_size_bits == 16
-        && format.channels > 0
+        && matches!(format.channels, 1 | 2)
         && rate > 0
         && f64::from(rate) == format.sample_rate;
     if !known {
         let request = &audio.request_id;
-        eprintln!("greta-avatar: no sound for {request}: {format:?} is not signed 16 bit PCM");
+        eprintln!(
+            "greta-avatar: no sound for {request}: {format:?} is not signed 16 bit PCM in one or two channels"
+        );
         return None;
     }
     let channels = format.channels;

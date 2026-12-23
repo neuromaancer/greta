@@ -5,6 +5,7 @@ const Clock := preload("res://scripts/clock.gd")
 const Figure := preload("res://scripts/figure.gd")
 const Link := preload("res://scripts/link.gd")
 const Track := preload("res://scripts/track.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 ## Of the messages.
 const VERSION := 1
@@ -30,6 +31,7 @@ var _first_frame := -1
 var _fault := ""
 
 @onready var _figure: Figure = $Figure
+@onready var _voice: Voice = $Voice
 @onready var _camera: Camera3D = $Camera
 @onready var _says: Label = $Says
 
@@ -51,6 +53,7 @@ func _process(_delta: float) -> void:
 	for message in _link.poll(now):
 		_handle(message, now)
 	var time := _clock.time(now) if _clock.runs() else -INF
+	_voice.update(time)
 	_picture = _picture_due(time)
 	if _picture >= 0:
 		time = (_first_frame + _picture) * Track.FRAME
@@ -58,7 +61,7 @@ func _process(_delta: float) -> void:
 		_figure.set_bones(track.at(time))
 	_says.text = _waits_for()
 	if _log and _clock.runs():
-		_tell_log({time = time, bones = _figure.bones()})
+		_tell_log({now = now, time = time, heard = _voice.heard(), bones = _figure.bones()})
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -72,6 +75,7 @@ func _handle(message: Dictionary, now: float) -> void:
 			_clock.reset()
 			for track in _tracks:
 				track.clear()
+			_voice.clear()
 			if message.version != VERSION:
 				_fault = "greta-avatar speaks version %d, this window %d" % [message.version, VERSION]
 			else:
@@ -86,6 +90,10 @@ func _handle(message: Dictionary, now: float) -> void:
 				_clock.arrived(message.frame * Track.FRAME, now)
 				if _first_frame < 0:
 					_first_frame = message.frame
+		"sound":
+			_voice.add(message.request, message.start, message.rate, message.channels, message.pcm)
+		"stop":
+			_voice.stop(message.request)
 
 
 ## What the user reads while there is nothing to see.
