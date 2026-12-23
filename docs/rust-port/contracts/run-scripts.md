@@ -93,7 +93,7 @@ the launcher's stdout/stderr (or a `--log` file), Java's exit code as its own.
    Java's code; when Java exits by itself, the launcher exits too. Rust modules of later steps are started and stopped
    the same way.
 
-**Drops**: nothing; `run.sh` and `run.bat` stay until you retire them.
+**Drops**: nothing; `run.sh` and `run.bat` stay.
 
 ## Open questions / unverified
 

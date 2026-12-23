@@ -6,11 +6,13 @@ Date: 2026-12-20. Branch: `rust-port`.
 
 ## 1. Goal and fixed decisions
 
-**Overriding goal (maintainer, 2026-12-20): remove Java as completely as possible.** Where a choice is open,
-the option that removes Java sooner wins; the maintainer delegated those choices.
+**The Rust port is an alternative next to the Java, not its successor (maintainer, 2026-12-23).** Whoever starts Greta
+chooses one of the two. The Java modules and their configurations stay, are kept working, and nothing of them is removed
+or archived because of the port. This takes the place of the goal of 2026-12-20, "remove Java as completely as
+possible", which settled the choices that were open until then; those choices stand.
 
-A headless Rust core: **FML in, FAP/BAP frames and audio out**, replacing the Java modules one at a time. These
-decisions are taken; this plan does not revisit them.
+A headless Rust core: **FML in, FAP/BAP frames and audio out**, that does without the Java modules, ported one at a
+time. These decisions are taken; this plan does not revisit them.
 
 - **Scope.** No Swing window is ported. Python model inference stays Python (Sam VAP in TurnManagement,
   MODIFF / MODIFF_VQ). MaryTTS is out of scope.
@@ -109,7 +111,7 @@ decides, independent of the port).
 | `auxiliary/SocialParameters` | 5 | 787 | (compile dependency of ActiveMQ, EmotionML, Thrift) | **Keep Java**; port only if the Planner needs it (check in step 6's contract) | Not on the data path as far as checked (**unverified**) |
 | `auxiliary/EmotionML` | 5 | 269 | (compile dependency of ActiveMQ) | **Keep Java**, not ported | No supported config uses its modules |
 | `auxiliary/GretaFurhatInterface` | 4 | 1,811 | (compile dependency of AzureTTS, CereProc) | **Keep Java**, not ported | Furhat output is outside the headless core (Q15) |
-| `auxiliary/Thrift` | 2 | 9,385 | Thrift FAP/BAP/Audio senders, Command Receiver | **Keep Java** until the Godot renderer replaces Unity, then **Drop** with the Unity configs | Unity bridge only |
+| `auxiliary/Thrift` | 2 | 9,385 | Thrift FAP/BAP/Audio senders, Command Receiver | **Keep Java** with the Unity configs; not ported | Unity bridge only. The window in Godot (step 5) is the alternative without Unity |
 
 ### 3.2 Only the MODIFF_VQ config
 
@@ -122,8 +124,8 @@ with Java, which is unchanged.
 |---|---|---|
 | `auxiliary/MODIFF_VQ` | MODIFF_VQ | Keep Python model, Keep Java glue |
 | `auxiliary/TurnManagement` | TurnManagementModel | Keep Python (Sam VAP), Keep Java glue |
-| `auxiliary/TTS/CereProc` | CereProc | **Port** as the default TTS implementation of `greta-tts` (step 4); the Java module stays for this config |
-| `auxiliary/OgrePlayer` | Ogre Player | **`greta-avatar`** and the Godot client (step 5, 2026-12-23); the Java stays until step "Retirement" |
+| `auxiliary/TTS/CereProc` | CereProc | **Port** as the default TTS implementation of `greta-tts` (step 4); the Java module stays |
+| `auxiliary/OgrePlayer` | Ogre Player | **`greta-avatar`** and the Godot client (step 5, 2026-12-23); the Java stays |
 | `core/GestureAnimation`, `auxiliary/BVHMocap` | (libraries of the config) | Keep Java |
 | `auxiliary/DeepASR`, `LLM`, `MeaningMiner`, `Microphone`, `Microsaccade`, `OSC`, `OpenFaceFix`, `Incrementality` | DeepGram, MI Counselor RL, Microphone, Microsaccade, OpenFace2 reader, … | Keep Java |
 | `core/Interruptions` | (compile dependency of Incrementality) | Keep Java |
@@ -173,8 +175,7 @@ libclang on every build machine that enables the feature.
 **Launcher.** Replaces `run.sh`/`run.bat` and the remaining `.bat`/`cmd.exe` calls on the core's path: resolves the
 config alias, checks JDK 8 and uv, refuses to start when port 61613 already listens, starts
 `java -Dfile.encoding=UTF-8 -jar Modular.jar <config>` in `bin/` and the Rust modules, waits for readiness the way
-`tests/wait_greta.py` does, forwards logs, stops every child on exit. The shell scripts stay until the user
-retires them.
+`tests/wait_greta.py` does, forwards logs, stops every child on exit. The shell scripts stay.
 
 **Renderer** (changed 2026-12-23, `contracts/godot-renderer.md`). The Godot client never speaks STOMP. A program of its
 own, `greta-avatar`, subscribes to the FAP, BAP, audio and feedback topics, turns FAP and BAP into rotations, places and
@@ -228,11 +229,13 @@ before every commit; reference tests whenever what runs changes.
 | 2 | **`greta-launcher`** for the test path | `run.sh`/`run.bat` on the test path (scripts kept) | CI starts Greta with the launcher on Windows and Linux; the 16 reference tests pass; a second instance is refused while 61613 listens; every child stops on exit |
 | 3 | **`greta-tts`**: trait, replay and record in the `tests/tts/` format, and a worker binary speaking the AzureTTS stdin/stdout protocol | the Python worker, in replay mode only | Replay unit tests: for every entry of `tests/tts/`, same WAV bytes and events as the files. Then CI runs Greta with the Rust worker in replay mode: 16 reference tests pass with goldens and tolerances untouched. Needs a Java change to make the worker command configurable (Q3) |
 | 4 | **`greta-tts-cereproc-sys`** + CereProc implementation (feature `cereproc`), record and replay | none in CI | Builds with and without the feature; locally with the SDK: synthesis of the test sentences, phone timings compared with the Java CereProc module on the same text. CI: replay only. No CereProc golden exists yet (Q7) |
-| 5 | **Godot renderer**: `greta-avatar` (converter, mapping, TCP bridge), GDScript client, glTF character (parallel track, independent of 6–7) | Thrift/Unity, when the user decides | Bridge unit tests on fixtures; Godot plays `tests/play.py` output on Windows, Linux, macOS (manual check, recorded); frame timing within the ~100 ms buffer |
+| 5 | **Godot renderer**: `greta-avatar` (converter, mapping, TCP bridge), GDScript client, glTF character (parallel track, independent of 6–7) | none: Thrift and Unity stay | Bridge unit tests on fixtures; Godot plays `tests/play.py` output on Windows, Linux, macOS (manual check, recorded); frame timing within the ~100 ms buffer |
 | 6 | **Behavior Planner** (FML → BML), with the FML/intentions and signal/BML parts it needs | Behavior Planner | First a **loopback check with Java only**: Java Planner → `BMLSender` → `BMLReceiver` → Java Realizer must pass the 16 reference tests, or the BML cut point loses information and we stop (Q11). Then the Rust Planner side by side (its BML vs the Java BML on the same requests), then Rust Planner → Java Realizer passes the 16 reference tests |
 | 7 | **Realizer and performers** (BML → keyframes → FAP/BAP/audio/feedback), with LipModel, body animation and the MPEG4 frame output, as one unit because no keyframe cut point exists | Behavior Realizer, keyframe performers, Lip Model, Lip Blender, Simple AU Performer, the parts of MPEG4 Animatable on the output path | Sub-steps unit-tested against fixtures recorded from Java (how to record keyframes without changing Java behaviour: Q12). Side by side on shadow topics, then the 16 reference tests with the Rust core producing every frame |
 | 8 | **Headless core in Rust end to end** on the `minimal-headless-activemq` path | the remaining Java on that path (the broker per Q4) | 16 reference tests on Windows and Linux in CI, plus macOS for the Rust side; the Java configs still pass, for comparison |
-| 9 | Retirement | Java modules of the core, Thrift, Unity configs | User decision; `docs/attic.md` procedure, `tests/test_configs.py` |
+| 9 | The modules of the MODIFF_VQ configuration (Q6; until 2026-12-20 this row was "Retirement", which was dropped on 2026-12-23) | none: they stay | `contracts/modiff-vq-config.md`; by hand: `step-9-by-hand.md` |
+
+"Java replaced" names what the Rust part can stand in for in a running Greta. The Java itself stays (§1).
 
 Order rationale: the bus and its formats come first because every later comparison runs through them; the
 launcher and TTS replay make Rust part of the CI run early without touching Greta's behaviour; the Planner comes
@@ -353,7 +356,7 @@ archiving unused modules (§3.3), which is independent of the port.
 
 **Order changed 2026-12-20 (delegated, to remove Java sooner)**: 3 → 6 (Planner) → 7 (Realizer and performers)
 → 8 (core end to end in Rust, including what Modular does — loading a config and wiring the modules — and the broker,
-Q4) → 9 (the Java modules of the MODIFF_VQ config, Q6) → retirement of the Java. Steps 4 (CereProc: needs the SDK)
+Q4) → 9 (the Java modules of the MODIFF_VQ config, Q6). Steps 4 (CereProc: needs the SDK)
 and 5 (Godot: the character assets were found on 2026-12-23, Q5) run in parallel once their inputs exist. Each step still starts with
 its contracts and the maintainer's review.
 
