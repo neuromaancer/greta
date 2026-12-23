@@ -1215,3 +1215,36 @@ fn a_voice_that_fails_lets_the_hands_go_down() {
     published.extend(bench.play_until(15.0));
     assert_at_rest(&published);
 }
+
+/// The turn manager lets her nod when the user has just spoken, which is when her hands begin.
+#[test]
+fn a_nod_does_not_stop_the_hands() {
+    let hands = |nods: bool| {
+        let mut bench = suggesting();
+        bench.service.submit_early(ANSWER, suggestion());
+        bench.begin_next();
+        let mut published = bench.play_until(10.2);
+        let mut stands = Vec::new();
+        if nods {
+            published.extend(bench.nod());
+        }
+        for step in 0..60 {
+            published.extend(bench.play_until(10.2 + f64::from(step) * 0.04));
+            stands.push(arms(&published));
+        }
+        (stands, published)
+    };
+    let ((alone, still), (with_a_nod, nodding)) = (hands(false), hands(true));
+    // It is seen: the neck.
+    let necks = |messages: &[BusMessage]| -> Vec<Option<i32>> {
+        let frames = messages.iter().filter_map(|message| match message {
+            BusMessage::Bap { frames, .. } => Some(&frames[0].values),
+            _ => None,
+        });
+        frames.flat_map(|values| values[47..122].to_vec()).collect()
+    };
+    assert_ne!(necks(&still), necks(&nodding));
+    let apart = alone.iter().zip(&with_a_nod);
+    let apart = apart.flat_map(|(one, other)| one.iter().zip(other).map(|(a, b)| a.abs_diff(*b)));
+    assert_eq!(apart.max(), Some(0));
+}

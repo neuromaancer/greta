@@ -32,6 +32,8 @@ pub struct Body {
     waiting: BTreeMap<i32, (String, ParamFrame)>,
     /// The last frame in which a `replace` still takes the body from what it replaced.
     fading: i32,
+    /// The last frame of the arms that wait for the voice ([`Body::raise`]).
+    raised: i32,
     last_sent: i32,
     stands: Pose,
 }
@@ -43,6 +45,7 @@ impl Body {
             holds,
             waiting: BTreeMap::new(),
             fading: 0,
+            raised: 0,
             last_sent: 0,
             stands: Pose([0; BAPS]),
         }
@@ -54,7 +57,7 @@ impl Body {
         let start = realized.absolute_start;
         let frames = frames(&self.converter, &realized.keyframes, start);
         let frames = match realized.mode {
-            Mode::Blend | Mode::Append => self.over_a_fade(frames),
+            Mode::Blend | Mode::Append => self.over_a_way(frames),
             Mode::Replace(reaction) => match self.held(&frames, reaction) {
                 Some(pose) => self.interrupt(frames, &pose, reaction),
                 None => self.replace(frames, number_at(start)),
@@ -84,20 +87,21 @@ impl Body {
                     *value = value.or(*waiting);
                 }
             }
-            let raised = (request.to_string(), frame);
-            self.waiting.insert(raised.1.number, raised);
+            self.raised = frame.number;
+            self.waiting
+                .insert(frame.number, (request.to_string(), frame));
         }
     }
 
-    /// The frames of a request that comes while a `replace` still takes the body from what it replaced: they do not
-    /// stop the channels they do not set half way.
-    fn over_a_fade(&self, mut frames: Vec<ParamFrame>) -> Vec<ParamFrame> {
+    /// The frames of a request that comes while a `replace` still takes the body from what it replaced, or while the
+    /// arms wait for the voice: they do not stop the channels they do not set half way.
+    fn over_a_way(&self, mut frames: Vec<ParamFrame>) -> Vec<ParamFrame> {
         for frame in &mut frames {
-            if frame.number <= self.fading
-                && let Some((_, fading)) = self.waiting.get(&frame.number)
+            if frame.number <= self.fading.max(self.raised)
+                && let Some((_, waiting)) = self.waiting.get(&frame.number)
             {
-                for (value, fading) in frame.values.iter_mut().zip(&fading.values) {
-                    *value = value.or(*fading);
+                for (value, waiting) in frame.values.iter_mut().zip(&waiting.values) {
+                    *value = value.or(*waiting);
                 }
             }
         }
@@ -150,6 +154,7 @@ impl Body {
     /// set.
     fn stop(&mut self, start: i32) -> Old {
         let halfway = start <= self.fading;
+        self.raised = 0;
         let taken = self.waiting.split_off(&start);
         let mut stands = self.stands.clone();
         for (_, frame) in self.waiting.values() {
