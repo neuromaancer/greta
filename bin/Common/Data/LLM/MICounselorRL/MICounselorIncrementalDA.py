@@ -18,6 +18,7 @@ from utils_mistral_online import LOCAL_MODE, LOCAL_BASE_URL, LOCAL_MODEL, ONLINE
 from therapist_behavior_inference import get_therapist_intent
 from client_behavior_inference import get_client_intent
 from RL_client import RL_client
+from dialogue_acts import GREETING, announce
 import unicodedata
 import re
 
@@ -359,6 +360,7 @@ def ask(question,messages=None,messages_online=None,start_turns=False,n_change=0
     if question == "LAUNCHCONV":
         start_phrase = open(os.path.join(os.path.dirname(__file__), "prompts/" + language + "_start.txt"), "r").read()
         serv.send_message([start_phrase, ""])
+        announce(GREETING)
         print(start_phrase)
 
        # en = GoogleTranslator(source='fr', target='en').translate(text=start_phrase)
@@ -371,6 +373,7 @@ def ask(question,messages=None,messages_online=None,start_turns=False,n_change=0
             stop_phrase = open(os.path.join(os.path.dirname(__file__), "prompts/" + language + "_stop_good.txt"), "r").read()
         else:
             stop_phrase = open(os.path.join(os.path.dirname(__file__), "prompts/" + language + "_stop_bad.txt"), "r").read()
+        announce(GREETING)
         print(stop_phrase)
         #en = GoogleTranslator(source='fr', target='en').translate(text=stop_phrase)
         en = stop_phrase
@@ -381,6 +384,7 @@ def ask(question,messages=None,messages_online=None,start_turns=False,n_change=0
 
         stop_phrase = open(os.path.join(os.path.dirname(__file__), "prompts/" + language + "_stop_good.txt"), "r").read()
 
+        announce(GREETING)
         print(stop_phrase)
         #en = GoogleTranslator(source='fr', target='en').translate(text=stop_phrase)
         en = stop_phrase
@@ -560,6 +564,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
     
     serv_da.send_message([da, str(therapist_da), current_silence])
 
+    announce(str(therapist_da))
     for _attempt in range(2):
         try:
             _run_stream(client_online)
@@ -630,6 +635,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
             stop_phrase = open(os.path.join(os.path.dirname(__file__), "prompts/" + language + "_stop_bad.txt"), "r", encoding="utf-8").read()
             stop_phrase = clean_answer(stop_phrase)
         #serv.send_message([stop_phrase, context])
+        announce(GREETING)
         print(stop_phrase)
     else:
         stop_phrase=""
