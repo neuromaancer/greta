@@ -533,7 +533,7 @@ async fn an_act_moves_her_hands() {
     let text = "Vous pourriez commencer par un soir par semaine.";
     let camille = camille();
     let seed = (0..100).find(|&seed| {
-        let suggestion = meaning(first_sentence(text), ("performative", "suggest"));
+        let suggestion = meaning(first_sentence(text), ("performative", "suggest"), None);
         let (mut voice, mut draw) = (MadeUp::default(), RandomDraw::new(seed));
         let signals = plan(suggestion, &camille, VOICE, &mut voice, &mut draw).unwrap();
         let gestures = signals.iter().filter(|it| it.modality == Modality::Gesture);

@@ -527,16 +527,22 @@ fn accent_until(accent: &Intention, speech: &str) -> Result<String, FmlError> {
     Ok(marker.unwrap_or("end").to_string())
 }
 
-/// What the document of `LLMFrame.TextToFML` says (`:138-182`), without the document: a marker before each word (cut at
-/// each space) and one after the last, and one boundary over all of it. What a voice could take for a tag, or not read,
-/// is left out: Java loses a sentence with `<` or `&`.
-pub fn sentence(text: &str) -> Vec<Intention> {
+/// The words of a [`sentence`], each with a marker before it: `text` cut at each space. What a voice could take for a
+/// tag, or not read, is left out: Java loses a sentence with `<` or `&`.
+pub fn words(text: &str) -> Vec<String> {
     let unread = |c: char| matches!(c, '<' | '>') || c.is_control() && c != '\t';
     // Java's own signs for brackets (`Speech.java:405`).
     let text = text
         .replace(unread, " ")
         .replace("#!", " ")
         .replace("!#", " ");
+    let words = text.trim_end_matches(' ').split(' ');
+    words.map(String::from).collect()
+}
+
+/// What the document of `LLMFrame.TextToFML` says (`:138-182`), without the document: a marker before each of the
+/// [`words`] and one after the last, and one boundary over all of it.
+pub fn sentence(text: &str) -> Vec<Intention> {
     let kind = BoundaryKind::LL;
     let mark = |marker: usize| SpeechPart::Mark(format!("tm{marker}"));
     // Right after the first marker, where it starts.
@@ -546,7 +552,7 @@ pub fn sentence(text: &str) -> Vec<Intention> {
     };
     let mut parts = vec![SpeechPart::Text(" ".into()), mark(1), boundary];
     let mut marker = 1;
-    for word in text.trim_end_matches(' ').split(' ') {
+    for word in words(text) {
         add_text(&mut parts, &format!("{word} "));
         marker += 1;
         parts.push(mark(marker));
@@ -595,14 +601,20 @@ pub fn first_sentence(text: &str) -> Vec<Intention> {
     intentions
 }
 
-/// A [`sentence`], or a [`first_sentence`], that is for something: with one more intention of the lexicon, by its name and
-/// its type.
+/// A [`sentence`], or a [`first_sentence`], that is for something: with one more intention of the lexicon, by its name
+/// and its type, on the word with that number or on all of it.
 ///
-/// A performative moves the hands. They need about half a second to come up, and would jump if it began with the first
-/// word; they go down before the last word, as people's mostly do before a question ends (Holler, Kendrick, Levinson
-/// 2017), and after seven words at the latest. The others move the face and the head, which people do from the first word
-/// on.
-pub fn meaning(mut sentence: Vec<Intention>, (name, kind): (&str, &str)) -> Vec<Intention> {
+/// On a word, her hands are up when it begins, and stay for two more words at most.
+///
+/// A performative moves the hands too. They need about half a second to come up, and would jump if it began with the
+/// first word; they go down before the last word, as people's mostly do before a question ends (Holler, Kendrick,
+/// Levinson 2017), and after seven words at the latest. The others move the face and the head, which people do from the
+/// first word on.
+pub fn meaning(
+    mut sentence: Vec<Intention>,
+    (name, kind): (&str, &str),
+    word: Option<usize>,
+) -> Vec<Intention> {
     let boundary = sentence.iter().find(|one| one.name == "boundary");
     let last = boundary.and_then(|boundary| match &boundary.end {
         TimeRef::Sync { target, .. } => target.strip_prefix("s1:tm")?.parse::<usize>().ok(),
@@ -611,9 +623,10 @@ pub fn meaning(mut sentence: Vec<Intention>, (name, kind): (&str, &str)) -> Vec<
     let Some(last) = last else {
         return sentence;
     };
-    let (after, until) = match name {
-        "performative" => (0.5, last.saturating_sub(1).clamp(2, 8)),
-        _ => (0.0, last),
+    let (from, after, until) = match (word, name) {
+        (Some(word), _) => (word, 0.0, last.min(word + 3)),
+        (None, "performative") => (1, 0.5, last.saturating_sub(1).clamp(2, 8)),
+        (None, _) => (1, 0.0, last),
     };
     let at = |marker: usize, offset: f64| TimeRef::Sync {
         target: format!("s1:tm{marker}"),
@@ -623,7 +636,7 @@ pub fn meaning(mut sentence: Vec<Intention>, (name, kind): (&str, &str)) -> Vec<
         id: "i1".into(),
         name: name.into(),
         kind: kind.into(),
-        start: at(1, after),
+        start: at(from, after),
         end: at(until, 0.0),
         // How many movements the planner takes at once: the fewest, but all of a greeting's.
         importance: f64::from(u8::from(kind == "greet")),

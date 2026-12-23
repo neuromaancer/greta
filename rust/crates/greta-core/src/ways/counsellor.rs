@@ -2,7 +2,6 @@
 
 use super::acts::{ACTS, GREET, Meant, of_sentence};
 use crate::character::Language;
-use crate::draw::RandomDraw;
 
 /// Between two parts of a request.
 const SEPARATOR: &str = "#SEP#";
@@ -47,8 +46,8 @@ pub enum Answer {
     Sentence {
         first: bool,
         text: String,
-        /// What it is for, if that shows.
-        meant: Option<Meant>,
+        /// What it is for, if that shows, and the number of the word that shows it, if it is one.
+        meant: Option<(Meant, Option<usize>)>,
     },
     /// The answer is complete.
     End,
@@ -62,8 +61,8 @@ pub struct Counsellor {
     settings: Settings,
     /// Whether an answer is being written.
     answering: bool,
-    /// The draw for its statements, if sentences are to have a meaning.
-    acts: Option<RandomDraw>,
+    /// Whether its sentences are to have a meaning.
+    acts: bool,
     /// What the sentences of this answer are for, if the script has told it and the text does not decide.
     act: Option<Meant>,
     /// Whether she has greeted in this answer.
@@ -71,8 +70,8 @@ pub struct Counsellor {
 }
 
 impl Counsellor {
-    /// `acts`: the draw for its statements, if its sentences are to have a meaning.
-    pub fn new(language: Language, settings: Settings, acts: Option<RandomDraw>) -> Counsellor {
+    /// `acts`: whether its sentences are to have a meaning.
+    pub fn new(language: Language, settings: Settings, acts: bool) -> Counsellor {
         Counsellor {
             language,
             settings,
@@ -168,13 +167,15 @@ impl Counsellor {
         }
     }
 
-    fn meant(&mut self, text: &str) -> Option<Meant> {
-        let draw = self.acts.as_mut()?;
+    fn meant(&mut self, text: &str) -> Option<(Meant, Option<usize>)> {
+        if !self.acts {
+            return None;
+        }
         let act = self.act;
         if act == Some(GREET) {
             (self.act, self.greeted) = (None, true);
         }
-        of_sentence(act, text, draw)
+        of_sentence(act, self.language, text)
     }
 
     /// The script has ended, or its answer: none is being written any more. Whether there was one.

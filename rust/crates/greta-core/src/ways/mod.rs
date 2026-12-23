@@ -10,6 +10,7 @@ pub mod openface;
 pub mod saccades;
 pub mod script;
 pub mod turns;
+pub mod words;
 
 use std::io::Write;
 use std::path::Path;
@@ -101,7 +102,6 @@ pub const COUNSELLOR: &str = "counsellor";
 pub const DEEPGRAM: &str = "DeepGram";
 /// They draw for themselves by this name.
 const MICROSACCADES: &str = "microsaccades";
-const DIALOGUE_ACTS: &str = "dialogue acts";
 /// The commands of a client.
 const CONVERSATION: &str = "conversation";
 
@@ -151,8 +151,7 @@ impl Ways {
             });
         }
         if let Some(asked) = &asked.counsellor {
-            let acts = asked.acts.then(|| draw.apart(DIALOGUE_ACTS));
-            let answers = Answers::open(asked, bin, language, acts, ways.tell.clone()).await;
+            let answers = Answers::open(asked, bin, language, ways.tell.clone()).await;
             ways.counsellor = Some(answers.map_err(|why| format!("{COUNSELLOR}: {why}"))?);
         }
         if let Some(asked) = &asked.deepgram {
@@ -340,7 +339,6 @@ impl Answers {
         asked: &options::Counsellor,
         bin: &Path,
         language: Language,
-        acts: Option<RandomDraw>,
         tell: UnboundedSender<Event>,
     ) -> Result<Answers, String> {
         const SCRIPT: &str = "LLM/MICounselorRL/MICounselorIncrementalDA.py";
@@ -349,7 +347,7 @@ impl Answers {
             .map_err(|why| format!("{}: {why}", end.display()))?;
         let python = python("GRETA_COUNSELLOR", SCRIPT, bin);
         // Always, since what the script tells without being read here would be spoken.
-        let told = if acts.is_some() { "1" } else { "0" };
+        let told = if asked.acts { "1" } else { "0" };
         let program = move |port| {
             let mut program = python(port)?;
             program
@@ -360,7 +358,7 @@ impl Answers {
         let tell = move |did| drop(tell.send(Event::Counsellor(did)));
         Ok(Answers {
             script: Script::open(COUNSELLOR, asked.port, program, tell).await?,
-            counsellor: Counsellor::new(language, asked.settings.clone(), acts),
+            counsellor: Counsellor::new(language, asked.settings.clone(), asked.acts),
             end,
         })
     }
@@ -375,8 +373,8 @@ impl Answers {
                         true => (Mode::Replace(Reaction::None), fml::first_sentence(&text)),
                         false => (Mode::Append, fml::sentence(&text)),
                     };
-                    if let Some(meant) = meant {
-                        sentence = fml::meaning(sentence, meant);
+                    if let Some((meant, word)) = meant {
+                        sentence = fml::meaning(sentence, meant, word);
                     }
                     service.submit("fml_mistral_midSentence", mode, sentence);
                 }
