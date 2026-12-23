@@ -9,8 +9,10 @@ license.workspace = true
 [dependencies]
 greta-bus = { path = "../greta-bus" }
 greta-tts = { path = "../greta-tts" }
+futures.workspace = true
 roxmltree.workspace = true
 tokio.workspace = true
+zeromq.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

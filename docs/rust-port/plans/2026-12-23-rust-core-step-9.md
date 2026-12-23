@@ -275,15 +275,15 @@ impl Relay { pub fn start(from: &str, to: &[String]) -> Relay; }
   only while it is connected. One line on the output when it comes or leaves, one for the first message that cannot be
   read, not one per message.
 
-- [ ] **Step 1:** Look at the crate's repository for its last release and open faults of `SUB`; put it into the
+- [x] **Step 1:** Look at the crate's repository for its last release and open faults of `SUB`; put it into the
   workspace with the date of the check. Note how many crates it adds, and that the build works on all three systems.
-- [ ] **Step 2:** Session `openface`: Java's reader and relay with a header and 50 frames (columns in another order, one
+- [x] **Step 2:** Session `openface`: Java's reader and relay with a header and 50 frames (columns in another order, one
   frame without success, values such as 0.0002 and 12345678.9) → lines.
-- [ ] **Step 3:** Tests: `frames_give_javas_lines` (28 numbers each, equal as numbers);
+- [x] **Step 3:** Tests: `frames_give_javas_lines` (28 numbers each, equal as numbers);
   `data_before_a_header_is_told_once`; `a_new_header_counts`; with a `PubSocket` of the crate:
   `every_model_gets_every_line` (two targets); `a_model_that_comes_late_gets_the_next_line`;
   `a_model_that_leaves_can_come_back`; `a_slow_model_holds_up_nobody`; `a_publisher_that_comes_late_is_found`.
-- [ ] **Step 4:** Implement. Once by hand, a publisher made with libzmq, which OpenFace uses (`uv run --with pyzmq`).
+- [x] **Step 4:** Implement. Once by hand, a publisher made with libzmq, which OpenFace uses (`uv run --with pyzmq`).
   Commit `feat(greta-core): OpenFace is passed on to any number of models`, push.
 
 ### Task 6: The turn manager

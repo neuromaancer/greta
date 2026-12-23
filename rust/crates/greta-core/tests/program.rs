@@ -11,9 +11,10 @@ use greta_bus::client::BusClient;
 use greta_bus::messages::{BusMessage, FeedbackKind, Topics};
 use greta_bus::requests::{RequestId, fml_request};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
-use tokio::net::TcpStream;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::process::{Child, ChildStdout, Command};
 use tokio::time::timeout;
+use zeromq::{PubSocket, Socket, SocketSend};
 
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -55,8 +56,11 @@ impl Core {
             .unwrap()
     }
 
-    /// Reads on until it says `line`.
+    /// Reads on until it says `line`, unless it was said before it was ready.
     async fn says(&mut self, line: &str) {
+        if self.before.iter().any(|said| said == line) {
+            return;
+        }
         let said = async {
             while let Some(said) = self.output.next_line().await.unwrap() {
                 if said == line {
@@ -211,6 +215,34 @@ async fn a_model_moves_the_face() {
     drop(model);
     core.says("greta-core: MODIFF_VQ: the connection has ended")
         .await;
+}
+
+/// From OpenFace to a model, through the program.
+#[tokio::test]
+async fn openface_reaches_a_model() {
+    let mut openface = PubSocket::new();
+    let from = openface.bind("tcp://127.0.0.1:0").await.unwrap();
+    let from = from.to_string().replace("tcp://", "");
+    let model = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let to = model.local_addr().unwrap().to_string();
+    let options = [&format!("--openface={from}"), "--pass-on", &to];
+    let mut core = start_with(&[RECORDED], &options).await;
+    let (model, _) = timeout(PATIENCE, model.accept()).await.unwrap().unwrap();
+    let mut model = BufReader::new(model).lines();
+    let line = async {
+        loop {
+            for message in ["HEADER:timestamp,AU01_r", "DATA:1.5,2.5"] {
+                openface.send(message.into()).await.unwrap();
+            }
+            let wait = Duration::from_millis(20);
+            if let Ok(line) = timeout(wait, model.next_line()).await {
+                return line.unwrap().unwrap();
+            }
+        }
+    };
+    let line = timeout(PATIENCE, line).await.expect("no line");
+    assert!(line.starts_with("1.5,0.5,0,"), "{line}");
+    core.says("greta-core: OpenFace: connected").await;
 }
 
 #[tokio::test]

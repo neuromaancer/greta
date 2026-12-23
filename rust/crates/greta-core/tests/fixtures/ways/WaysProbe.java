@@ -1,4 +1,5 @@
 import greta.auxiliary.modiff_vq.MODIFF_VQFrame;
+import greta.auxiliary.openface2.util.OpenFaceFrame;
 import greta.core.animation.mpeg4.fap.FAPFrame;
 import greta.core.animation.mpeg4.fap.FAPFramePerformer;
 import greta.core.animation.mpeg4.fap.FAPType;
@@ -28,7 +29,12 @@ import greta.core.util.time.TimeMarker;
 import greta.core.util.time.Timer;
 import greta.core.util.xml.XML;
 import greta.core.util.xml.XMLTree;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.lang.reflect.Method;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -48,6 +54,7 @@ import javax.swing.JCheckBox;
  *                                      heads, but for those that it draws itself
  *   WaysProbe modiff LINES OUT         the faces that the module of MODIFF_VQ makes of each line of a model
  *   WaysProbe blend OUT                pairs of faces, and what the Face Blender makes of them
+ *   WaysProbe openface MESSAGES OUT    the lines that a model gets for the messages of OpenFace
  *   WaysProbe chain LINES LIST OUT     as FaceProbe stream, with a model's lines (frame, tab, line) in the Face Blender
  */
 public class WaysProbe {
@@ -289,6 +296,8 @@ public class WaysProbe {
                     new Model(Files.readAllLines(Paths.get(args[1]), StandardCharsets.UTF_8)));
             FaceProbe.write(args[3] + ".keys", FaceProbe.keys);
             FaceProbe.write(args[3] + ".fap", FaceProbe.fap);
+        } else if (args[0].equals("openface")) {
+            openFace(Files.readAllLines(Paths.get(args[1]), StandardCharsets.UTF_8), args[2]);
         } else {
             return false;
         }
@@ -299,6 +308,30 @@ public class WaysProbe {
     static double time(TimeMarker marker) {
         BodyProbe.check(marker.concretizeByReferences(), marker + ": no time of its own");
         return marker.getValue();
+    }
+
+    /** What OpenFaceOutputStreamZeroMQReader.processLine does with a message, without its socket and its window. */
+    static void openFace(List<String> messages, String out) throws Exception {
+        List<String> lines = new ArrayList<>();
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("localhost"))) {
+            OpenFaceFrame.connectToRealTimeGreta("localhost", server.getLocalPort());
+            try (Socket model = server.accept();
+                    BufferedReader in = new BufferedReader(new InputStreamReader(model.getInputStream()))) {
+                while (!OpenFaceFrame.isRealTimeGretaEnabled()) {
+                    Thread.sleep(1);
+                }
+                OpenFaceFrame frame = new OpenFaceFrame();
+                for (String message : messages) {
+                    if (message.startsWith("HEADER:")) {
+                        OpenFaceFrame.readHeader(message.substring(7));
+                    } else {
+                        frame.readDataLine(message.substring(5));
+                        lines.add(in.readLine());
+                    }
+                }
+            }
+        }
+        Files.write(Paths.get(out), (String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8));
     }
 
     public static void main(String[] args) {

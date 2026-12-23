@@ -23,7 +23,11 @@ usage: greta-core [--greta <checkout>] [--character <file>] [--port 61613] [--li
 
 The ways in, each off unless it is asked for:
   --modiff-vq[=5561]  the listening face of the model MODIFF_VQ, which connects to this port
-      --units 1,2,4   only these action units of it (default: all 17)";
+      --units 1,2,4   only these action units of it (default: all 17)
+  --openface[=localhost:5000]
+                      what OpenFace sees, for the models that listen
+      --pass-on <host:port>
+                      where such a model waits for it, once for each of them (default: localhost:5963)";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
@@ -40,6 +44,7 @@ pub struct Options {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Asked {
     pub modiff_vq: Option<ModiffVq>,
+    pub openface: Option<OpenFace>,
 }
 
 /// The listening face of MODIFF_VQ.
@@ -60,6 +65,13 @@ pub enum Place {
     Shadow { host: String },
 }
 
+/// What OpenFace sees, passed on to the models that listen. Each place is `host:port`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenFace {
+    pub from: String,
+    pub to: Vec<String>,
+}
+
 impl Options {
     /// The options in `args`, without the program's name.
     pub fn read(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
@@ -74,6 +86,7 @@ impl Options {
         };
         let (mut shadow, mut host, mut listen) = (false, None, None);
         let (mut modiff_vq, mut units) = (None, None);
+        let (mut openface, mut pass_on) = (None, Vec::new());
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or(format!("{arg} needs a value"));
             let bad = |text: &str| format!("bad {arg} {text:?}");
@@ -91,15 +104,36 @@ impl Options {
                 "--shadow" => shadow = true,
                 "--host" => host = Some(value()?),
                 "--units" => units = Some(read_units(&value()?)?),
-                _ => match arg.split_once('=').unwrap_or((&arg, "5561")) {
-                    ("--modiff-vq", port) => {
-                        let port = port.parse();
-                        modiff_vq = Some(port.map_err(|_| format!("bad argument {arg:?}"))?);
+                "--pass-on" => {
+                    let text = value()?;
+                    pass_on.push(read_place(&text).ok_or_else(|| bad(&text))?);
+                }
+                _ => {
+                    let (way, place) = match arg.split_once('=') {
+                        Some((way, place)) => (way, Some(place)),
+                        None => (&*arg, None),
+                    };
+                    let bad = || format!("bad argument {arg:?}");
+                    match way {
+                        "--modiff-vq" => {
+                            let port = place.unwrap_or("5561").parse();
+                            modiff_vq = Some(port.map_err(|_| bad())?);
+                        }
+                        "--openface" => {
+                            let from = read_place(place.unwrap_or("localhost:5000"));
+                            openface = Some(from.ok_or_else(bad)?);
+                        }
+                        _ => return Err(format!("unknown argument {arg:?}")),
                     }
-                    _ => return Err(format!("unknown argument {arg:?}")),
-                },
+                }
             }
         }
+        if pass_on.is_empty() {
+            pass_on.push("localhost:5963".into());
+        } else if openface.is_none() {
+            return Err("--pass-on goes with --openface".into());
+        }
+        options.ways.openface = openface.map(|from| OpenFace { from, to: pass_on });
         options.ways.modiff_vq = match (modiff_vq, units) {
             (Some(port), units) => Some(ModiffVq {
                 port,
@@ -108,8 +142,14 @@ impl Options {
             (None, Some(_)) => return Err("--units goes with --modiff-vq".into()),
             (None, None) => None,
         };
-        if shadow && modiff_vq.is_some() {
-            return Err("--modiff-vq does not go with --shadow".into());
+        let asked = &options.ways;
+        for (way, asked) in [
+            ("--modiff-vq", asked.modiff_vq.is_some()),
+            ("--openface", asked.openface.is_some()),
+        ] {
+            if shadow && asked {
+                return Err(format!("{way} does not go with --shadow"));
+            }
         }
         options.place = match (shadow, host, listen) {
             (false, None, listen) => Place::Alone {
@@ -123,6 +163,13 @@ impl Options {
         };
         Ok(options)
     }
+}
+
+/// `host:port`.
+fn read_place(text: &str) -> Option<String> {
+    let (host, port) = text.rsplit_once(':')?;
+    let port: u16 = port.parse().ok()?;
+    (!host.is_empty() && port != 0).then(|| text.to_string())
 }
 
 /// Action units of MODIFF_VQ, with commas.
@@ -199,6 +246,25 @@ mod tests {
     }
 
     #[test]
+    fn openface_is_passed_on_to_any_number_of_models() {
+        let relay = |args: &[&str]| read(args).unwrap().ways.openface.unwrap();
+        let expected = |from: &str, to: &[&str]| OpenFace {
+            from: from.into(),
+            to: to.iter().map(|to| to.to_string()).collect(),
+        };
+        let javas = expected("localhost:5000", &["localhost:5963"]);
+        assert_eq!(relay(&["--openface"]), javas);
+        let args = [
+            "--pass-on",
+            "a:1",
+            "--openface=cam.lan:7",
+            "--pass-on",
+            "[::1]:2",
+        ];
+        assert_eq!(relay(&args), expected("cam.lan:7", &["a:1", "[::1]:2"]));
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         for (args, why) in [
             (&["--port", "x"][..], "\"x\""),
@@ -218,9 +284,17 @@ mod tests {
             (&["--units", "1"], "--units goes with --modiff-vq"),
             (&["--modiff-vq", "--units", "1,3"], "\"1,3\""),
             (&["--modiff-vq", "--units", ""], "\"\""),
+            (&["--openface=5000"], "\"--openface=5000\""),
+            (&["--openface=a:0"], "\"--openface=a:0\""),
+            (&["--openface", "--pass-on", ":1"], "\":1\""),
+            (&["--pass-on", "a:1"], "--pass-on goes with --openface"),
             (
                 &["--shadow", "--modiff-vq"],
                 "--modiff-vq does not go with --shadow",
+            ),
+            (
+                &["--shadow", "--openface"],
+                "--openface does not go with --shadow",
             ),
         ] {
             let error = read(args).unwrap_err();

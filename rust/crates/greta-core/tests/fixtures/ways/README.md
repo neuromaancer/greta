@@ -53,3 +53,11 @@ The module of MODIFF_VQ (`MODIFF_VQFrame`, every box ticked, no port opened), it
   lines over a smile (`joy`) and, a second later, `07-2`; the model begins 0.8 s before the smile and is silent before
   the sentence is over. Java's two blenders, each with a thread and a clock of its own, tick here one after the other,
   so that both see the same frame.
+
+## OpenFace
+
+- `openface.messages`: a header and 25 frames, twice, the second header with its columns in another order; made up by
+  `record.py` in the form that Greta reads, since there is no OpenFace on this machine. One frame is not successful,
+  some numbers have many digits or an exponent.
+- `openface.lines`: the line that `OpenFaceFrame` sends to a model for each of the 50 frames (contract
+  `openface-reader.md`).

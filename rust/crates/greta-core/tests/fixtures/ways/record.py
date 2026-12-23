@@ -94,6 +94,42 @@ def odd(lines: list[str]) -> list[str]:
     return [",".join(line) for line in fields]
 
 
+GAZE = [f"gaze_{eye}_{axis}" for eye in (0, 1) for axis in "xyz"]
+POSE = [f"pose_{kind}{axis}" for kind in "TR" for axis in "xyz"]
+RATED = [1, 2, 4, 5, 6, 7, 9, 10, 12, 14, 15, 17, 20, 23, 25, 26, 45]
+
+
+def openface() -> list[str]:
+    """Messages in the form that Greta reads: a header, frames 40 ms apart, and halfway a header in another order. One
+    frame is not successful; some numbers have many digits, or are written in another way."""
+    draw = random.Random(3)
+    names = ["frame", "face_id", "timestamp", "confidence", "success", *GAZE]
+    names += ["gaze_angle_x", "gaze_angle_y", *POSE]
+    names += [f"AU{unit:02d}_r" for unit in RATED]
+    names += [f"AU{unit:02d}_c" for unit in [*RATED, 28]]
+    messages = []
+    for i in range(50):
+        if i % 25 == 0:
+            if i:
+                draw.shuffle(names)
+            messages.append("HEADER:" + ", ".join(names))
+        values = {name: f"{draw.uniform(-1, 1):.3f}" for name in names}
+        values.update({name: f"{draw.uniform(-90, 700):.1f}" for name in POSE[:3]})
+        values.update(
+            {f"AU{unit:02d}_r": f"{draw.uniform(0, 5):.2f}" for unit in RATED}
+        )
+        values.update({name: "1" for name in names if name.endswith("_c")})
+        values |= {"frame": str(i + 1), "face_id": "0", "timestamp": f"{i * 0.04:.3f}"}
+        values |= {"confidence": "0.98", "success": "0" if i == 7 else "1"}
+        if i == 10:
+            values |= {"gaze_angle_x": "0.0002", "pose_Tz": "12345678.9"}
+        if i == 11:
+            values |= {"gaze_angle_y": "-4e-05", "pose_Tx": "1E7", "AU01_r": "0"}
+        separator = "," if i in (12, 40) else ", "
+        messages.append("DATA:" + separator.join(values[name] for name in names))
+    return messages
+
+
 def written(name: str, lines: list[str]) -> str:
     path = HERE / name
     text = "".join(f"{line}\n" for line in lines)
@@ -206,6 +242,12 @@ def record(chosen: list[str]) -> None:
             str(HERE / "modiff.fap"),
         )
         parts["blend"] = lambda: probe("blend", str(HERE / "blend.tsv"))
+
+        parts["openface"] = lambda: probe(
+            "openface",
+            written("openface.messages", openface()),
+            str(HERE / "openface.lines"),
+        )
 
         def run_chain() -> None:
             lines, requests = chain(tmp)

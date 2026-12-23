@@ -86,6 +86,7 @@ PowerShell: `$env:GRETA_TTS_REPLAY = "tests/tts"; rust\target\release\greta-core
 The Python programs of this configuration stay as they are; each option replaces a window of Java's. The core says on its output which port is open, and when a program connects and leaves. A program can leave and come back. What each part does: `docs/rust-port/contracts/modiff-vq-config.md`. Nothing displays the agent yet: her frames and her voice are on the topics.
 
 - **A listening face**: `greta-core --modiff-vq --character Common/Data/characters/Lena.ini`, then the model, which connects to port 5561: `python RealTimePipeVQ.py` in `bin/Common/Data/MODIFFVQ`, in the environment of `env/greta_modiff_vqvae.yml`. `--units 1,2,4` takes only these action units, like the boxes of the window; `--modiff-vq=7000` another port (the model: `--greta_out_port 7000`).
+- **What the camera sees**: `--openface` reads OpenFace at `localhost:5000` (`--openface=<host:port>` for another place; on macOS the system itself holds port 5000) and passes it on to the model at `localhost:5963`. MODIFF_VQ and Sam VAP both want that port: start one of them on another one (`RealTimePipeVQ.py --greta_in_port 5964`) and name both, `--openface --pass-on localhost:5963 --pass-on localhost:5964`. OpenFace and the models can start in any order. Start the core before OpenFace if OpenFace names its columns only once.
 
 ## AzureTTS
 

@@ -61,7 +61,8 @@ The columns of the last header. No random draw. The window starts other programs
 
 ## Observed by
 
-Nothing in `tests/golden`. To be recorded from Java by a script: `DATA` lines → lines passed on.
+Nothing in `tests/golden`. Recorded from Java by a script, messages → lines passed on: `openface` of
+`rust/crates/greta-core/tests/fixtures/ways/`.
 
 ## Known bugs, and what the port does (proposed)
 
@@ -78,8 +79,22 @@ ports 5560 and 50150 (`W:878-974`), and the start of `bat_run_modiff_vq.bat`.
 ## Dependency
 
 ZeroMQ. On 2026-12-22 `cargo search` and `cargo info` give `zeromq` 0.7.0 (written in Rust, MIT, wants Rust 1.89) and
-`zmq` 0.10.0 (a binding to the C library, MIT or Apache-2.0). Proposed: `zeromq`, no C library to install. Its
-maintenance and how it behaves with OpenFace's publisher are checked in the task that adds it.
+`zmq` 0.10.0 (a binding to the C library, MIT or Apache-2.0). Taken: `zeromq`, no C library to install.
+Checked on 2026-12-23: last release 2026-10-27, last change 2026-12-08, no open fault that matters to a subscriber. A
+publisher made with libzmq (`pyzmq`), as OpenFace's is: read, and found again after it was closed for 3 s.
+
+## Rust core: result (2026-12-23)
+
+`ways/openface.rs` gives the 28 numbers of Java for the 50 recorded frames, equal as numbers (`tests/ways_openface.rs`).
+From a libzmq publisher at 25 frames a second to a model: in order, without a gap, 0.6 ms later in the middle and 1.5 ms
+at most.
+
+- A message that cannot be read (no header yet, too few values, `nan`) is skipped, with one line on the output until
+  the next header. In Java a value that is no number ends the reading for good.
+- A column that OpenFace does not send is 0, as in Java.
+- For a model that reads too slowly 64 lines wait, beside those that the system holds for the connection; then the
+  oldest ones are lost. The others get theirs in time.
+- What was gone before the core connected is lost, as in Java: 6 frames of a publisher that was there already.
 
 ## Open questions / unverified
 

@@ -3,6 +3,7 @@
 
 pub mod modiff;
 pub mod net;
+pub mod openface;
 
 use std::io::Write;
 
@@ -13,6 +14,7 @@ use crate::options::{Asked, ModiffVq};
 use crate::service::Service;
 use modiff::Listening;
 use net::{Port, Reach, Said};
+use openface::Relay;
 
 /// Something that happened at a way in.
 #[derive(Debug)]
@@ -26,6 +28,7 @@ pub struct Ways {
     tell: UnboundedSender<Event>,
     events: UnboundedReceiver<Event>,
     model: Option<Model>,
+    _openface: Option<Relay>,
 }
 
 /// MODIFF_VQ.
@@ -46,6 +49,7 @@ impl Ways {
             tell,
             events,
             model: None,
+            _openface: None,
         };
         if let Some(ModiffVq { port, units }) = &asked.modiff_vq {
             ways.model = Some(Model {
@@ -54,6 +58,9 @@ impl Ways {
                 skipped: false,
             });
         }
+        // Last, since what is open by now is closed again when another one cannot be had.
+        let openface = asked.openface.as_ref();
+        ways._openface = openface.map(|asked| Relay::start(&asked.from, &asked.to));
         Ok(ways)
     }
 
