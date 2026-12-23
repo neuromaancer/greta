@@ -30,6 +30,12 @@ Step 3 (TTS), reviewed 2026-12-20 (choice delegated by the maintainer):
 | AzureTTS Python worker (`azuretts_server.py`) | [azuretts-worker.md](azuretts-worker.md) (also what the Rust worker keeps, adds, drops) |
 | AzureTTS (Java module, worker side) | [azuretts.md](azuretts.md) (also the proposed `GRETA_TTS_WORKER` change) |
 
+Step 4 (CereProc) — written on 2026-12-23, the maintainer's review is open:
+
+| Module | Contract |
+|---|---|
+| CereProc | [cereproc.md](cereproc.md) (also who speaks, the pretend engine, and the result) |
+
 Fix outside the step order (2026-12-20, approved by the maintainer):
 
 | Module | Contract |

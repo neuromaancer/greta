@@ -1,7 +1,16 @@
 [package]
 name = "greta-tts-cereproc-sys"
-description = "FFI bindings to the proprietary CereVoice SDK (not included; path from the environment)."
+description = "CereProc's proprietary library (not included), called through its functions for Java."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
+
+[dependencies]
+jni-sys.workspace = true
+libloading.workspace = true
+
+# What the tests load instead of the real library.
+[[example]]
+name = "pretend_engine"
+crate-type = ["cdylib"]
