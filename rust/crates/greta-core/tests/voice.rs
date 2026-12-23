@@ -1,4 +1,4 @@
-//! Who speaks, by the environment and what there is (contract `cereproc.md`, "Who speaks").
+//! Who speaks, by the environment and what there is.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

@@ -1,4 +1,4 @@
-//! The face of a model under that of a request (`FaceBlender.blend`, contract `face-blender.md`).
+//! The face of a model under that of a request (`FaceBlender.blend`).
 
 use super::units::Fap;
 

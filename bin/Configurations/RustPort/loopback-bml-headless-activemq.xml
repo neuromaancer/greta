@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?><modulated>
-<!-- Rust port, step 6: minimal-headless-activemq with the Behavior Planner and the Behavior Realizer joined through
-     the bus (ActiveMQ BML Sender -> topic greta.loopback.BML -> ActiveMQ BML Receiver) instead of directly. Java only:
-     checks that the BML cut point loses nothing the reference tests see. See docs/rust-port/plan.md, step 6. -->
+<!-- For the Rust port: minimal-headless-activemq with the Behavior Planner and the Behavior Realizer joined through
+     the bus (ActiveMQ BML Sender -> topic greta.loopback.BML -> ActiveMQ BML Receiver) instead of directly. Java only.
+     rust/crates/greta-core/tests/fixtures/record.py reads the Planner's choices there. That BML loses the laugh of 10 and
+     the names of gazes, so the reference tests 07 and 10 do not pass with this configuration. -->
     <elements>
         <element h="50.0" id="Ini Manager - 1544700691170-189" module="Ini Manager" name="Ini Manager" w="80.0" x="80.0" y="30.0">
             <parameter name="file" value="Configurations/Minimal/deterministic.ini"/>

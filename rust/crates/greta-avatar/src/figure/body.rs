@@ -58,7 +58,8 @@ const SIDE: [(&str, &[&str]); 25] = [
 ];
 
 /// Main bone, the bone that takes a share of its turn about Y, the share, and on which side of the main bone it lies.
-/// Java also names `LegRoll` for the foot, but the ankle has only two axes and the roll never moves (known bug 2).
+/// Java also names `LegRoll` for the foot, but the ankle has only two axes and the roll never moves (a known bug of
+/// Java's).
 const ROLLS: [(&str, &str, f64, Lies); 3] = [
     ("UpLeg", "UpLegRoll", 0.5, Lies::Below),
     ("Arm", "ArmRoll", 0.5, Lies::Below),

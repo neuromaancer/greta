@@ -1,5 +1,5 @@
 extends Node3D
-## The agent's window. greta-avatar says how she stands; here she is drawn (README.md).
+## The agent's window. greta-avatar says how she stands; here she is drawn (rust/README.md).
 
 const Clock := preload("res://scripts/clock.gd")
 const Figure := preload("res://scripts/figure.gd")

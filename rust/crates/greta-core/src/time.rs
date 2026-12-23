@@ -17,7 +17,7 @@ impl TimeRef {
     /// Reads a synch point the way `SynchPoint.parse` does (`SynchPoint.java:207-279`): the target name is the run
     /// that starts at the first letter (with the digits glued before it) and ends at the last letter (with the digits
     /// glued after it); every number around it is summed into the offset. `"s1:tm4+0.5"` → `s1:tm4` + 0.5, `"0.0"` →
-    /// 0. Time constraints (`before(`, `after(`, `around(`, `at(`) and parentheses are not supported in stage 1.
+    /// 0. Time constraints (`before(`, `after(`, `around(`, `at(`) and parentheses are not supported.
     pub fn parse(text: &str) -> Result<TimeRef, FmlError> {
         if text.contains(['(', ')']) {
             return Err(FmlError::Unsupported(format!(

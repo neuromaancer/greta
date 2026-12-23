@@ -1,5 +1,5 @@
-//! What the AzureTTS worker does to the SSML it receives (docs/rust-port/contracts/azuretts-worker.md,
-//! "Processing of one request"), reproduced exactly so that the keys of `tests/tts/` keep working.
+//! What the AzureTTS worker does to the SSML it receives, reproduced exactly so that the keys of `tests/tts/` keep
+//! working.
 
 use sha2::{Digest, Sha256};
 

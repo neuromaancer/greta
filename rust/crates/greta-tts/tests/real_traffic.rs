@@ -1,4 +1,4 @@
-//! greta-tts on the real AzureTTS.java traffic (tests/fixtures/, see its README) and the recordings of tests/tts/.
+//! greta-tts on the real AzureTTS.java traffic (tests/fixtures/record.py) and the recordings of tests/tts/.
 
 use std::io::Cursor;
 use std::path::PathBuf;

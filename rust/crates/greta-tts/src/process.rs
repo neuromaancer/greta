@@ -1,5 +1,5 @@
-//! The speech worker as a child process: the other end of [`crate::worker::run`], driven as `AzureTTS.java` does
-//! (contract `azuretts.md`, "Worker lifecycle"), with limits where Java waits for ever.
+//! The speech worker as a child process: the other end of [`crate::worker::run`], driven as `AzureTTS.java` does, with
+//! limits where Java waits for ever.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;

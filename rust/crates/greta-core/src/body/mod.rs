@@ -1,5 +1,5 @@
-//! The body: from the head, torso and hand keyframes of a request to its BAP frames
-//! (`docs/rust-port/contracts/animation-keyframe-performer.md`), each given out when its time comes.
+//! The body: from the head, torso and hand keyframes of a request to its BAP frames, each given out when its time
+//! comes.
 
 pub mod compose;
 pub mod data;
@@ -82,7 +82,7 @@ impl Body {
     }
 
     /// The frame that HALT and OVERLAP hold: the one waiting under the number of the second new one. Without it they
-    /// are a plain `replace`, where Java throws (known bug 5 of the contract).
+    /// are a plain `replace`, where Java throws (a known bug of Java's).
     fn held(&self, frames: &[ParamFrame], reaction: Reaction) -> Option<ParamFrame> {
         if reaction == Reaction::None {
             return None;

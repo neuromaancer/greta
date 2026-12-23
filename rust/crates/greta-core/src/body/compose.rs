@@ -1,5 +1,4 @@
-//! What a request with `composition="replace"` does to the frames of those before it (`BodyAnimationBapBlender`,
-//! `docs/rust-port/contracts/cancel-and-composition.md`).
+//! What a request with `composition="replace"` does to the frames of those before it (`BodyAnimationBapBlender`).
 
 use std::collections::BTreeMap;
 

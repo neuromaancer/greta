@@ -134,7 +134,7 @@ fn references_resolve_in_dependency_order() {
     );
 }
 
-/// Observed (`behavior-planner.md`): the boundary is not shifted; it starts at the marker its start names.
+/// Observed: the boundary is not shifted; it starts at the marker its start names.
 #[test]
 fn boundary_starts_at_its_tm() {
     let mut s1 = speech("s1", TimeRef::Value(0.0), &["tm1", "tm4"]);

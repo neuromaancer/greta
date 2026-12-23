@@ -1,5 +1,5 @@
-//! The Behavior Planner (`Planner.performIntentions`, contract `behavior-planner.md`, steps 1–7): intentions in,
-//! signals out, in the order Java sends them to the realizer.
+//! The Behavior Planner (`Planner.performIntentions`): intentions in, signals out, in the order Java sends them to the
+//! realizer.
 
 use std::collections::HashMap;
 
@@ -80,7 +80,7 @@ pub fn plan(
             },
         };
 
-        // Deictic gaze (`:306-311`, `:486-513`), only for a target that is not empty (decided 2026-12-20).
+        // Deictic gaze (`:306-311`, `:486-513`), only for a target that is not empty.
         let target = intention.target.as_deref().filter(|t| !t.is_empty());
         if let (true, Some(target)) = (intention.name == "deictic", target) {
             let gaze = select_from(intention, span, &deictic_gaze(), &line, &existing, draw)?;

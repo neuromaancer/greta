@@ -1,4 +1,4 @@
-//! Reader of the body fixtures (`tests/fixtures/body/`, formats in its README.md).
+//! Reader of the body fixtures (`tests/fixtures/body/`, formats in its record.py).
 
 use greta_bus::frames::ParamFrame;
 use greta_core::mode::{Mode, Reaction};
@@ -174,7 +174,7 @@ pub fn recorded_requests(pass: &str) -> Vec<String> {
     names
 }
 
-/// The BML of a stage-1 fixture (`../java/`); a laugh leaves none.
+/// The recorded BML of a request (`../java/`); a laugh leaves none.
 pub fn recorded(request: &str) -> String {
     let trace: serde_json::Value =
         serde_json::from_str(&read(&format!("java/{request}.json"))).unwrap();

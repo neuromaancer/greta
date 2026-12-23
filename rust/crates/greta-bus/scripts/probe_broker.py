@@ -1,4 +1,5 @@
-"""Asks a STOMP broker what it does, frame by frame, and writes the answers as a table (contract stomp-broker.md).
+"""Asks a STOMP broker what it does, frame by frame, and writes the answers as a table. ActiveMQ's are in
+rust/crates/greta-bus/tests/fixtures/broker-activemq.tsv.
 
     uv run python rust/crates/greta-bus/scripts/probe_broker.py [--port 61613] [--greta] [--out answers.tsv]
                                                                 [--against other.tsv]
@@ -9,8 +10,9 @@ much a stalled reader is owed) goes into the lines whose scenario starts with `~
 
 `--greta` adds the one question for Greta's own receiver: an FML with a `content-length`, then without.
 
-`--against` prints where the answers differ from an earlier table, but for what the contract lets the Rust broker do
-otherwise in every answer (B5, B8, no STOMP 1.0). The exit code is 1 if there is any difference.
+`--against` prints where the answers differ from an earlier table, but for what the Rust broker does otherwise in
+every answer: no `timestamp`, `priority` and `expires`, no stack trace in an `ERROR`, no STOMP 1.0.
+The exit code is 1 if there is any difference.
 """
 from __future__ import annotations
 
@@ -190,7 +192,7 @@ async def messages(port: int) -> list[Row]:
         "text": ({}, b"hello"),
         "text with content-length": ({"content-length": "5"}, b"hello"),
         "empty": ({}, b""),
-        "UTF-8": ({}, "été 你好".encode()),
+        "UTF-8": ({}, "\u00e9t\u00e9 \u4f60\u597d".encode()),  # characters of two and of three bytes
         "NUL inside, content-length": ({"content-length": "5"}, b"he\0lo"),
         "3000 bytes": ({}, long),
         "headers of its own": ({"content-id": "a_1", "start at": "1.5", "content-type": "utterance"}, b"x"),
@@ -507,7 +509,7 @@ def read_table(path: Path) -> list[Row]:
 
 
 def comparable(rows: list[Row], greta: bool) -> dict[tuple[str, str], tuple[str, str]]:
-    """The answer to each question, first without what the contract lets differ, then as it was."""
+    """The answer to each question, first without what may differ, then as it was."""
     answers = {}
     for scenario, case, answer in rows:
         if scenario.startswith("~") or (scenario == "greta" and not greta):
@@ -523,8 +525,8 @@ def comparable(rows: list[Row], greta: bool) -> dict[tuple[str, str], tuple[str,
         frames = []
         for one in answer.split(" ## "):
             command, *fields = one.split(" | ")
-            allowed = ("server:", "expires:0", "priority:4", "timestamp:")  # B8, and the name of the broker
-            if command == "ERROR":  # B5: the text, and no body
+            allowed = ("server:", "expires:0", "priority:4", "timestamp:")  # not in the Rust broker, or its name
+            if command == "ERROR":  # another text, and no body
                 allowed, fields = ("message:", "content-type:"), fields[:-1]
             frames.append([command, *(field for field in fields if not field.startswith(allowed))])
         answers |= {(scenario, one): (repr(frames), answer) for one in cases}

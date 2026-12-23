@@ -1,5 +1,5 @@
 //! Character data as the test configuration resolves it: `bin/Common/Data/characters/Camille_deterministic.ini` over
-//! `default.ini` (`behavior-planner.md`, "Inputs").
+//! `default.ini`.
 
 use std::path::PathBuf;
 

@@ -1,5 +1,5 @@
 //! The core beside a running Greta (`--shadow`). Ignored by default (CI has no Greta); run with
-//!     GRETA_TTS_REPLAY=tests/tts ./run.sh minimal-headless-activemq      (see the greta-build-test skill)
+//!     GRETA_TTS_REPLAY=tests/tts ./run.sh minimal-headless-activemq      (see BUILD.md)
 //!     uv run python tests/wait_greta.py
 //!     cargo test -p greta-core --test live -- --ignored --test-threads=1
 //! No other greta-core may run: two would both answer on the shadow topics.
@@ -146,7 +146,7 @@ async fn shadow_01_has_java_audio_frames_and_end() {
         length(&feedback),
         length(&java.feedback)
     );
-    // Acceptance rule 3 of the timing contract; rule 2 (the length) is measured over several passes.
+    // Rule 3 of scripts/check_stage1.py; rule 2 (the length) is measured over several passes.
     assert!((0.0..=40.0).contains(&late), "start {late} ms after audio");
 }
 
@@ -165,8 +165,8 @@ async fn told(bus: &mut BusClient, prefix: &str) -> BTreeMap<String, Vec<Feedbac
     told
 }
 
-/// A client may take a request back in the same breath. Java loses some of these cancels (known bug 7 of
-/// `cancel-and-composition.md`); the core finds the request as long as the broker keeps the order of the two topics.
+/// A client may take a request back in the same breath. Java loses some of these cancels (a known bug of Java's); the
+/// core finds the request as long as the broker keeps the order of the two topics.
 #[tokio::test]
 #[ignore = "needs Greta running minimal-headless-activemq"]
 async fn a_cancel_right_after_its_request_finds_it() {

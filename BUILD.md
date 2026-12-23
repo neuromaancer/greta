@@ -62,81 +62,9 @@ The `-activemq` configs and `minimal-headless` load Camille with OAC = 1 (`Confi
 
 Send an FML: in the **FML File Reader** window (preloaded with `Examples/DemoEN/1-Welcome.xml`), click **Send**.
 
-## Greta without Java (`greta-core`)
+## Greta without Java (`rust/`)
 
-The Rust program `greta-core` does what `minimal-headless-activemq` does, broker included, without Java: same port, same topics, same messages, so the Python client and the reference tests work with both. No JDK, no Ant, no jars; only Rust (stable, <https://rustup.rs>), and uv for real speech.
-
-```
-cargo build --release --manifest-path rust/Cargo.toml -p greta-core
-GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core      # recorded sentences only (the tests)
-rust/target/release/greta-core                                 # any sentence, with CereProc if it is there, else Azure (key: see "AzureTTS")
-```
-
-PowerShell: `$env:GRETA_TTS_REPLAY = "tests/tts"; rust\target\release\greta-core.exe`. It is ready when it prints `greta-core ready on 127.0.0.1:61613: …`, and says there where the speech comes from; Ctrl+C ends it.
-
-- **Speech**: the program that `GRETA_TTS_WORKER` names, else the recordings in `GRETA_TTS_REPLAY`, else CereProc if it is there, else the same Python worker as Java (`uv run`, with the same key files), which sends the text to Azure. `GRETA_TTS=cereproc` or `GRETA_TTS=azure` asks for one of the two. If the voice cannot be had, the core says why and does not start.
-- **CereProc**: a local voice, that of the character (`CEREPROC_LANG`, `CEREPROC_VOICE` in its ini file). Library and voices are where Java has them: `bin/Common/Lib/External/cereproc/` (the repository has those for Windows only) and `bin/Common/Data/CereProc/<language>-<Name>/` (voice and licence, never committed). Elsewhere: `CEREPROC_SDK_DIR` (the folder of the library), `CEREPROC_VOICE` (a `.voice` file, also a neural one), `CEREPROC_LICENSE`. `GRETA_TTS_RECORD=<folder>` keeps what it says; with `GRETA_TTS=cereproc GRETA_TTS_REPLAY=<folder>` it is said again without the library. Not yet tried with the real library: `docs/rust-port/step-4-by-hand.md`.
-- **Options**: `--greta <checkout>` (default: the current folder), `--character <file>` (relative to `bin/`), `--port`, `--listen <address>`. By default only programs on this machine can connect; `--listen 0.0.0.0` opens the port to the network, without any password.
-- **A conversation** (the configuration MODIFF_VQ): what listens to the user comes in by ports of its own, each closed unless an option asks for it: see below.
-- **Only one Greta at a time** holds here too: a taken port is refused. `greta-core --shadow` is the exception, for comparing: it joins the broker of a Java Greta that runs, and answers on the topics after `greta.shadow.`.
-- **Back to Java**: stop the core and start `./run.sh minimal-headless-activemq` as before; nothing of it has changed.
-- **Not in it**: windows, Unity (`minimal-visual`), other voices than Azure's and CereProc's. To see and hear the agent: "The agent in a window", below. An FML that it cannot play is answered with `dead` at once, and the reason is in its output. All differences: `docs/rust-port/contracts/headless-core-switch.md`.
-
-### The configuration MODIFF_VQ without Java
-
-The Python programs of this configuration stay as they are; each option replaces a window of Java's. The core says on its output which port is open, and when a program connects and leaves. A program can leave and come back. What each part does: `docs/rust-port/contracts/modiff-vq-config.md`. To see her: "The agent in a window", below, with `--character lena`; `uv run python rust/crates/greta-core/scripts/watch_core.py` says in numbers what comes on the topics. With the real programs none of this has been tried yet: `docs/rust-port/step-9-by-hand.md` is the list to go through, one program after the other.
-
-- **A listening face**: `greta-core --modiff-vq --character Common/Data/characters/Lena.ini`, then the model, which connects to port 5561: `python RealTimePipeVQ.py` in `bin/Common/Data/MODIFFVQ`, in the environment of `env/greta_modiff_vqvae.yml`. `--units 1,2,4` takes only these action units, like the boxes of the window; `--modiff-vq=7000` another port (the model: `--greta_out_port 7000`).
-- **What the camera sees**: `--openface` reads OpenFace at `localhost:5000` (`--openface=<host:port>` for another place; on macOS the system itself holds port 5000) and passes it on to the model at `localhost:5963`. MODIFF_VQ and Sam VAP both want that port: start one of them on another one (`RealTimePipeVQ.py --greta_in_port 5964`) and name both, `--openface --pass-on localhost:5963 --pass-on localhost:5964`. OpenFace and the models can start in any order. Start the core before OpenFace if OpenFace names its columns only once.
-- **Nods, "oui" and turn shifts**: `--turn-manager`, then Sam VAP: `RealTimeGreta.py` in `bin/Common/Data/TurnManagement`, with the options of `run_RealTimeGreta.bat` and a checkpoint, which is not in the repository. Start the core first: the model tries once, at the ports 5961 and 5960 of the machine's own name (`--turn-manager=<5961>,<5960>` for others, which `RealTimeGreta.py` has no option for). The core refuses other machines, so if Windows asks whether they may reach it, the answer can be no. The words are the French ones, as in Java, drawn by how often people said them if the character's `CEREPROC_LANG` is French or with `--language FR`, else all alike.
-- **The counsellor's answers**: `--counsellor`, with the Python of the script's environment (`init_env.bat` in `bin/Common/Data/LLM/MICounselorRL` makes `greta_mistral`; the script needs a key in `api_key.txt`): `GRETA_COUNSELLOR=<...>/envs/greta_mistral/bin/python greta-core --counsellor`, on Windows `...\envs\greta_mistral\python.exe`. The core starts the script itself, and again when it is needed after it has ended. `--theme`, `--user-type`, `--condition` and `--system-prompt` are the boxes of the window, `--language` the language, `--counsellor=7000` another port than 4000. **What the user says goes to the language model's service, and the script writes it into its `logs/`.** The buttons of the window are texts on the topic `greta.input.conversation`: `start`, `stop`, `send <what the user says>`. From Python (`uv run python`):
-
-  ```python
-  import stomp
-  bus = stomp.Connection([("localhost", 61613)])
-  bus.connect(wait=True)
-  bus.send("/topic/greta.input.conversation", "start")
-  bus.disconnect()
-  ```
-- **What the user says**: `--deepgram` next to `--counsellor`, with the Python of its environment (`init_env.bat` in `bin/Common/Data/DeepASR/DeepGram` makes `greta_deepgram`; the script needs a key in `api_key.txt`): `GRETA_DEEPGRAM=<...>/envs/greta_deepgram/bin/python`. Start the microphone's server first, `mic_server.py` in `bin/Common/Data/microphone`; other machines of the network can reach it. It listens after `listen` on `greta.input.conversation`, until a sentence is finished or `stop listening`; with `--listen-automatically` at once, and again after each answer. **While it listens, the user's voice goes to DeepGram's service**; the output says when. `--deepgram=7000` is another port than 4040.
-- **Small movements of the eyes**: `--microsaccades`, so that she does not stare: every 300 to 499 ms, 1 to 4 degrees. Nothing waits for them, and nothing else in her face changes. They are off by default, as in Java, where each one delays the sentences of the counsellor a little more.
-
-## The agent in a window, without Java or Unity (`greta-avatar`, Godot)
-
-`greta-avatar` makes the characters that a window in Godot can show from the files of the Ogre player, and tells the
-window how the agent moves and what she says. The window itself is `renderer/godot`, for Godot 4.8 (standard, not .NET,
-<https://godotengine.org/download>); nothing to install or to import, and the editor is not needed.
-
-Once, for the characters you want (or `--all`: alice camille eddy emma jack john laura lena tom):
-
-```bash
-cargo run --release --manifest-path rust/Cargo.toml -p greta-avatar -- convert camille lena
-```
-
-Then three programs, each in its own terminal, in any order:
-
-```bash
-GRETA_TTS_REPLAY=tests/tts cargo run --release --manifest-path rust/Cargo.toml -p greta-core
-cargo run --release --manifest-path rust/Cargo.toml -p greta-avatar -- --character camille
-godot --path renderer/godot
-```
-
-and something for her to say: `uv run python tests/play.py`. Java's headless Greta can stand in for `greta-core`.
-
-- The key B shows the whole body, and head and shoulders again.
-- Nothing on the topics says who speaks: a core that was started with Lena needs `--character lena` here too.
-- Ports: 61613 to the core (`--host`, `--port`), 9913 for windows (`--listen`; for the window, `-- --port <n>` after
-  Godot's own options). Several windows may be open.
-- `convert` writes `renderer/characters/<name>.glb` (3 to 7 MB each). They stay on this computer: git ignores them, and
-  whether the characters may be passed on is not known.
-
-When nothing moves, the line at the bottom of the window says what is missing:
-
-| It says | Then |
-|---|---|
-| Waiting for greta-avatar on port 9913 | start `greta-avatar`; or it listens elsewhere: its first line names the port |
-| Waiting for greta-core | `greta-avatar` runs but no frame has come: start the core; the output of `greta-avatar` says whether it found it |
-| There is no ….glb | the `convert` above, with the character's name |
+The Rust program `greta-core` does what `minimal-headless-activemq` does, broker included, without a JDK: same port, same topics, same messages. `greta-avatar` and `renderer/godot` show the agent in a window, without Unity. Both are an alternative; the Java Greta is as before. How to build, run and test them: [`rust/README.md`](rust/README.md).
 
 ## AzureTTS
 

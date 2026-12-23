@@ -1,5 +1,5 @@
 //! Expressivity: the baseline of a character and the qualifiers that modify it for an intention (`BaseLine`,
-//! `EngineParameterSetOfSet`, `DynamicLine`, `BehaviorQualityComputer`; contract `behavior-planner.md`, step 3).
+//! `EngineParameterSetOfSet`, `DynamicLine`, `BehaviorQualityComputer`).
 
 use std::collections::HashMap;
 use std::path::Path;

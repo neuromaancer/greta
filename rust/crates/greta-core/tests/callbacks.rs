@@ -1,4 +1,4 @@
-//! When each request's `start`, `end` and `dead` are sent (contract `behavior-realizer-callbacks.md`).
+//! When each request's `start`, `end` and `dead` are sent.
 
 use greta_bus::messages::{Feedback, FeedbackKind};
 use greta_core::callbacks::Callbacks;

@@ -106,7 +106,7 @@ fn kept<'a, P>(
 
 /// The frames of `keyframes`, whose offsets count from `start` on Greta's clock: one every 40 ms from the first
 /// keyframe to the last, whatever they move, and one more. A number comes twice when the steps round so: the last one
-/// counts (known bug 1 of the contract).
+/// counts (a known bug of Java's).
 pub fn frames(converter: &Converter, keyframes: &[Keyframe], start: f64) -> Vec<ParamFrame> {
     let [first, .., last] = keyframes else {
         return Vec::new();

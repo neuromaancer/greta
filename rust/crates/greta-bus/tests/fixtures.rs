@@ -1,4 +1,4 @@
-//! greta-bus against real frames recorded from Greta (tests/fixtures/, see its README), read with the same codec
+//! greta-bus against real frames recorded from Greta (tests/fixtures/record.py), read with the same codec
 //! the client uses. Expected values are read off the fixtures by hand, not computed by the code under test.
 
 use std::path::PathBuf;
@@ -225,7 +225,7 @@ fn whole_request_decodes_frame_by_frame() {
     assert_eq!(count(|m| matches!(m, BusMessage::Fml { .. })), 1);
     assert_eq!(count(|m| matches!(m, BusMessage::Audio(_))), 1);
     assert_eq!(count(|m| matches!(m, BusMessage::Feedback(_))), 2);
-    // An idle face frame of the previous request arrives first (contract of the FAP Sender).
+    // An idle face frame of the previous request arrives first.
     assert!(
         matches!(&messages[0], BusMessage::Fap { request_id, .. } if request_id == "gc-607d88cc3611")
     );

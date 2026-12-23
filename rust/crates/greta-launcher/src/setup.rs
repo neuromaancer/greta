@@ -1,5 +1,5 @@
-//! What `run.sh` and `run.bat` decide before starting Java (docs/rust-port/contracts/run-scripts.md): which
-//! configuration, which Java, and the warnings they print.
+//! What `run.sh` and `run.bat` decide before starting Java: which configuration, which Java, and the warnings they
+//! print.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};

@@ -1,4 +1,4 @@
-//! The worker's stdin protocol and its event lines (docs/rust-port/contracts/azuretts-worker.md).
+//! The worker's stdin protocol and its event lines.
 
 use std::io::{BufRead, Read};
 

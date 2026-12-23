@@ -1,5 +1,4 @@
-//! DeepGram: when she listens to the user, and what of it goes to the counsellor (`DeepGramFrame.java`, contract
-//! `deepgram.md`).
+//! DeepGram: when she listens to the user, and what of it goes to the counsellor (`DeepGramFrame.java`).
 
 use greta_bus::messages::{Feedback, FeedbackKind};
 

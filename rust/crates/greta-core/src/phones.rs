@@ -1,4 +1,4 @@
-//! Greta's phonemes for the phones of CereProc (`CereProcConstants.java`; contract `cereproc.md`).
+//! Greta's phonemes for the phones of CereProc (`CereProcConstants.java`).
 
 use crate::speech::Sound;
 use crate::speech::Sound::*;

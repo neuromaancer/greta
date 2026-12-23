@@ -1,4 +1,6 @@
-//! The STOMP broker of the headless path without Java (contract `stomp-broker.md`; `K1` to `B8` are its rules).
+//! The STOMP broker of `greta-core`: what Greta's clients need of ActiveMQ, topics only and nothing stored. Unlike
+//! ActiveMQ, it listens on this machine only unless told otherwise, refuses to start on a busy port, ends the
+//! connection after every `ERROR`, cuts off a client that has stopped reading, and sends no heart-beats.
 
 pub mod frame;
 pub mod hub;
@@ -24,7 +26,7 @@ use crate::ports::busy_ports;
 use frame::{FrameError, Frames, Version, head};
 use hub::{ClientId, Hub, Reply, error};
 
-/// A client for which more bytes than this wait already is cut off when the next message comes (B3).
+/// A client for which more bytes than this wait already is cut off when the next message comes.
 const MAX_WAITING: usize = 64 * 1024 * 1024;
 /// How long a client whose connection ends may take to read what was sent to it.
 const LAST_WORDS: Duration = Duration::from_secs(1);
@@ -48,7 +50,7 @@ pub struct Broker {
 
 impl Broker {
     /// Opens `port`, or any free one for 0. Clients can connect once this returns. An error says why the port cannot be
-    /// had: something listens there already (B2), or the system refuses it.
+    /// had: something listens there already, or the system refuses it.
     pub fn start(listen: Listen, port: u16) -> Result<Broker, String> {
         let failed = |e: io::Error| format!("the broker cannot start: {e}");
         let listeners = open(listen, port)?;
@@ -173,7 +175,7 @@ async fn accept(listener: tokio::net::TcpListener, shared: Shared) {
     }
 }
 
-/// What the connections share. One frame is received and passed on under one lock, so all readers see one order (K6).
+/// What the connections share. One frame is received and passed on under one lock, so all readers see one order.
 #[derive(Clone, Default)]
 struct Shared(Arc<Mutex<State>>);
 

@@ -1,4 +1,4 @@
-"""What a slow voice holds up in greta-core (acceptance rule 5 of docs/rust-port/contracts/headless-core-switch.md).
+"""What a slow voice holds up in greta-core.
 
     uv run python rust/crates/greta-core/scripts/measure_slow_voice.py [--core rust/target/release/greta-core]
                                                                        [--seconds 3] [--rounds 5]

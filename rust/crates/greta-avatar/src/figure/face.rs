@@ -32,7 +32,7 @@ const LIP_UNIT: f64 = 0.0008;
 const EYE_UNIT: f64 = 1.0 / 100_000.0;
 
 /// An eyeball turns by 45 degrees at most, to the side and up or down together. Java has no limit and turns it by 70 in
-/// `15-regard`, where only the white is left to see (`ogre-player.md`, known bug 4; decided on 2026-12-23).
+/// `15-regard`, where only the white is left to see (a known bug of Java's).
 const EYE_LIMIT: f64 = std::f64::consts::FRAC_PI_4;
 
 /// The value that moves a bone by the whole of a distance.

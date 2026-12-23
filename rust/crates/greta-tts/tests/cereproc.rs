@@ -1,5 +1,5 @@
 //! CereProc's side of the trait that needs no library: the SSML it gets, its events as lines, its recordings, and where
-//! its files are (contract `cereproc.md`).
+//! its files are.
 
 use std::path::{Path, PathBuf};
 

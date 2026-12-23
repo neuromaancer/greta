@@ -1,5 +1,4 @@
-//! The single-instance check the scripts lack (docs/rust-port/contracts/run-scripts.md, "Adds" 1): refuse to start
-//! while something already listens on a broker port.
+//! The single-instance check the scripts lack: refuse to start while something already listens on a broker port.
 
 /// Ports of the embedded broker: STOMP and OpenWire (also the `ActiveMQ Broker` of the MODIFF_VQ config).
 pub const BROKER_PORTS: [u16; 2] = [61613, 61616];

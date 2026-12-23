@@ -1,5 +1,4 @@
-"""Do both cores answer the documents of bin/Examples alike (docs/rust-port/contracts/headless-core-switch.md,
-"Acceptance", 3)?
+"""Do both cores answer the documents of bin/Examples alike?
 
     uv run python rust/crates/greta-core/scripts/check_examples.py <capture>...
 

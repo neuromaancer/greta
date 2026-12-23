@@ -1,4 +1,4 @@
-//! Reader of the face and lip fixtures (`tests/fixtures/face/`, formats in its README.md), and of those in
+//! Reader of the face and lip fixtures (`tests/fixtures/face/`, formats in its record.py), and of those in
 //! `tests/fixtures/ways/` that have their formats.
 
 use greta_bus::frames::ParamFrame;

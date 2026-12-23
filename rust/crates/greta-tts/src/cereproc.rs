@@ -1,5 +1,5 @@
-//! CereProc as a [`Synthesizer`] (contract `cereproc.md`): [`Voice`] with its library (feature `cereproc`),
-//! [`Recorder`] to keep what it says, and [`Replay`] to say it again without the library.
+//! CereProc as a [`Synthesizer`]: [`Voice`] with its library (feature `cereproc`), [`Recorder`] to keep what it says,
+//! and [`Replay`] to say it again without the library.
 
 use std::path::{Path, PathBuf};
 

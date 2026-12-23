@@ -1,4 +1,15 @@
-//! What goes to a window (`docs/rust-port/contracts/godot-renderer.md`, "What goes over the connection").
+//! What goes to a window: messages over TCP, on this computer only. Each is its length without these four bytes (u32),
+//! its kind (u8), and the rest; numbers are little-endian.
+//!
+//! | Kind | The rest |
+//! |---|---|
+//! | 1 hello | JSON: `version`, `character`, `glb` (the whole path), `bones` (names, in the order that poses use). Everything before it is forgotten |
+//! | 2 pose | part (u8: 0 body, 1 face), frame (i32), count (u16), then for each bone its number (u16) and ten f32: rotation x y z w, place x y z, size x y z, relative to its parent |
+//! | 3 sound | length of the JSON (u32); JSON: `request`, `start` (seconds on Greta's clock), `rate`, `channels`; then the samples, signed, 16 bits |
+//! | 4 stop | JSON: `request`, whose sound ends now |
+//!
+//! A pose holds every bone that its part can move, so none depends on the one before it. A window that connects late gets
+//! hello, the current pose of both parts, and the sounds that are not over.
 
 use std::io;
 

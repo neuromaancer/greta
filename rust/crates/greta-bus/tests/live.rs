@@ -1,5 +1,5 @@
 //! greta-bus against a running Greta. Ignored by default (CI has no Greta); run with
-//!     GRETA_TTS_REPLAY=tests/tts ./run.sh minimal-headless-activemq      (see the greta-build-test skill)
+//!     GRETA_TTS_REPLAY=tests/tts ./run.sh minimal-headless-activemq      (see BUILD.md)
 //!     uv run python tests/wait_greta.py
 //!     cargo test -p greta-bus --test live -- --ignored --test-threads=1
 //! One test at a time: Greta handles one FML at a time and a request's idle frames run into the next one.
@@ -129,9 +129,9 @@ async fn cancel_stops_a_request_with_stopped_feedback() {
     }
 }
 
-/// Regression test for the zero-length request race (contract `behavior-realizer-callbacks.md`): with the reference
-/// timings, a laugh after a sentence must get `start` then `end`, never `dead`. 10 rounds: before the fix, at least
-/// one round failed in every run seen (3/10 to 6/10).
+/// Regression test for the zero-length request race: with the reference timings, a laugh after a sentence must get
+/// `start` then `end`, never `dead`. 10 rounds: before the fix, at least one round failed in every run seen (3/10 to
+/// 6/10).
 #[tokio::test]
 #[ignore = "needs Greta running minimal-headless-activemq"]
 async fn a_laugh_after_a_sentence_gets_start_then_end_every_time() {

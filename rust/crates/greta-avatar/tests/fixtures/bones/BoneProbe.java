@@ -18,7 +18,7 @@ import vib.auxiliary.player.ogre.natives.SkeletonInstance;
 import vib.auxiliary.player.ogre.natives.Vector3;
 
 /**
- * What Greta's own AutodeskAgent makes of FAP and BAP: the character's bones. README.md says how the files read.
+ * What Greta's own AutodeskAgent makes of FAP and BAP: the character's bones. record.py says how the files read.
  *
  *     BoneProbe SKELETON FRAMES OUT
  */

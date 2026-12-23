@@ -1,6 +1,7 @@
 //! Headless core of Greta: FML in; audio, feedback, body (BAP) and face (FAP) frames out.
 //!
-//! Its plans are in docs/rust-port/plans/ (`rust-core-stage-1` to `-4`), what Java does in docs/rust-port/contracts/.
+//! What is ported follows the Java class and method that a comment names, bugs included unless it says otherwise.
+//! How to run it, and what the stages 1 to 4 of its scripts are: `rust/README.md`.
 
 pub mod body;
 pub mod callbacks;

@@ -1,5 +1,4 @@
-//! What FAP and BAP make of a character's bones, as Java's `AutodeskAgent` does it
-//! (`docs/rust-port/contracts/ogre-player.md`).
+//! What FAP and BAP make of a character's bones, as Java's `AutodeskAgent` does it.
 
 mod body;
 mod face;

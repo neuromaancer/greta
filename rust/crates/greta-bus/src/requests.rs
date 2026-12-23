@@ -1,6 +1,5 @@
 //! What a client sends to Greta: FML requests and cancels, with the rules of the Python client
-//! (`clients/python/greta_client`), which the Cancelable FML Receiver relies on
-//! (docs/rust-port/contracts/activemq-cancelable-fml-receiver.md).
+//! (`clients/python/greta_client`), which the Cancelable FML Receiver relies on.
 
 use crate::messages::{MessageError, Topics};
 

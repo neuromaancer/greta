@@ -1,5 +1,4 @@
-"""Watch what greta-core sends while a conversation goes on, since nothing displays the agent yet
-(docs/rust-port/step-9-by-hand.md).
+"""Watch what greta-core sends while a conversation goes on, in numbers.
 
     uv run python rust/crates/greta-core/scripts/watch_core.py [--ask start] [--seconds 60] [--wav <folder>]
 

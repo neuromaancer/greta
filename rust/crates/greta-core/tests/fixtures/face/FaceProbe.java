@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Records what Greta's own classes compute for the face and the lips: BML → Realizer → FaceKeyframePerformer and
  * SimpleAUPerformer, LipModel → LipBlender, with a hand-driven clock and no port. Started by record.py, from bin/; the
- * formats are in README.md.
+ * formats are in record.py.
  *
  *   FaceProbe session LIST OUT   the requests of LIST, each on its own, one per line: name, tab, when, tab, BML file, or
  *                                "rest" for what a cancel plays, or "-" for none, tab, file of additions, tab, mode
@@ -137,7 +137,7 @@ public class FaceProbe {
     }
 
     static final double INTO_FRAME = 0.013;
-    /** The lead of the face decided for the port; Java's threads give 3 to 5 (lip-blender.md). */
+    /** The lead of the face decided for the port; Java's threads give 3 to 5. */
     static final int LEAD = 4;
 
     static Clock clock;

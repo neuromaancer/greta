@@ -164,7 +164,7 @@ fn read_hand(node: Node) -> Result<Hand, String> {
         let name = element.tag_name().name();
         if same_ignoring_case(name, "trajectory") || same_ignoring_case(name, "touchPosition") {
             return Err(format!(
-                "<{name}> is not supported in stage 1 (none in the test gestuaries)"
+                "<{name}> is not supported (none in the test gestuaries)"
             ));
         }
         let symbolic = same_ignoring_case(name, "symbolicPosition");

@@ -60,7 +60,7 @@ import java.util.TreeSet;
 /**
  * Records what Greta's own classes compute for the body: BML → Realizer → AnimationKeyframePerformer and an MPEG4
  * Animatable (which the gaze reads the neck from), with a hand-driven clock and no port. Started by record.py, from
- * bin/; the formats are in README.md.
+ * bin/; the formats are in record.py.
  *
  *   BodyProbe session LIST OUT EVERY   the requests of LIST, one per line: name, tab, when, tab, BML file or
  *                                      "rest" for what a cancel plays, tab, mode; "when" is "@ms" (that many ms into a

@@ -1,5 +1,5 @@
 //! CereProc against Java's own module: both speak the same sentences on the pretend engine
-//! (`tests/fixtures/cereproc/record.sh`; contract `cereproc.md`).
+//! (`tests/fixtures/cereproc/record.sh`).
 
 mod common;
 
@@ -129,7 +129,7 @@ fn a_french_voice_says_the_test_sentences_as_java_does() {
     assert_eq!(compare("fr-FR", "Suzanne", &all_sentences()), 9 + 16);
 }
 
-/// With the real engine, on a computer that has one: `docs/rust-port/step-4-by-hand.md`.
+/// With the real engine, on a computer that has one: `rust/README.md`, "CereProc".
 #[test]
 #[ignore = "needs CereProc, and what Java made of it"]
 fn a_real_voice_says_the_test_sentences_as_java_does() {

@@ -1,16 +1,15 @@
-"""Stage-1 acceptance of the Rust core: does a measurement of it satisfy the four rules decided on 2026-12-20
-(docs/rust-port/contracts/behavior-realizer-timing.md, "Stage-1 acceptance")?
+"""Stage 1 of the Rust core, timing and audio: does a measurement of it satisfy the four rules below?
 
     uv run python rust/crates/greta-core/scripts/check_stage1.py <reference.tsv> <java.tsv> <rust.tsv>
 
 The files come from rust/crates/greta-bus/scripts/measure_timing.py. <reference.tsv> gives Java's range of end - start
-per FML (for this Mac, docs/rust-port/data/java-stage1-timing-2026-12-20.tsv); <java.tsv> and <rust.tsv> are both cores'
+per FML, from an earlier run on this computer; <java.tsv> and <rust.tsv> are both cores'
 answers to the same requests (--out and --shadow-out of one run), which gives Java's audio for each. Every Rust pass must
 have:
 1. Java's audio bytes for that request, and the golden's duration (tests/golden/<fml>/audio.json, +/- 0.05 s; none for
    a laugh);
 2. end - start within [Java's min - 40 ms, Java's max + 40 ms] of the reference; 07-emotion-tristesse may also take its
-   short variant (SHORT, decided 2026-12-22);
+   short variant (SHORT);
 3. its start feedback at most 40 ms after its audio's start;
 4. feedback "start" then "end".
 At least 5 passes of each FML on both sides. A reference whose own spread exceeds 40 ms is refused, to be looked at.
@@ -29,8 +28,8 @@ PASSES = 5
 FRAME_MS = 40
 AUDIO_S = 0.05  # tests/tolerances.toml: audio_s
 BYTES_PER_S = 32_000  # 16 kHz, 16-bit, mono
-# Java's min and max (ms) when the planner leaves out the optional gesture and gaze of sadness, in 9 % of the requests:
-# 6 of the 60 passes of docs/rust-port/data/java-07-variants-2026-12-21.tsv. The reference of 2026-12-20 has none.
+# Java's min and max (ms) when the planner leaves out the optional gesture and gaze of sadness, in 9 % of the requests
+# (measured over 60 passes), so that a reference of 5 passes may have none.
 SHORT = {"07-emotion-tristesse": (3676, 3710)}
 
 

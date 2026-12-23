@@ -1,13 +1,13 @@
 //! The body frames of cancels and compositions that a running Greta and a running greta-core sent, made again (rule 4
-//! of the acceptance in `docs/rust-port/contracts/cancel-and-composition.md`): for some draw of the planner,
+//! of `scripts/check_stage4.py`): for some draw of the planner,
 //! - every frame of a `blend`, an `append`, a HALT and an OVERLAP, and those after the fade of a `replace` or a cancel,
 //!   is what Java's rule makes of the request's own frames, for both cores. greta-core may set more channels, during a
-//!   fade that goes on or for arms at rest. Its cancel leaves at 0 every channel that the rest pose does not set (known
-//!   bugs 3 and 4). A cancel that Java mixed with another request (known bug 10) is only printed;
+//!   fade that goes on or for arms at rest. Its cancel leaves at 0 every channel that the rest pose does not set (a
+//!   known bug of Java's). A cancel that Java mixed with another request (a known bug of Java's) is only printed;
 //! - `Body` gives every frame of greta-core again, whatever its mode, exactly.
 //!
 //! Ignored by default; needs a capture of scripts/capture_stage4.py, from two cores that had just started, since an
-//! OVERLAP changes every HALT after it in Java (known bug 6):
+//! OVERLAP changes every HALT after it in Java (a known bug of Java's):
 //!     GRETA_STAGE4_CAPTURE=<folder> cargo test --release -p greta-core --test live_compositions -- --ignored \
 //!         --nocapture
 
@@ -127,7 +127,7 @@ struct Scene {
 
 impl Scene {
     /// Java performs a cancel on a thread of its own. When another request is realized at the same moment, one may get
-    /// the keyframes of the other (known bug 10 of the contract): the rest pose then lasts as long as that request.
+    /// the keyframes of the other (a known bug of Java's): the rest pose then lasts as long as that request.
     fn is_mixed(&self, message: &Message) -> bool {
         let near = |m: &Message| (m.performed() - message.performed()).abs() < 0.02;
         let lasts = message
@@ -232,8 +232,8 @@ fn read(core: Core, label: String, folder: &Path) -> Scene {
     frames.sort_by_key(|(_, frame)| frame.number);
     let numbers: Vec<i32> = frames.iter().map(|(_, frame)| frame.number).collect();
     assert!(numbers.is_sorted_by(|a, b| a < b), "{label}: {numbers:?}");
-    // Java loses some messages (known bugs 5 and 7); greta-core tells a request `dead` that is cancelled before it is
-    // prepared ("Planning beside the frames" in the contract).
+    // Java loses some messages (a known bug of Java's); greta-core tells a request `dead` that is cancelled before it
+    // is prepared.
     messages.retain(|message| {
         let performed = message.audio.is_some() || message.told.is_some();
         let silent = frames.iter().all(|(id, _)| *id != message.request);

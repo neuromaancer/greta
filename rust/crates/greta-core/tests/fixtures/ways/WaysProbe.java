@@ -56,7 +56,7 @@ import javax.swing.JCheckBox;
 
 /**
  * Records what Greta's own classes do for the ways in of the MODIFF_VQ configuration, with the clock, the environment
- * and the sessions of BodyProbe, or those of FaceProbe. Started by record.py, from bin/; the formats are in README.md.
+ * and the sessions of BodyProbe, or those of FaceProbe. Started by record.py, from bin/; the formats are in record.py.
  *
  *   WaysProbe session LIST OUT EVERY   as BodyProbe session, but each file is an FML document, played as the turn
  *                                      manager does (TurnManagementModel.load): Planner → Realizer → body

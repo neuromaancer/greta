@@ -1,7 +1,7 @@
-//! The Rust TTS worker, a drop-in for `bin/Common/Data/AzureTTS/azuretts_server.py` (contract
-//! `docs/rust-port/contracts/azuretts-worker.md`). Greta starts it when `GRETA_TTS_WORKER` names it, in
-//! `bin/Common/Data/AzureTTS/`; it replays `GRETA_TTS_REPLAY` (relative to the repository root, found four folders
-//! up, as the Python worker does). Without it, every request is answered with an error for now.
+//! The Rust TTS worker, a drop-in for `bin/Common/Data/AzureTTS/azuretts_server.py`. Greta starts it when
+//! `GRETA_TTS_WORKER` names it, in `bin/Common/Data/AzureTTS/`; it replays `GRETA_TTS_REPLAY` (relative to the
+//! repository root, found four folders up, as the Python worker does). Without it, every request is answered with an
+//! error for now.
 
 use std::io::{BufReader, Write};
 use std::process::ExitCode;

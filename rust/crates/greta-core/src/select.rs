@@ -1,5 +1,5 @@
-//! `MultimodalSignalSelector.selectFrom` for a behaviour set (contract `behavior-planner.md`, step 4): which
-//! combination of the set's signal items, which shapes, and when.
+//! `MultimodalSignalSelector.selectFrom` for a behaviour set: which combination of the set's signal items, which
+//! shapes, and when.
 
 use std::collections::HashMap;
 

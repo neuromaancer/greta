@@ -5,6 +5,7 @@ Welcome to the public repository of the Greta project.
 Greta is a virtual character engine that generates real-time socio-emotional behaviors to support natural interactions with human users. It is the result of research projects conducted by Catherine Pelachaud and her research group.
 
 - **Platform:** Modular Java software designed for Java 8, primarily on Windows. Java 9 and later are not officially supported.
+- **Without Java:** A headless core in Rust and a window in Godot are available as an alternative, on Windows, Linux and macOS. See [Running Greta without Java](#running-greta-without-java-rust).
 - **Licensing:** The `master` branch is licensed under the [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html). The `master-lgpl` branch preserves the previous [GNU LGPL v3](https://www.gnu.org/licenses/lgpl-3.0.html) version. When distributing modifications, follow the terms of the applicable branch license.
 - **External dependencies:** Speech synthesis via [MaryTTS](http://mary.dfki.de/) or CereProc, and 3D rendering via Ogre or Unity.
 
@@ -79,6 +80,23 @@ For general instructions on installing, compiling, and using Greta, see the [Wik
 | `50202` | Dialog-act client → MODIFF VQ-VAE | Optional dialog-act conditioning |
 
 **Note:** Model checkpoints and weights must be available locally before running their respective inference pipelines. The Sam VAP checkpoint weights are not stored in Git.
+
+### Running Greta without Java (Rust)
+
+The [`rust/`](rust/README.md) folder holds an alternative to the headless Java Greta. Nothing was removed from the Java Greta, and you can use either one.
+
+- **`greta-core`** takes FML and produces audio, FAP and BAP frames, and feedback on the same STOMP topics and port (`61613`) as the `minimal-headless-activemq` configuration, so the Python client works with both. It can also replace the Java part of the MODIFF VQ-VAE and Sam VAP pipelines.
+- **`greta-avatar`** and the Godot project in `renderer/godot` show the agent in a window and play her voice.
+
+With [Rust](https://rustup.rs) and [uv](https://docs.astral.sh/uv/) installed, from the root of the repository:
+
+```bash
+cargo build --release --manifest-path rust/Cargo.toml -p greta-core
+GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core   # speaks the recorded test sentences: no key needed
+uv run python tests/play.py 01                              # in a second terminal
+```
+
+Run only one Greta at a time, Java or Rust. For real speech (CereProc or Azure), the window, all options, the differences from Java and what has not been verified yet, see [rust/README.md](rust/README.md).
 
 ### Archived modules
 

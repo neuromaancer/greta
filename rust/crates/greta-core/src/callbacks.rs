@@ -1,5 +1,4 @@
-//! When clients are told that a request starts and ends (`CallbackSender`, contract
-//! `behavior-realizer-callbacks.md`). Times are seconds on the core's clock.
+//! When clients are told that a request starts and ends (`CallbackSender`). Times are seconds on the core's clock.
 
 use greta_bus::messages::{Feedback, FeedbackKind};
 

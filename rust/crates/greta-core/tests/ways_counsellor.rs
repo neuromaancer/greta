@@ -1,4 +1,4 @@
-//! The counsellor: a script writes her answers, sentence by sentence (contract `mi-counselor.md`).
+//! The counsellor: a script writes her answers, sentence by sentence.
 
 mod common;
 

@@ -265,8 +265,8 @@ fn unknown_head_rests() {
     assert_eq!(compare("unknown-head"), 14);
 }
 
-/// A torso that no library has is left out, and the realizer goes on, where Java stops for good (known bug 8 of
-/// `behavior-realizer-body.md`): the rest of the request, 03, is as without it, and so is 04 after it.
+/// A torso that no library has is left out, and the realizer goes on, where Java stops for good (a known bug of
+/// Java's): the rest of the request, 03, is as without it, and so is 04 after it.
 #[test]
 fn unknown_torso_is_left_out() {
     let alone = session("pass2");
@@ -600,8 +600,7 @@ fn an_unknown_expression_is_named_and_the_face_stays_still() {
     assert!(known.unknown.is_empty());
 }
 
-/// Known bugs 1 and 2 of `behavior-realizer-face.md`: Java takes the time in seconds for the strength of the eyes, and
-/// leaves them there.
+/// A known bug of Java's: Java takes the time in seconds for the strength of the eyes, and leaves them there.
 #[test]
 fn the_eyes_grow_with_the_time() {
     let gaze = face_or_gaze(Modality::Gaze, "gaze=look_down", 3.212);

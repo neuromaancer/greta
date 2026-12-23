@@ -28,7 +28,7 @@ pub fn decode_frame(
 }
 
 /// The SEND frame of `out`. No `content-length` header is added for a text body, so ActiveMQ delivers a JMS
-/// TextMessage, which Greta's text receivers need (contract of the Embedded Broker).
+/// TextMessage, which Greta's text receivers need.
 pub fn send_frame(out: Outgoing) -> Message<ToServer> {
     ToServer::Send {
         destination: out.destination,

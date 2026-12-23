@@ -231,7 +231,7 @@ fn turned(pose: &TorsoPose) -> Quat {
     low
 }
 
-/// Known bug 1 of `behavior-realizer-body.md`: the gaze gives its torso no direction, and it turns to the right.
+/// A known bug of Java's: the gaze gives its torso no direction, and it turns to the right.
 #[test]
 fn torso_without_direction_turns_right() {
     let turn = std::f64::consts::FRAC_PI_8;
@@ -252,7 +252,7 @@ fn torso_without_direction_turns_right() {
     ));
 }
 
-/// The two other angles have a factor that the vertical one lacks (known bug 3 of `animation-keyframe-performer.md`).
+/// The two other angles have a factor that the vertical one lacks (a known bug of Java's).
 #[test]
 fn torso_leans_and_rolls_less_than_it_turns() {
     use Direction::*;

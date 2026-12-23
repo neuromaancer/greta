@@ -1,4 +1,4 @@
-//! The counsellor: what a script is asked, and what its lines mean (`MICounselorRL.java`, contract `mi-counselor.md`).
+//! The counsellor: what a script is asked, and what its lines mean (`MICounselorRL.java`).
 
 use crate::character::Language;
 

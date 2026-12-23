@@ -1,5 +1,5 @@
-//! The worker: answers `synth` requests on stdin like `azuretts_server.py` (contract `azuretts-worker.md`), with a
-//! [`Synthesizer`]: [`Replay`] of a store such as `tests/tts/` for now.
+//! The worker: answers `synth` requests on stdin like `azuretts_server.py`, with a [`Synthesizer`]: [`Replay`] of a
+//! store such as `tests/tts/` for now.
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};

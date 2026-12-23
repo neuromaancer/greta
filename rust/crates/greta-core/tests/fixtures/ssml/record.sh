@@ -1,6 +1,10 @@
 #!/bin/sh
 # Records special.ssml, emoji.ssml, accents.ssml and accents.tsv from the .xml files of these names with Greta's own
 # classes: JDK 8 in JAVA_HOME and the compiled jars (ant -f build-all.xml). Never edit the recorded files by hand.
+#
+# The .ssml files are what AzureTTS sends to its worker for text that the test files do not have: special.xml has an
+# ampersand, quotes, escaped brackets, `#!` and `!#`, a carriage return; accents.xml pitch accents of every type and
+# level, also empty, overlapping or at no marker. accents.tsv is the intentions that FMLTranslator makes of accents.xml.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../../../.." && pwd)

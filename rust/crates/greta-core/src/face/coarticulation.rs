@@ -1,5 +1,5 @@
-//! How the neighbours of a phoneme change the targets of its lips (`CalculationCoarticulation.java`; contract
-//! `lip-model.md`, step 4, with Java's bugs 1 to 4). Single precision where Java has it.
+//! How the neighbours of a phoneme change the targets of its lips (`CalculationCoarticulation.java`, with Java's bugs).
+//! Single precision where Java has it.
 
 use crate::speech::Sound;
 
@@ -45,7 +45,7 @@ pub(super) fn is_labiodental(sound: Sound) -> bool {
     matches!(sound, Sound::f | Sound::v)
 }
 
-/// `R` of the contract.
+/// Said with the lips pushed forward.
 fn is_protruded(sound: Sound) -> bool {
     matches!(sound, Sound::tS | Sound::SS | Sound::q | Sound::w)
 }
@@ -140,8 +140,8 @@ fn vowel(shapes: &[Shape], at: usize, context: Context) -> Points {
         for (point, target) in targets.iter_mut().enumerate() {
             let (before, after) = (shape.before[channel][point], shape.after[channel][point]);
             let (from, to) = match (channel, mix) {
-                (3..=5, Mix::Linear) => (before, before), // known bug 1
-                (6, Mix::Early(_)) => (after, before),    // known bug 2
+                (3..=5, Mix::Linear) => (before, before), // a Java bug, kept
+                (6, Mix::Early(_)) => (after, before),    // a Java bug, kept
                 _ => (before, after),
             };
             *target = mix.of(way(shapes, at, channel, point), from, to);
@@ -168,7 +168,7 @@ fn vowel(shapes: &[Shape], at: usize, context: Context) -> Points {
 }
 
 /// A consonant between two vowels, given in the order they are said. Only these six types of vowels are told apart:
-/// next to `a1` or `e1` most targets stay 0 (known bug 4).
+/// next to `a1` or `e1` most targets stay 0 (a known bug of Java's).
 fn consonant(shapes: &[Shape], at: usize, said: (Sound, Sound, Sound)) -> Points {
     use Sound::*;
     let (previous, sound, next) = said;
@@ -184,7 +184,7 @@ fn consonant(shapes: &[Shape], at: usize, said: (Sound, Sound, Sound)) -> Points
                 (a, _) => Some(Mix::Late(STRONG)),
                 _ => None,
             },
-            // Java tests `tS` twice where it means `SS` (known bug 3).
+            // Java tests `tS` twice where it means `SS` (a known bug of Java's).
             _ if matches!(sound, tS | q | w) => None,
             3 => match (previous, next) {
                 (e | i | u | o | y, a) => Some(Mix::Late(STRONG)),

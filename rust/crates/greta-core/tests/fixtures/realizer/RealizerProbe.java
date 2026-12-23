@@ -27,7 +27,7 @@ import java.util.Locale;
  * BMLTranslator.BMLToSignals, then performSignals), with the Environment, Character Manager and MPEG4 Animatable of
  * that config, and writes what it computed: lastKeyFrameTime − absoluteStartTime, every signal's time markers after
  * the realizer's temporizer, every keyframe's offset from absoluteStartTime. No TTS: a speech gets no audio here.
- * Usage (see README.md): RealizerProbe <bml> <out.tsv> [<bml> <out.tsv>…], from bin/.
+ * Usage (see record.py): RealizerProbe <bml> <out.tsv> [<bml> <out.tsv>…], from bin/.
  */
 public class RealizerProbe {
     /** Captures absoluteStartTime and lastKeyFrameTime instead of registering the callbacks. */

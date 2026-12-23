@@ -1,4 +1,4 @@
-//! Starts and supervises Greta in place of `run.sh` and `run.bat` (docs/rust-port/contracts/run-scripts.md).
+//! Starts and supervises Greta in place of `run.sh` and `run.bat`.
 //!
 //!     greta-launcher [--greta <checkout>] [--log <file>] [--wait] [--wait-timeout <s>] <alias | config.xml>
 //!

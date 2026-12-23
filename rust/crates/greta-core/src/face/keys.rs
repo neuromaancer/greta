@@ -1,5 +1,5 @@
 //! The keyframes of the face and the eyes (`FaceKeyframeGenerator.java`, `GazeKeyframeGenerator.java:872-1391`,
-//! `FaceSignal.schedule`; contract `behavior-realizer-face.md`).
+//! `FaceSignal.schedule`).
 
 use super::timeline::Timeline;
 use super::units::{Action, ActionUnits, FaceLibrary, Side};
@@ -73,7 +73,7 @@ fn key(actions: &[Action], time: f64, scale: f64) -> Key {
 }
 
 /// A gaze whose name is in the face library: at its start, its thirds and its end. Java gives the **time** where the
-/// scale of the moment is meant, so that the eyes turn further the later it is, and stay there (known bugs 1 and 2).
+/// scale of the moment is meant, so that the eyes turn further the later it is, and stay there (a known bug of Java's).
 fn eyes_moving(gaze: &Signal, actions: &[Action]) -> Timeline {
     let (start, end) = (gaze.start_value(), end_value(gaze));
     let third = (end - start) / 3.0;

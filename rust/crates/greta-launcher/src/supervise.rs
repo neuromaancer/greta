@@ -1,5 +1,5 @@
-//! Supervision the scripts lack (docs/rust-port/contracts/run-scripts.md, "Adds" 3): run Greta until it exits or
-//! the launcher is asked to stop, then stop it gracefully and report its exit code.
+//! Supervision the scripts lack: run Greta until it exits or the launcher is asked to stop, then stop it gracefully and
+//! report its exit code.
 
 use std::future::Future;
 use std::process::ExitStatus;

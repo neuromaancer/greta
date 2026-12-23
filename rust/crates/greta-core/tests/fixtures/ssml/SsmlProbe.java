@@ -10,7 +10,7 @@ import java.nio.file.Paths;
 /**
  * Writes the SSML that AzureTTS sends to its worker for each speech of an FML file, one after the other, with Greta's
  * own classes: Speech.readFromXML, Speech.toSSML(0.0, 0.0, true, "#!", "!#"), then AzureTTS.java:285-287 (brackets
- * back, XML declaration removed). Usage (see README.md): SsmlProbe <fml> <out>.
+ * back, XML declaration removed). Usage (see record.sh): SsmlProbe <fml> <out>.
  */
 public class SsmlProbe {
     public static void main(String[] args) throws Exception {

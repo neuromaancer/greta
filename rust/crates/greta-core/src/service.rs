@@ -387,7 +387,7 @@ fn wall_ms() -> u64 {
     now.map_or(0, |now| now.as_millis() as u64)
 }
 
-/// The format Greta gives the TTS's audio (contract `activemq-audio-sender.md`): 16-bit, mono.
+/// The format Greta gives the TTS's audio: 16-bit, mono.
 fn format(rate: u32) -> AudioFormat {
     AudioFormat {
         encoding: "PCM_SIGNED".into(),

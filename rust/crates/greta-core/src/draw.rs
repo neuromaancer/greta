@@ -1,6 +1,6 @@
-//! The planner's random draws (contract `behavior-planner.md`, "Randomness"). Java's formulas are the functions
-//! [`keeps`], [`picks`] and [`shape_at`] on a uniform number in [0, 1); [`RandomDraw`] feeds them from a seeded
-//! source, [`ReplayDraw`] makes the choices a recorded Java run made.
+//! The planner's random draws. Java's formulas are the functions [`keeps`], [`picks`] and [`shape_at`] on a uniform
+//! number in [0, 1); [`RandomDraw`] feeds them from a seeded source, [`ReplayDraw`] makes the choices a recorded Java
+//! run made.
 
 use std::collections::HashMap;
 use std::ffi::OsStr;

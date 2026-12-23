@@ -1,5 +1,5 @@
 //! One of Greta's Python scripts: the core starts it, it connects to a port of the core for what it is asked, and
-//! answers on its output (decisions 2 and 12 of the plan of step 9).
+//! answers on its output.
 
 use std::ffi::OsStr;
 use std::path::Path;

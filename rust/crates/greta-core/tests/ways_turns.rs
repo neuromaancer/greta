@@ -1,4 +1,4 @@
-//! The turn manager: a model says when she nods, says "oui" or stops (contract `turn-management-model.md`).
+//! The turn manager: a model says when she nods, says "oui" or stops.
 
 mod common;
 

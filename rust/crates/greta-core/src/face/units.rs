@@ -1,5 +1,5 @@
-//! Action units (AU) of the face, right and left side: the names of the face library (`FaceLibrary.java`), and the
-//! FAPs each unit moves (`AULibrary.java`, `SimpleAUPerformer.toFAPFrame`; contract `face-keyframe-performer.md`).
+//! Action units (AU) of the face, right and left side: the names of the face library (`FaceLibrary.java`), and the FAPs
+//! each unit moves (`AULibrary.java`, `SimpleAUPerformer.toFAPFrame`).
 
 use std::collections::HashMap;
 use std::path::Path;

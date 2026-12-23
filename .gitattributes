@@ -9,7 +9,6 @@ rust/crates/*/tests/fixtures/** -text
 *.xml text eol=lf
 *.md text eol=lf
 *.sh text eol=lf
-tools/git-hooks/* text eol=lf
 *.rs text eol=lf
 *.toml text eol=lf
 justfile text eol=lf

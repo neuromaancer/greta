@@ -1,6 +1,5 @@
 //! The face of a model that listens, under that of the requests, against Java's module, its Face Blender and the lip
-//! blender behind them; and the microsaccades (contracts `modiff-vq.md`, `face-blender.md` and `idle-movements.md`;
-//! fixtures in `tests/fixtures/ways/`).
+//! blender behind them; and the microsaccades (fixtures in `tests/fixtures/ways/`).
 
 mod common;
 

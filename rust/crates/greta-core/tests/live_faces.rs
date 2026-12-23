@@ -1,5 +1,5 @@
-//! The face frames that a running Greta and a running greta-core sent, made again (rule 3 of the acceptance in
-//! `docs/rust-port/contracts/lip-blender.md`): from the start of each request, for some draw of the planner,
+//! The face frames that a running Greta and a running greta-core sent, made again (rule 3 of
+//! `scripts/check_stage3.py`): from the start of each request, for some draw of the planner,
 //! - every frame of Java from the request's 4th on is the blend of the port's lips with the port's face 3 to 5 frames
 //!   later, or the last one the performer read;
 //! - so is every frame of greta-core, and `Face` gives exactly the same ones again.

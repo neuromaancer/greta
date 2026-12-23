@@ -10,6 +10,10 @@ Plays every tests/fml/*.xml, in name order, --passes times, with the reference t
 writes java/<NN>-<pass>.json next to this script, plus meta.json. Each JSON holds the BML of the request verbatim,
 the feedback types and times (ms, Greta's clock), the audio "start at" (s), size and SHA-256, and
 end_after_audio_ms = end_ms - round(audio_start_s * 1000) when there is audio. Never edit the output by hand.
+
+The BML on the topic lacks what it cannot carry: the laugh of 10 (its <bml> is empty), and the target and the name of
+the gazes of 07 (`e1_2`) and 15 (`p1_0`). A test that reads it must skip these. The timing is the same as without the
+loopback.
 """
 from __future__ import annotations
 

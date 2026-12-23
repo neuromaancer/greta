@@ -1,4 +1,4 @@
-# The checks of CLAUDE.md, "Tests", layer 1. `just` (https://just.systems, 1.42 or newer) is optional: every recipe is
+# The checks that need no running Greta. `just` (https://just.systems, 1.42 or newer) is optional: every recipe is
 # one plain command, and `just --list` shows them. A check that passes says so in one line, with the number of tests;
 # one that fails shows all of its output.
 

@@ -1,5 +1,4 @@
-"""Stage-3 acceptance of the Rust core: do its face frames satisfy the rules decided on 2026-12-22
-(docs/rust-port/contracts/lip-blender.md, "Acceptance of stage 3")?
+"""Stage 3 of the Rust core, face and lips: do its frames satisfy the rules below?
 
     uv run python rust/crates/greta-core/scripts/check_stage3.py <folder>/face [--tsv <out.tsv>]
 

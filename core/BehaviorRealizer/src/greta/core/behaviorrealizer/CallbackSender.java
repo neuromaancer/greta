@@ -82,7 +82,6 @@ public class CallbackSender implements CallbackEmitter {
             // A zero-length request (end not after start, e.g. a laugh without audio or animation) is registered after
             // its keyframes were sent, so the clock has often passed its end already: treat it as started (start now,
             // end from the thread) as when the clock did not move, never as dead.
-            // See docs/rust-port/contracts/behavior-realizer-callbacks.md.
             if (currentTime > absoluteEndTime && absoluteEndTime > absoluteStartTime) {
 
                 if (!id.toString().contains("backchannel") 

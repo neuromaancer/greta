@@ -1,5 +1,4 @@
-//! Microsaccades: small movements of the eyes, so that she does not stare (`MicrosaccadeFrame.java`, contract
-//! `idle-movements.md`).
+//! Microsaccades: small movements of the eyes, so that she does not stare (`MicrosaccadeFrame.java`).
 
 use crate::draw::{RandomDraw, picks};
 use crate::face::Direction;

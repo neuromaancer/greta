@@ -1,4 +1,4 @@
-//! What the turn manager makes her do: a model says one word for it (contract `turn-management-model.md`).
+//! What the turn manager makes her do: a model says one word for it.
 
 use std::path::Path;
 

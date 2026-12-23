@@ -7,7 +7,7 @@ sys.path.insert(0, str(ROOT / "rust/crates/greta-bus/scripts"))
 
 from probe_broker import differences, read_table  # noqa: E402
 
-ACTIVEMQ = ROOT / "docs/rust-port/data/broker-activemq-2026-12-22.tsv"
+ACTIVEMQ = ROOT / "rust/crates/greta-bus/tests/fixtures/broker-activemq.tsv"
 
 JAVA = [
     ("version", "CONNECT 1.2", "CONNECTED | heart-beat:0,0 | server:ActiveMQ/x | session:* | version:1.2 | ''"),
@@ -27,7 +27,7 @@ RUST = [
 ]
 
 
-def test_what_the_contract_allows_is_no_difference():
+def test_what_may_differ_is_no_difference():
     assert differences(RUST, JAVA) == []
     assert differences(JAVA, JAVA, greta=True) == []
 

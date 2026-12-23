@@ -1,5 +1,4 @@
-//! The face of a model that listens, MODIFF_VQ: a line of text per frame, and the action units it makes (contract
-//! `modiff-vq.md`).
+//! The face of a model that listens, MODIFF_VQ: a line of text per frame, and the action units it makes.
 
 use crate::face::units::{ActionUnits, Side};
 

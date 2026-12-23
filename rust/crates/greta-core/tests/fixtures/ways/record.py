@@ -1,11 +1,75 @@
-"""Records what Greta's own classes do for the ways in of the MODIFF_VQ configuration (step 9 of the Rust port).
+"""Records what Greta's own classes do for the ways in of the MODIFF_VQ configuration.
 
-Compiles WaysProbe.java, ../body/BodyProbe.java and ../face/FaceProbe.java against the compiled jars (`ant -f build-all.xml`; JDK 8 in
-JAVA_HOME) and runs them from bin/, one JVM per part. README.md says what the parts are and how the files read. Never
+Compiles WaysProbe.java, ../body/BodyProbe.java and ../face/FaceProbe.java against the compiled jars
+(`ant -f build-all.xml`; JDK 8 in JAVA_HOME) and runs them from bin/, one JVM per part. Below is what the parts are and how the files read. Never
 edit the output by hand: record again and say why in the commit message. Stdlib only. `modiff`, `chain` and `saccades`
 open the module's window, so they need a display.
 
     JAVA_HOME=<JDK 8> uv run python rust/crates/greta-core/tests/fixtures/ways/record.py [part…]
+
+The voice
+---------
+
+There is no TTS: everything between two markers takes a second, and the sound is silence. The phonemes are the three
+pauses of 0.1 s that `AzureTTS` gives a speech without any (`AzureTTS.java:410-418`), the empty one of `silence.xml`
+included. They matter: a request with a single keyframe would not reach the body at all
+(`AnimationKeyframePerformer.java:152-155`), and she would go on waving while she is silent.
+
+Sessions
+--------
+
+`<session>.kf` and `<session>.bap`, formats as in `../body/record.py`.
+
+- `nods` (requests: 5; frames: 26, 39, 51; 16 + 25): the three nods of the turn manager
+  (`bin/Examples/DemoEN/backchannel`), one after the other; then the long one, and the short one 0.6 s later, over it
+- `turnshift` (requests: 3; frames: 26 + 12 + 64): `wave.xml`, a sentence of 2 s with a gesture; 1 s later
+  `silence.xml`, `replace` with HALT, as `triggerHaltInterruption` does; 0.5 s after that `wave.xml` again, `append`
+
+- `wave.xml` has no boundary, since the planner draws a movement of the head for each. It may leave the gesture out by
+  chance as well; `record.py` then says so.
+- `silence.xml` is the document of `TurnManagementModel.java:490-500`.
+
+documents.tsv
+-------------
+
+Of the 15 documents that the turn manager plays, what the planner hands on to the realizer: `<file>`, then `head <id>
+<lexeme> <start> <end>` for a head of the BML (those that the planner draws itself are left out), or `speech <id>`. Each
+speech is there twice, a known Java bug, which the port does not have.
+
+The face of a model
+-------------------
+
+The module of MODIFF_VQ (`MODIFF_VQFrame`, every box ticked, no port opened), its Simple AU Performer and the
+`FaceBlender`, with the clock, the environment and the stream of `../face/FaceProbe.java`. The lines are made up by
+`record.py`, in the form of `RealTimePipeVQ.py`: a time and 17 units.
+
+- `modiff.lines`, `modiff.fap`: 60 lines, one per frame, and the frame that the module makes of each. In twelve of the
+  first forty lines a field is one that the model never writes: with an exponent, a sign or a space, empty, `nan`, `5.`,
+  a number beyond the range.
+- `blend.tsv`: 200 pairs of random faces, with values on both sides, on one, on none: `<face 1>`, `<face 2>`, `<what
+  FaceBlender.blend makes of them>`, each `<fap>=<value> …`.
+- `chain.lines`: `<frame> <line>`, 30 lines at irregular distances, up to 8 frames, some two in one frame. `chain.keys`,
+  `chain.bml` and `chain.fap`, formats as in `../face/record.py`, `-` for the ids of the model: these lines over a smile
+  (`joy`) and, a second later, `07-2`; the model begins 0.8 s before the smile and is silent before the sentence is
+  over. Java's two blenders, each with a thread and a clock of its own, tick here one after the other, so that both see
+  the same frame.
+
+OpenFace
+--------
+
+- `openface.messages`: a header and 25 frames, twice, the second header with its columns in another order; made up by
+  `record.py` in the form that Greta reads, since no OpenFace was at hand. One frame is not successful,
+  some numbers have many digits or an exponent.
+- `openface.lines`: the line that `OpenFaceFrame` sends to a model for each of the 50 frames.
+
+Microsaccades
+-------------
+
+`saccades.keys` and `saccades.fap`, formats as in `../face/record.py`: 32 movements, `<direction>-<degrees>`, every
+direction by 1 to 4 degrees. The signals are what `MicrosaccadeFrame` sent by itself, with draws that `WaysProbe` gave
+it. Two things are not as in Greta: each movement is realized with `blend` instead of `append`, 300 to 499 ms after the
+one before, since that is what the port does; and the frames are those of the face performer, 4 frames ahead of the
+clock as in `stream`, without the lip blender behind it: none where nothing moves.
 """
 
 from __future__ import annotations

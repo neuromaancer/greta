@@ -1,5 +1,4 @@
-//! Every FML document of the repository, with recordings of a made-up voice, to compare both cores beyond `tests/fml`
-//! (acceptance rule 3 of `docs/rust-port/contracts/headless-core-switch.md`):
+//! Every FML document of the repository, with recordings of a made-up voice, to compare both cores beyond `tests/fml`:
 //!     cargo run --release -p greta-core --example made_up_voice -- <folder>
 //! writes into a folder that does not exist yet
 //! - `fml/<NNN>.xml`: the documents of `bin/Examples` and `tests/fml`, identical ones once, without those that have a

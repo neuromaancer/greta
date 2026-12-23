@@ -1,5 +1,5 @@
-//! When Greta is ready, as `tests/wait_greta.py` decides it (docs/rust-port/contracts/run-scripts.md,
-//! "Readiness"): the STOMP port accepts connections, then a request ends with audio.
+//! When Greta is ready, as `tests/wait_greta.py` decides it: the STOMP port accepts connections, then a request ends
+//! with audio.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

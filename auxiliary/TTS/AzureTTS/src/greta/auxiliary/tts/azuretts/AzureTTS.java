@@ -476,7 +476,6 @@ public class AzureTTS extends CharacterDependentAdapter implements TTS {
     /**
      * The worker to start: the program named by GRETA_TTS_WORKER when it is set and not empty, run like
      * azuretts_server.py (same folder, environment and protocol); otherwise azuretts_server.py with uv.
-     * See docs/rust-port/contracts/azuretts.md.
      */
     static ProcessBuilder workerProcess() {
         String worker = System.getenv(WORKER_VARIABLE);

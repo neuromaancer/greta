@@ -1,6 +1,6 @@
 extends RefCounted
 ## The connection to greta-avatar on this computer, and its messages
-## (docs/rust-port/contracts/godot-renderer.md, "What goes over the connection").
+## (rust/crates/greta-avatar/src/wire.rs writes them).
 
 const HELLO := 1
 const POSE := 2

@@ -1,4 +1,4 @@
-//! DeepGram: when she listens, and what of it goes to the counsellor (contract `deepgram.md`).
+//! DeepGram: when she listens, and what of it goes to the counsellor.
 
 mod common;
 
@@ -44,8 +44,8 @@ fn told(id: &str, kind: FeedbackKind) -> Feedback {
 
 const END: &str = "fml-endSentence-4";
 
-/// The table of the contract, but for `Utterance End`, and for `Speech Started` when it does not listen: Java then notes
-/// that it does. When that comes after a `STOP`, she would never listen again.
+/// As Java's `DeepGramFrame`, but for `Utterance End`, and for `Speech Started` when it does not listen: Java then
+/// notes that it does. When that comes after a `STOP`, she would never listen again.
 #[test]
 fn each_line_does_what_java_does() {
     for automatic in [false, true] {

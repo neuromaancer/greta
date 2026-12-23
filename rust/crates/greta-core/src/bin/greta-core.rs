@@ -1,12 +1,11 @@
 //! Greta without Java or windows: FML in; audio, body and face frames and feedback out, on a STOMP broker of its own
-//! (contract `headless-core-switch.md`; `BUILD.md`, "Greta without Java"). With `--shadow`, beside a Greta that runs.
+//! (`rust/README.md`). With `--shadow`, beside a Greta that runs.
 //!
 //! The sentences are spoken by the program that `GRETA_TTS_WORKER` names, else played from the recordings of
 //! `GRETA_TTS_REPLAY` (relative to the checkout), else spoken by CereProc if it is there, else by Greta's Python
-//! worker; `GRETA_TTS`, `cereproc` or `azure`, asks for one of them (contract `cereproc.md`). `GRETA_CORE_SEED`
-//! repeats the random draws of a run. The ways into a conversation, such as the face of a model that listens, are off
-//! unless an option asks for them (contract `modiff-vq-config.md`). `GRETA_COUNSELLOR` and `GRETA_DEEPGRAM` name the
-//! Python of their scripts.
+//! worker; `GRETA_TTS`, `cereproc` or `azure`, asks for one of them. `GRETA_CORE_SEED` repeats the random draws of a
+//! run. The ways into a conversation, such as the face of a model that listens, are off unless an option asks for them.
+//! `GRETA_COUNSELLOR` and `GRETA_DEEPGRAM` name the Python of their scripts.
 
 use std::convert::Infallible;
 use std::process::ExitCode;

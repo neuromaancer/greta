@@ -5,7 +5,7 @@
 # Linux. Never edit the recorded files by hand.
 #
 # record.sh <out.tsv> <folder of a voice> <library>: with another engine, such as the real one on Windows, in Git Bash
-# (docs/rust-port/step-4-by-hand.md). What a real voice says is not to be committed.
+# (rust/README.md, "CereProc"). What a real voice says is not to be committed.
 set -eu
 # Java for Windows wants C:/..., and ; between the jars.
 if command -v cygpath >/dev/null; then

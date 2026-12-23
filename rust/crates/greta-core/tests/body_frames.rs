@@ -87,8 +87,8 @@ fn recorded_frames_match_java() {
     );
 }
 
-/// 20 ms into a frame, the sum of the 40 ms steps rounds up or down: Java loses frames, and so does the port (known
-/// bug 1 of `animation-keyframe-performer.md`).
+/// 20 ms into a frame, the sum of the 40 ms steps rounds up or down: Java loses frames, and so does the port (a known
+/// bug of Java's).
 #[test]
 fn half_frame_starts_lose_the_same_frames() {
     assert_eq!(compare("half"), 55481);

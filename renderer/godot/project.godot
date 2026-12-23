@@ -1,4 +1,4 @@
-; The agent's window (README.md). No step in Godot's editor is needed before it runs.
+; The agent's window (rust/README.md). No step in Godot's editor is needed before it runs.
 config_version=5
 
 [application]

@@ -1,6 +1,6 @@
 //! FML → intentions (`FMLTranslator.FMLToIntentions`, `Speech.readFromXML`).
 //!
-//! Contract: `docs/rust-port/contracts/fml-to-intentions.md`. Parsing only: no time is resolved, nothing is random.
+//! Parsing only: no time is resolved, nothing is random.
 //! Reads what the files of `tests/fml/` and `bin/Examples/` use and answers [`FmlError::Unsupported`] for the rest.
 
 use std::fmt;
@@ -164,10 +164,10 @@ pub enum SpeechPart {
 pub enum FmlError {
     /// Not well-formed XML, or an attribute that should be a number and is not.
     Xml(String),
-    /// Valid FML outside the subset stage 1 supports.
+    /// Valid FML that the core does not play.
     Unsupported(String),
     /// The id of a function without `type` that Java turns into a `null` intention (not an emotion, laugh or
-    /// deictic). Decided 2026-12-20: the request is dropped.
+    /// deictic). The request is dropped.
     MissingType(String),
 }
 
@@ -213,8 +213,7 @@ pub fn root(xml: &str) -> Result<Root, FmlError> {
     })
 }
 
-/// An FML document whose BML counts too, as the turn manager and the counsellor read theirs (contract
-/// `fml-with-bml.md`).
+/// An FML document whose BML counts too, as the turn manager and the counsellor read theirs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Document {
     pub intentions: Vec<Intention>,

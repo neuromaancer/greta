@@ -1,5 +1,5 @@
 //! Speech through the TTS, against what Java sent to its worker (`greta-tts/tests/fixtures/requests.bin`), the
-//! SSML Java builds (`tests/fixtures/ssml/`), the audio it played (Task 1 fixtures) and `AzureTTS.compute`.
+//! SSML Java builds (`tests/fixtures/ssml/`), the audio it played (`tests/fixtures/java/`) and `AzureTTS.compute`.
 
 mod common;
 
@@ -99,7 +99,7 @@ fn accents_reach_the_voice_as_in_java() {
     }
 }
 
-/// The Java fixture of the first pass of `file` (Task 1): audio size and SHA-256 of the whole request.
+/// The Java fixture of the first pass of `file`: audio size and SHA-256 of the whole request.
 fn java_audio(file: &str) -> (u64, String) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join(format!("tests/fixtures/java/{}-1.json", &file[..2]));
@@ -291,7 +291,7 @@ fn fewer_than_three_phonemes_get_pauses() {
     assert_eq!(lasting(&spoken.phonemes), 0.0 + (0.5 - 0.1) + pause + pause);
 }
 
-/// The table of `behavior-realizer-face.md`: `AzureTTSConstants`, then `ClientPhoneme`, then `h` turned into `a`.
+/// `AzureTTSConstants`, then `ClientPhoneme`, then `h` turned into `a`.
 #[test]
 fn every_viseme_has_its_phoneme() {
     let expected = "pause a1 a o e e y w o a o a a r l s SS th f d k p";

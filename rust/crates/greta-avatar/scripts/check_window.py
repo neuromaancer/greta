@@ -1,5 +1,4 @@
 """The agent's window end to end: does Godot show and play what Greta says?
-(docs/rust-port/contracts/godot-renderer.md, "How it is checked", 3 and 4)
 
     cargo build --release --manifest-path rust/Cargo.toml -p greta-core -p greta-avatar
     GRETA_GODOT=<the program> uv run python rust/crates/greta-avatar/scripts/check_window.py [--port 61613]
@@ -169,7 +168,7 @@ def told(
     poses: list, numbers: np.ndarray, frame: float
 ) -> tuple[np.ndarray, np.ndarray]:
     """What a window must hold at `frame`, which may lie between two: the newest pose, and on the way to the next one
-    during the last frame before it (plan of 2026-12-23, decision 11)."""
+    during the last frame before it."""
     i = max(int(np.searchsorted(numbers, frame, "right")) - 1, 0)
     bones, pose = poses[i][1]["bone"], poses[i][1]["n"]
     if i + 1 < len(poses) and frame >= numbers[i] and frame > numbers[i + 1] - 1:

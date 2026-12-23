@@ -9,7 +9,7 @@ use common::bones::{assert_near, expected, figure, handle, recorded};
 use greta_avatar::figure::{Figure, Place};
 use greta_core::math::{Quat, Vec3};
 
-/// Java leaves the nose still when only the right nostril is set (known bug 1), the port does not.
+/// Java leaves the nose still when only the right nostril is set (a known bug of Java's), the port does not.
 const RIGHT_NOSTRIL_ALONE: [&str; 2] = ["alone-f62+", "alone-f62-"];
 
 fn handles(bones: &[(u16, Place)]) -> BTreeSet<u16> {
@@ -47,7 +47,7 @@ fn the_face_is_javas() {
                 let java = expected(figure.start()[at], frame.moved.get(bone));
                 let what = format!("{name}, frame {}, {bone}", frame.name);
                 if bone.ends_with("Eye") && turned(figure.start()[at], java) > 45.0 {
-                    // The maintainer's decision of 2026-12-23: no further than 45 degrees.
+                    // No further than 45 degrees, where Java has no limit.
                     eyes_held_back += 1;
                     let turn = turned(figure.start()[at], place);
                     assert!((turn - 45.0).abs() < 1e-3, "{what}: {turn} degrees");

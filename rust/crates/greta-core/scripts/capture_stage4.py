@@ -4,8 +4,7 @@
     GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core --shadow &
     uv run python rust/crates/greta-core/scripts/capture_stage4.py --passes 3 --out <folder>
 
-The scenarios are those of docs/rust-port/data/stage4-java-2026-12-22.tsv, by the same names, but for `an id with stop`,
-which the Rust core refuses. Greta answers on its own topics, greta-core on the greta.shadow. ones.
+Greta answers on its own topics, greta-core on the greta.shadow. ones.
 <folder>/<pass>/<scenario>/ gets
 - events.tsv: what was sent, then each core's audio and feedback, in the order they came: seconds since the first
   message, core (none for what was sent), event, request, the core's clock (`start at` of an audio message), and more:

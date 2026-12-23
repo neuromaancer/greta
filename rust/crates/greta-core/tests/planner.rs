@@ -1,4 +1,4 @@
-//! The planner against Java's: for each request of the Task 1 fixtures, with Java's choices replayed, the signals
+//! The planner against Java's: for each request of `fixtures/java/`, with Java's choices replayed, the signals
 //! its BML carries (ids in order, modality, shape, times to 1 ms, expressivity) equal the Rust core's.
 
 mod common;
@@ -35,7 +35,7 @@ fn expressivity_of(signal: &Signal, name: &str) -> f64 {
     }
 }
 
-/// Signals the Planner makes that the loopback BML does not carry (fixtures README): the laugh of 10.
+/// Signals the Planner makes that the loopback BML does not carry (`fixtures/record.py`): the laugh of 10.
 const LOST: &[(&str, &str)] = &[("10-rire", "l1")];
 
 #[test]
@@ -116,7 +116,7 @@ fn signals_match_java_bml() {
     assert_eq!(compared, 48);
 }
 
-/// Decided 2026-12-20: no deictic gaze without a target; test 03's deictic has none (Java took none either).
+/// No deictic gaze without a target; test 03's deictic has none (Java took none either).
 #[test]
 fn test_03_has_no_deictic_gaze() {
     let signals = plan(

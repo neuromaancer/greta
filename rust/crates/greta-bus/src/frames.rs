@@ -1,5 +1,4 @@
-//! FAP and BAP frames as the ActiveMQ FAP and BAP Senders write them
-//! (docs/rust-port/contracts/activemq-fap-sender.md, activemq-bap-sender.md).
+//! FAP and BAP frames as the ActiveMQ FAP and BAP Senders write them.
 //!
 //! A message body is `"\n"` followed, for each frame, by a mask line (`"1 "` or `"0 "` for each parameter
 //! from 1, then `"\n"`) and a value line (the frame number, `" "`, each set value followed by `" "`, then `"\n"`).

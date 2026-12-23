@@ -1,4 +1,4 @@
-//! CereProc's library, called as `CereProcTTS.java` calls it (`docs/rust-port/contracts/cereproc.md`).
+//! CereProc's library, called as `CereProcTTS.java` calls it.
 //!
 //! CereProc is proprietary, and all there is of it is a library for Java, without a header or a C interface. So nothing
 //! is linked: [`Engine::open`] loads the same file as Java and calls the same functions, with an environment of its own

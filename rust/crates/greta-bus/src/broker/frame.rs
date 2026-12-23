@@ -5,7 +5,7 @@ use tokio_util::codec::Decoder;
 
 /// Command and headers of a frame, with the empty line after them.
 pub const MAX_HEAD: usize = 64 * 1024;
-/// Body of a frame (K9).
+/// Body of a frame.
 pub const MAX_BODY: usize = 64 * 1024 * 1024;
 
 /// The versions the broker speaks.

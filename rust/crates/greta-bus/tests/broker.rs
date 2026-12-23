@@ -1,4 +1,4 @@
-//! The broker on its port, asked by real clients over TCP (contract `stomp-broker.md`).
+//! The broker on its port, asked by real clients over TCP.
 
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -154,7 +154,7 @@ async fn bus_clients_talk_through_it() {
         time_ms: 77,
     };
     let sent = [
-        fml_request(&topics, &id, "<fml-apml>é 你好</fml-apml>").unwrap(),
+        fml_request(&topics, &id, "<fml-apml>é €</fml-apml>").unwrap(),
         cancel_request(&topics, &id),
         encode_fap(&topics, "r1_2", &frame, 1000),
         encode_bap(&topics, "r1_2", &frame, 5, 1000),
@@ -172,7 +172,7 @@ async fn bus_clients_talk_through_it() {
     let expected = [
         BusMessage::Fml {
             content_id: Some("r1".to_string()),
-            fml: "<fml-apml id=\"r1\">é 你好</fml-apml>".to_string(),
+            fml: "<fml-apml id=\"r1\">é €</fml-apml>".to_string(),
         },
         BusMessage::Cancel {
             request_id: request_id.clone(),
@@ -191,7 +191,7 @@ async fn bus_clients_talk_through_it() {
     assert_eq!(got, expected);
 }
 
-/// What `stomp.py` 9.0.0 writes for `clients/python` (contract, "Who uses the broker").
+/// What `stomp.py` 9.0.0 writes for `clients/python`.
 #[test]
 fn the_python_client_is_answered() {
     let broker = broker();
@@ -323,7 +323,7 @@ fn a_stalled_reader_holds_up_nobody() {
     assert_eq!(read_numbers(&mut stalled, count), all);
 }
 
-/// B3: more than 64 MiB wait for it, whatever the system keeps for it besides. The other one reads every 10 MiB.
+/// More than 64 MiB wait for it, whatever the system keeps for it besides. The other one reads every 10 MiB.
 #[test]
 fn a_stalled_reader_is_cut_off() {
     let broker = broker();

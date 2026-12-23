@@ -1,5 +1,5 @@
-//! STOMP/TCP message layer between Greta modules, and the message types (FML, BML, FAP and
-//! BAP frames, audio, feedback). Formats: docs/rust-port/contracts/.
+//! STOMP/TCP message layer between Greta modules, and the message types (FML, BML, FAP and BAP frames, audio,
+//! feedback).
 
 pub mod broker;
 pub mod capture;

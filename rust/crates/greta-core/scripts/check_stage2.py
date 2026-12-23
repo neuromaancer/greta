@@ -1,5 +1,4 @@
-"""Stage-2 acceptance of the Rust core: do its body frames satisfy the rules approved on 2026-12-22
-(docs/rust-port/plans/2026-12-22-rust-core-stage-2.md, Task 9)?
+"""Stage 2 of the Rust core, the body: do its frames satisfy the rules below?
 
     uv run python rust/crates/greta-core/scripts/check_stage2.py <folder> [--tsv <out.tsv>]
 
@@ -9,13 +8,13 @@
 2. both cores' body frames, counted from the first one, are as many, with the same masks, and values at most 1 apart, on
    every channel that no draw of the planner moves: all but the neck (51-71), and 07-emotion-tristesse, whose gesture
    and gaze are drawn. A request that starts 20 ms into a frame, for either core, is counted and left out: Java loses
-   frames there, and which ones depends on its clock (known bug 1 of animation-keyframe-performer.md). One core may
+   frames there, and which ones depends on its clock (a known Java bug). One core may
    have one frame more, which is counted: the boundary drawn at the end moves it by up to 24 ms, and a request that
    lasts a whole number of frames (01, 03, 04 and others) gets one more or not by the rounding of its start (same bug).
    tests/live_draws.rs shows, for every request of the capture, that Java's draw and start give Java's frames;
 3. the Rust frames arrive in order, and their delays (arrival - number * 40 ms) spread (95th percentile - minimum) at
    most 10 ms more than Java's.
-Every FML of tests/fml/ needs at least 5 passes. Rule 4 is check_stage1.py and the reference layer.
+Every FML of tests/fml/ needs at least 5 passes. The timing is check_stage1.py.
 Prints one line per request and one per problem; exit code 0 when accepted.
 """
 from __future__ import annotations

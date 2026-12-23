@@ -634,7 +634,7 @@ async fn a_conversation_goes_round() {
 }
 
 /// Every way in, open for a minute: she listens and answers all the time, with nods and words of the turn manager, the
-/// face of a model at 25 lines a second and OpenFace beside it (acceptance of step 9, contract `modiff-vq-config.md`):
+/// face of a model at 25 lines a second and OpenFace beside it:
 ///     cargo test --release -p greta-core --test program everything -- --ignored --nocapture
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "takes a minute"]
@@ -846,8 +846,7 @@ async fn everything_at_once() {
     child.start_kill().unwrap();
     let (output, error) = (output.await.unwrap(), error.await.unwrap());
 
-    // A body that starts half-way between two frames may lose one, as in Java (known bug 1 of
-    // `animation-keyframe-performer.md`).
+    // A body that starts half-way between two frames may lose one, as in Java (a known bug of Java's).
     let starts = output.iter().filter_map(|line| {
         let (id, rest) = line.strip_prefix("request ")?.split_once(": start ")?;
         let start: f64 = rest.split(',').next()?.parse().ok()?;
@@ -941,7 +940,7 @@ async fn everything_at_once() {
         assert!(begun.starts_with(does), "{begun}, not {does}");
     }
     assert!(passed_on > 1400);
-    // Neither has Java's library that face (contract `behavior-realizer-face.md`).
+    // Neither has Java's library that face.
     let known = |line: &&String| {
         line.starts_with("fake_script: ")
             || line.starts_with("greta-core: draws seeded with ")

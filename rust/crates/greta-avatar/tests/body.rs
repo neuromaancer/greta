@@ -133,7 +133,7 @@ fn joints_are_cut_to_whole_units() {
     }
 }
 
-/// Known bug 2: the ankle has no roll, so its turn stays in the foot.
+/// A known bug of Java's: the ankle has no roll, so its turn stays in the foot.
 #[test]
 fn the_lower_leg_stays_as_in_java() {
     let figure = figure("camille");

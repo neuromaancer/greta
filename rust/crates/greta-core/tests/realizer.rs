@@ -1,6 +1,6 @@
-//! The realizer's timing against Java's (`Realizer.performSignals`, contract `behavior-realizer-timing.md`): the
-//! keyframes of each modality against what Greta's own realizer computed for the same request
-//! (`tests/fixtures/realizer/`), and the end of each request against the measured `end` feedback.
+//! The realizer's timing against Java's (`Realizer.performSignals`): the keyframes of each modality against what
+//! Greta's own realizer computed for the same request (`tests/fixtures/realizer/`), and the end of each request against
+//! the measured `end` feedback.
 
 mod common;
 
@@ -44,7 +44,7 @@ fn refused(signals: &[Signal], libraries: Libraries) -> String {
     realized.unwrap_err()
 }
 
-/// The signals the planner makes for a Task 1 fixture, Java's choices replayed from its BML.
+/// The signals the planner makes for a request of `fixtures/java/`, Java's choices replayed from its BML.
 fn planned(fixture: &str) -> (Vec<Signal>, serde_json::Value) {
     let path = format!(
         "{}/tests/fixtures/java/{fixture}.json",
@@ -246,7 +246,7 @@ fn two_speeches_send_two_audios_in_time_order() {
     assert!(second_start > 2.0);
 }
 
-/// What Greta's own realizer computed for a Task 1 request (`tests/fixtures/realizer/`).
+/// What Greta's own realizer computed for a request of `fixtures/java/` (`tests/fixtures/realizer/`).
 struct Java {
     name: String,
     signals: Vec<String>,
@@ -376,7 +376,7 @@ fn gaze_keyframes_match_java() {
     assert_eq!(same_extent("AUKeyFrame", &all, false), 37);
 }
 
-/// A gaze aimed at something needs the scene's geometry, not ported in stage 1: refused, not guessed.
+/// A gaze aimed at something needs the scene's geometry, which is not ported: refused, not guessed.
 #[test]
 fn a_gaze_with_a_target_is_refused() {
     let mut gaze = speech("d1_0", 0.5, 1.5, 1.5);
@@ -419,7 +419,7 @@ fn a_gesture_without_a_pose_near_another_is_refused() {
 }
 
 /// The end of every recorded request: the Rust core's last keyframe after its audio starts equals Java's measured
-/// `end` feedback after the audio start, to the 2 ms of the callback's polling (Task 7 of the stage-1 plan).
+/// `end` feedback after the audio start, to the 2 ms of the callback's polling.
 #[test]
 fn end_after_audio_matches_java() {
     let character = camille();
@@ -445,7 +445,7 @@ fn end_after_audio_matches_java() {
 }
 
 /// A rest gesture changes the rest pose that later gestures start from (`GestureKeyframeGenerator.restPoses`), and a
-/// gesture timed by start and end takes another branch of `GestureSignal.schedule`: neither is ported in stage 1.
+/// gesture timed by start and end takes another branch of `GestureSignal.schedule`: neither is ported.
 #[test]
 fn rest_gestures_and_start_end_gestures_are_refused() {
     let (signals, _) = planned("01-1");

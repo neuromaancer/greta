@@ -1,6 +1,5 @@
-//! The face and the lips: from the realizer's keyframes to FAP frames, each given out when its time comes (stage 3,
-//! contracts `behavior-realizer-face.md`, `face-keyframe-performer.md`, `lip-model.md`, `lip-blender.md`). A model that
-//! listens gives a second face, under that of the requests (step 9, `face-blender.md`).
+//! The face and the lips: from the realizer's keyframes to FAP frames, each given out when its time comes. A model that
+//! listens gives a second face, under that of the requests.
 
 pub mod blender;
 mod coarticulation;
@@ -92,7 +91,7 @@ impl Face {
     /// Blends the face of a request into what is to come; its lips take the place of those under the same numbers. With
     /// `replace` nothing else is to come any more, but the way there. The first request that has any begins the frames.
     pub fn perform(&mut self, request: &str, realized: &Realized) {
-        // As Java computes it, the frame before when the sum rounds down (known bug 1 of the performer's contract).
+        // As Java computes it, the frame before when the sum rounds down (a known bug of Java's).
         let number = |offset: f64| current_frame(offset + realized.absolute_start);
         let mut keys: Vec<(i32, ActionUnits)> = Vec::new();
         let mut sentences: Vec<(i32, Vec<Fap>)> = Vec::new();

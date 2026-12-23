@@ -1,5 +1,4 @@
-//! Text-to-speech for the Rust port: the AzureTTS worker protocol, replay of `tests/tts/`, and (later) synthesizers.
-//! Formats: docs/rust-port/contracts/azuretts-worker.md.
+//! Text-to-speech for the Rust port: the AzureTTS worker protocol, replay of `tests/tts/`, and CereProc.
 
 pub mod cereproc;
 pub mod child;

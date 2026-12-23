@@ -1,4 +1,4 @@
-//! FML → intentions, against `docs/rust-port/contracts/fml-to-intentions.md` and the 16 files of `tests/fml/`.
+//! FML → intentions: what `FMLTranslator` makes of the 16 files of `tests/fml/`.
 
 #[path = "common/files.rs"]
 mod files;
@@ -153,9 +153,9 @@ fn test_12_two_speeches() {
     );
 }
 
-/// The function table of the contract ("What the 16 test files use").
+/// The functions that the 16 test files use.
 #[test]
-fn functions_match_the_contract_table() {
+fn the_functions_of_the_test_files_are_read() {
     let expected: [(&str, &[(&str, &str)]); 16] = [
         ("01-salutation.xml", &[("performative", "greet")]),
         ("02-phrase-neutre.xml", &[]),

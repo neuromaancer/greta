@@ -145,8 +145,7 @@ async fn core(
         Box::new(RandomDraw::new(1)),
     );
     let begun = Instant::now();
-    // Never half-way between two frames: a request that starts there may lose one, as in Java (known bug 1 of
-    // `animation-keyframe-performer.md`).
+    // Never half-way between two frames: a request that starts there may lose one, as in Java (a known bug of Java's).
     let clock = move || {
         let ms = begun.elapsed().as_millis();
         (ms - u128::from(ms % 40 == 20)) as f64 / 1000.0

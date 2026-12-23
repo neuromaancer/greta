@@ -1,4 +1,4 @@
-//! How a request joins those that still play (`Mode.java`, contract `cancel-and-composition.md`).
+//! How a request joins those that still play (`Mode.java`).
 
 /// The `composition` of a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

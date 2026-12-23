@@ -1,5 +1,5 @@
 //! From the phonemes of a speech to the frames of the lips (`LipModel.java`, `Viseme.java`, `InterpolationLip.java`,
-//! `TCBSpline.java`; contract `lip-model.md`). Single precision where Java has it.
+//! `TCBSpline.java`). Single precision where Java has it.
 
 use std::collections::HashMap;
 use std::path::Path;

@@ -2,12 +2,76 @@
 (stage 3 of the Rust core).
 
 Compiles FaceProbe.java against the compiled jars (`ant -f build-all.xml`; JDK 8 in JAVA_HOME) and runs it from bin/,
-one JVM per session. README.md says what the sessions are and how the files read. Never edit the output by hand:
+one JVM per session. Below is what the sessions are and how the files read. Never edit the output by hand:
 record again and say why in the commit message. Stdlib only, except for --check-golden (numpy, from the repo's uv
 environment).
 
     JAVA_HOME=<JDK 8> uv run python rust/crates/greta-core/tests/fixtures/face/record.py [session…]
     uv run python rust/crates/greta-core/tests/fixtures/face/record.py --check-golden
+
+Sessions
+--------
+
+Each request starts 13 ms into a 40 ms frame, one second or more after the end of the previous one, unless told
+otherwise. Except in `stream` and `modes`, each has an empty timeline to itself: its frames are what it gives alone.
+
+- `pass1`, `pass2`, `pass3` (requests: 15 each; face, lip frames: 1472, 1537, 1306; 1666 each): the 45 recorded BML of
+  `../java/` with audio, so all but the laugh of 10
+- `whole` (requests: 15; face, lip frames: 1536; 1666): pass 2, on a whole frame (a known Java bug)
+- `names` (requests: 128; face, lip frames: 6276; —): the 127 face and gaze names of `lexicon_Camille.xml`, one per
+  request, `faceexp=neutral` twice because the lexicon gives it to a face and to a gaze; times, intensity and TMP go
+  through fixed lists, with intensities of 0 and above 1 and TMP outside 0..1
+- `faces` (requests: 11; face, lip frames: 631; —): faces that overlap, contain each other, share their frames, follow
+  each other, or last no time or one frame; a face with a gaze; two gazes, given in the reverse order of their times
+- `phonemes` (requests: 21; face, lip frames: —; 1604): no BML: all 256 ordered pairs of the 16 types of phoneme that a
+  viseme can give, in 8 requests; 8 random lists; a consonant and a vowel, a single vowel, a list without pauses, one
+  that ends in two, one of pauses only
+- `tension` (requests: 21; face, lip frames: —; 1604): `phonemes` with the lip tension of `default.ini` (50 above, 70
+  below) instead of Camille's (0, 0)
+- `stream` (requests: 8; face, lip frames: 764 blended): the whole chain in one timeline: 07; 08 one second later; 15,
+  16, the laugh of 10 and a `joy` without speech, each once the one before is over; 12, and 03 three seconds later,
+  during its second sentence
+- `modes` (requests: 10; face, lip frames: 906 blended): as `stream`, with requests that do not blend: 14, 02 two
+  seconds later, `replace`; 08, 15 one second later, `replace`; 07, 03 one second later, `append`; `joy`, `surprise` one
+  second later, `replace`; `joy`, and one second later what a cancel plays (`rest`), `replace`
+
+44 requests of `names` have only empty keyframes: the 41 faces that the library does not have, and the entries without
+action units (`neutral`, twice, and `embarrassment_signal_9`). The 11 gazes without an entry look straight ahead: AU 61
+to 64 at 0.
+
+What the loopback BML loses is put back: the names of the gazes of 07 (`look_down`) and 15 (`look_left`), as the lexicon
+gives them for these FML, and the audio, whose phonemes come from `tests/tts/*.events` as `AzureTTS` makes them. In each
+of the 48 recorded speeches the last phoneme has a negative duration: Azure gives its viseme after the end of the audio.
+
+Files
+-----
+
+Text, LF. In each, `request <name> <clock> <start>` begins a request: Greta's clock when the realizer got it, and the
+`absoluteStartTime` it chose, in seconds, then how it joins the one before, if not by `blend`. Numbers are written by
+Java's `Double.toString`, so nothing is rounded. Times are relative to `start` (off by the rounding of `start + offset`,
+up to 1e-13).
+
+- `<session>.bml`: `request <name>`, then the BML, for the requests that are not in `../java/`.
+- `<session>.keys`, in the order of Java's list:
+  - `set <signal> <reference|tmp|start> <value>`: what the BML cannot carry and the probe sets on the signal before the
+    realizer gets it: the name of a gaze, the TMP of a face, the start of the second speech of 12, which is
+    `s1:end+0.3`;
+  - `phonemes <offset> <type>:<seconds> …`: a speech, before the Lip Model adds pauses to the list;
+  - `au <offset> <unit><r|l>=<value> …`: a keyframe with the units it marks; nothing after the offset if it marks none.
+- `<session>.fap`: `face`, then the frames of the Simple AU Performer; `lips`, then those of the Lip Model, one part per
+  speech. In each part, `channels <c1> <c2> …` each time the set of channels changes, and a line `<number> <v1> <v2> …`
+  per frame, with Java's absolute frame number. A frame that sets nothing has only its number.
+- `stream.fap`, `modes.fap`: what the Lip Blender gives out, one frame per number, without `request` lines: `out
+  <request>` each time the id changes (`-` for an id that Java makes up, `AU Interpolation`), then the frames as above.
+- `data.tsv`, tab-separated: `expression <name> <unit><r|l>=<intensity> …` for each entry of the face library; `unit
+  <n><r|l> <value> <fap>=<value> …`: the FAPs of each action unit 1 to 64 and side, at 1000, 333 and 2500.
+- `timeline.tsv`: 40 random scripts on `AUAPFrameInterpolator`, read 4 frames ahead of the clock: `script <n>`, then in
+  the order they were made `blend <request or -> <frame>:<unit><r|l>=<value>,… …`, its keys as given, not sorted, and
+  `read <frame> <clock> <request or -> <units>`, or `none` past the last key.
+
+In `stream` Java's threads are replaced by one order, the one decided for the port: per frame number, 13 ms into the
+frame, the Lip Model sends what is due, the timeline is read 4 frames ahead, the blender ticks. The first request comes
+before the tick of its frame, the others after it. The Lip Model keeps its own thread, which the probe waits for.
 """
 
 import hashlib
@@ -68,7 +132,7 @@ def spoken(wav):
 
 
 def recorded(name, when, recordings):
-    """A request of stage 1 (../java/); a laugh leaves no BML."""
+    """A recorded request (../java/); a laugh leaves no BML."""
     data = json.loads((JAVA / f"{name}.json").read_text(encoding="utf-8"))
     bml = "".join(data["bml"]) or "<bml composition=\"blend\"/>"
     more = []
@@ -193,7 +257,7 @@ def stream(recordings):
 def modes(recordings):
     """Requests that do not blend with the one before them. "rest" is what a cancel plays, in place of a BML. Each
     `replace` that speaks does so at once, and none comes over a sentence without speaking: there Java's lips go on
-    (known bug 1 of cancel-and-composition.md)."""
+    (a known Java bug)."""
     def then(request, when, mode):
         name, _, bml, more = request
         return name, when, bml, more, mode

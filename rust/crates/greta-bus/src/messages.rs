@@ -1,5 +1,4 @@
-//! The messages of Greta's bus, as the step-1 contracts describe them (docs/rust-port/contracts/): what each
-//! destination carries, its headers and its body.
+//! The messages of Greta's bus: what each destination carries, its headers and its body.
 
 use std::fmt;
 
@@ -216,7 +215,7 @@ pub enum BusMessage {
     },
 }
 
-/// A message that does not match its contract.
+/// A message that is not in Greta's format.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageError {
     /// Not one of the destinations of [`Topics`].

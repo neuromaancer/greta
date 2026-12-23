@@ -299,7 +299,7 @@ fn a_spoken_request_gives_javas_audio_then_start_and_end() {
     };
     let after_audio = end.time_ms - 10_000;
     let expected = recorded["end_after_audio_ms"].as_i64().unwrap();
-    // The seeded draw may choose another boundary than Java's (contract: up to 23 ms apart).
+    // The seeded draw may choose another boundary than Java's: up to 23 ms apart.
     assert!(
         (after_audio - expected).abs() <= 40,
         "end {after_audio} ms after the audio, Java {expected}"
@@ -532,8 +532,8 @@ fn still_frames(bench: &mut Bench, request: &str) -> usize {
     }
 }
 
-/// Known bug 4 of `behavior-realizer-body.md`: once a gaze finds the neck turned to the right, as the head of 07's
-/// boundary turns it after 3.4 s, the head starts 0.05 s earlier with every gaze, so that one frame less sets nothing.
+/// A known bug of Java's: once a gaze finds the neck turned to the right, as the head of 07's boundary turns it after
+/// 3.4 s, the head starts 0.05 s earlier with every gaze, so that one frame less sets nothing.
 #[test]
 fn a_gaze_looks_at_the_neck() {
     // Of the boundary's heads, 8 draws one to the right.
@@ -917,7 +917,7 @@ fn a_replace_over_nothing_tells_nobody() {
     assert_eq!(out.len(), 1, "r1 is over");
 }
 
-/// Java throws: no audio, no frame, no feedback (known bug 5 of the contract).
+/// Java throws: no audio, no frame, no feedback (a known bug of Java's).
 #[test]
 fn halt_over_nothing_plays() {
     let mut bench = Bench::new(tts());

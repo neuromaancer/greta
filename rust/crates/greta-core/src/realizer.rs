@@ -1,7 +1,6 @@
-//! The Behavior Realizer's timing (`Realizer.performSignals`, contract `behavior-realizer-timing.md`): when a
-//! request starts, which audio plays when, and when its last keyframe is, which the `end` feedback waits for. The
-//! keyframes of the body and the face have their values too (contracts `behavior-realizer-body.md`,
-//! `behavior-realizer-face.md`), a speech its phonemes; of the others only the times are Java's.
+//! The Behavior Realizer's timing (`Realizer.performSignals`): when a request starts, which audio plays when, and when
+//! its last keyframe is, which the `end` feedback waits for. The keyframes of the body and the face have their values
+//! too, a speech its phonemes; of the others only the times are Java's.
 
 use std::cmp::Ordering;
 
@@ -238,7 +237,7 @@ fn keyframes(
             Modality::Head => heads.push(signal),
             Modality::Torso => torsos.extend(torso_move(signal, &libraries.torsos)?),
             Modality::Gaze => {
-                // For good: Java's field stays 0 (known bug 4 of the contract).
+                // For good: Java's field stays 0 (a known bug of Java's).
                 if neck_yaw < 0.0 {
                     state.head_latency = 0.0;
                 }
@@ -351,7 +350,7 @@ fn gaze(signal: &Signal, head_latency: f64) -> Result<Gaze, String> {
     let relax = ready + third;
 
     // Torso (`:528-705`): to the target from `start + 0.1`, held until a second after; back to rest from `relax`. Java
-    // gives the torsion no direction, which turns it to the right (known bug 1 of the contract).
+    // gives the torsion no direction, which turns it to the right (a known bug of Java's).
     let shoulder_at_target = (start + SHOULDER_LATENCY).min(ready);
     let shoulder_back = relax.min(end);
     let torso = |id: &str, from: f64, end, turn| Move {
@@ -367,7 +366,7 @@ fn gaze(signal: &Signal, head_latency: f64) -> Result<Gaze, String> {
         },
     };
 
-    // Head (`:720-816`): half of the yaw, in radians where the library's ratios are meant (known bug 2).
+    // Head (`:720-816`): half of the yaw, in radians where the library's ratios are meant (a known bug of Java's).
     let head_move = (to_radians(90.0) * to_radians(90.0)).abs() / (HEAD_ANGULAR_SPEED * 5.0);
     let head_at_target = (start + head_latency + head_move).min(ready);
     let head_back = (relax + head_move).min(end);

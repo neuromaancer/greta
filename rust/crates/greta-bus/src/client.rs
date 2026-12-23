@@ -16,7 +16,7 @@ use crate::stomp::{decode_frame, send_frame};
 pub enum BusError {
     /// Connection or protocol error from `async-stomp`.
     Stomp(String),
-    /// A message that does not match its contract.
+    /// A message that is not in Greta's format.
     Message(MessageError),
     /// An ERROR frame from the broker.
     Server(String),
@@ -44,7 +44,7 @@ pub struct BusClient {
 
 impl BusClient {
     /// Connects to the broker's STOMP port at `addr` (e.g. `127.0.0.1:61613`) and subscribes to each topic name
-    /// of `subscribe` (never a wildcard: contract of the Embedded Broker). Once this returns, the broker has
+    /// of `subscribe` (never a wildcard). Once this returns, the broker has
     /// subscribed it: what another client sends from then on reaches it.
     pub async fn connect(
         addr: &str,

@@ -1,5 +1,5 @@
 //! The face frame by frame: the whole chain against Java's (`stream` of `tests/fixtures/face/`), and what it does
-//! between requests and when it is called late (contract `docs/rust-port/contracts/lip-blender.md`).
+//! between requests and when it is called late.
 
 mod common;
 
@@ -315,7 +315,7 @@ fn a_cancel_brings_the_face_to_neutral() {
 }
 
 /// Every request, cancelled at any moment. What the face no longer sets by itself by then stays, with or without a
-/// cancel (known bug 2 of `face-keyframe-performer.md`): the eyes of 07 once they have looked down.
+/// cancel (a known bug of Java's): the eyes of 07 once they have looked down.
 #[test]
 fn a_cancel_leaves_nothing() {
     for request in session("pass1") {

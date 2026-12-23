@@ -1,5 +1,5 @@
-//! The action units of the session over time (`AUAPFrameInterpolator.java`, contract `face-keyframe-performer.md`):
-//! keys on frames, a new request blended into those that are there.
+//! The action units of the session over time (`AUAPFrameInterpolator.java`): keys on frames, a new request blended into
+//! those that are there.
 
 use super::units::ActionUnits;
 

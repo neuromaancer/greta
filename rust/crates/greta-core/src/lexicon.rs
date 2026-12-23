@@ -1,5 +1,5 @@
 //! The intention lexicon: behaviour sets, their signal items and shapes (`Lexicon.java`, `BehaviorSet.java`,
-//! `SignalItem.java`, `Shape.java`; contract `behavior-planner.md`).
+//! `SignalItem.java`, `Shape.java`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -119,8 +119,8 @@ impl BehaviorSet {
 }
 
 /// The character's lexicon over the default one (`ParameterSet.get`): a set is looked for in the first, then in the
-/// second. Only sets of type `simple` are kept: the others (`mse`) are read by `MSESelector` only, which never takes
-/// an intention (`behavior-planner.md`).
+/// second. Only sets of type `simple` are kept: the others (`mse`) are read by `MSESelector` only, which never takes an
+/// intention.
 #[derive(Debug, Clone)]
 pub struct Lexicon {
     current: Option<HashMap<String, BehaviorSet>>,

@@ -1,5 +1,5 @@
-//! The face and lip fixtures (`tests/fixtures/face/`) and their reader: everything is there and reads as the README
-//! says, so that the tests of the face compare what they think they compare.
+//! The face and lip fixtures (`tests/fixtures/face/`) and their reader: everything is there and reads as its
+//! record.py says, so that the tests of the face compare what they think they compare.
 
 mod common;
 

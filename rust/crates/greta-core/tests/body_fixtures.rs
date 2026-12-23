@@ -1,4 +1,4 @@
-//! The body fixtures (`tests/fixtures/body/`) and their reader: everything is there and reads as the README says, so
+//! The body fixtures (`tests/fixtures/body/`) and their reader: everything is there and reads as its record.py says, so
 //! that the tests of the body path compare what they think they compare.
 
 mod common;
@@ -164,7 +164,7 @@ fn a_halt_lasts_seventy_frames_at_least() {
     }
 }
 
-/// The signals read from the BML are those Java computed from: the timing of stage 1 gives the first and the last
+/// The signals read from the BML are those Java computed from: the realizer's timing gives the first and the last
 /// keyframe that Java's realizer had. Not for the gazes that lose their latency.
 #[test]
 fn signals_have_the_extent_of_java() {

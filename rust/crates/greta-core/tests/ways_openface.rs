@@ -1,4 +1,4 @@
-//! What OpenFace sees of the user, passed on to the models (contract `openface-reader.md`).
+//! What OpenFace sees of the user, passed on to the models.
 
 use std::net::Ipv4Addr;
 use std::time::Duration;

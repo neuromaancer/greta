@@ -1,2 +1,1 @@
-//! Optional Azure implementation of the `greta-tts` trait. Empty until docs/rust-port/plan.md
-//! is approved.
+//! The place for an Azure client in Rust, behind the `greta-tts` trait. Empty: Greta's Python worker speaks to Azure.

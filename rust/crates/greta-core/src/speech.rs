@@ -1,6 +1,5 @@
-//! Speech through the TTS, as `AzureTTS.compute` and `CereProcTTS.compute` do it (contracts `azuretts.md`,
-//! `cereproc.md`): the SSML of Java, then the audio, its duration, the marker times and the phonemes from a
-//! [`Synthesizer`].
+//! Speech through the TTS, as `AzureTTS.compute` and `CereProcTTS.compute` do it: the SSML of Java, then the audio, its
+//! duration, the marker times and the phonemes from a [`Synthesizer`].
 
 use greta_tts::protocol::Event;
 use greta_tts::worker::{Synthesis, Synthesizer};
@@ -8,17 +7,17 @@ use greta_tts::worker::{Synthesis, Synthesizer};
 use crate::fml::{Speech, SpeechPart};
 use crate::phones::sounds;
 
-/// The voice of the test configurations: `AzureTTSFrame.DEFAULT_VOICE` (contract `azuretts.md`).
+/// The voice of the test configurations: `AzureTTSFrame.DEFAULT_VOICE`.
 pub const DEFAULT_VOICE: &str = "en-GB-AdaMultilingualNeural";
 
-/// Samples per second of what Azure says (contract `activemq-audio-sender.md`).
+/// Samples per second of what Azure says.
 const AZURE_RATE: u32 = 16_000;
 
 /// A speech once spoken.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spoken {
     /// Samples of 16 bits, one channel. Azure's are the WAV file, header included: Java plays and times it whole
-    /// (known bug, `azuretts.md`).
+    /// (a known Java bug).
     pub wav: Vec<u8>,
     /// Samples per second.
     pub rate: u32,
@@ -81,7 +80,7 @@ impl Sound {
         Sound::ALL.into_iter().find(|sound| sound.name() == name)
     }
 
-    /// The type AzureTTS makes of a viseme id (table of `behavior-realizer-face.md`).
+    /// The type AzureTTS makes of a viseme id (`AzureTTSConstants`).
     pub fn of_viseme(id: u32) -> Option<Sound> {
         use Sound::*;
         const OF_VISEME: [Sound; 22] = [

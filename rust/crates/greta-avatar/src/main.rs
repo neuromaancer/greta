@@ -1,4 +1,5 @@
-//! The agent's picture without Java: what the core says becomes bones and voice for a window in Godot (`BUILD.md`).
+//! The agent's picture without Java: what the core says becomes bones and voice for a window in Godot
+//! (`rust/README.md`).
 
 use std::path::Path;
 use std::process::ExitCode;

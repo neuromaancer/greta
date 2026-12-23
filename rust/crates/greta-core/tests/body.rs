@@ -141,8 +141,8 @@ fn overlap_replaces_the_same_numbers() {
     assert_java("overlap-gestures");
 }
 
-/// Known bug 4 of `behavior-realizer-body.md`: the second gaze sees the neck turned to the right, and its head starts
-/// 0.05 s earlier; so does the third one's, with the neck at rest.
+/// A known bug of Java's: the second gaze sees the neck turned to the right, and its head starts 0.05 s earlier; so
+/// does the third one's, with the neck at rest.
 #[test]
 fn overlap_gaze_loses_its_latency() {
     assert_java("overlap-gaze");

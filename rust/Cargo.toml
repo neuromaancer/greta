@@ -1,5 +1,5 @@
 # Rust port of Greta's headless core (FML in, FAP/BAP frames and audio out).
-# Plan and module order: docs/rust-port/plan.md. Contracts: docs/rust-port/contracts/.
+# What it does and how to run it: README.md.
 [workspace]
 resolver = "3"
 members = ["crates/*"]

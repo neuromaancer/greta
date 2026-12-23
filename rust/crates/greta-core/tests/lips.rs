@@ -1,5 +1,4 @@
-//! The lip frames against what Java's Lip Model made of the same phonemes (`tests/fixtures/face/`, contract
-//! `docs/rust-port/contracts/lip-model.md`).
+//! The lip frames against what Java's Lip Model made of the same phonemes (`tests/fixtures/face/`).
 
 mod common;
 

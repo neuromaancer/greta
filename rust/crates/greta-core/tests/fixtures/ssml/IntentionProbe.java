@@ -12,7 +12,7 @@ import java.nio.file.Paths;
 /**
  * Writes the intentions that FMLTranslator.FMLToIntentions makes of an FML file, one per line: id, name, type,
  * importance, then the first reference of its start and of its end (target and offset, or `-`).
- * Usage (see README.md): IntentionProbe <fml> <out>.
+ * Usage (see record.sh): IntentionProbe <fml> <out>.
  */
 public class IntentionProbe {
     public static void main(String[] args) throws Exception {

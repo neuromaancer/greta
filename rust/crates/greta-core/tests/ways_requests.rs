@@ -21,7 +21,7 @@ fn core() -> Core {
 }
 
 /// Of the 15 documents of the turn manager, the heads and speeches that Java's planner handed on; but Java has each
-/// speech twice (known bug 1 of `fml-with-bml.md`).
+/// speech twice (a known bug of Java's).
 #[test]
 fn the_documents_hold_what_java_read() {
     let recorded = read("ways/documents.tsv");
@@ -88,8 +88,7 @@ fn the_nods_are_javas() {
 }
 
 /// She waves and speaks, is silenced, and says the next sentence. As in Java, but for what the port does better on
-/// purpose (`cancel-and-composition.md`): what a fade still moves goes on under the next request, where Java leaves it
-/// as it is.
+/// purpose: what a fade still moves goes on under the next request, where Java leaves it as it is.
 #[test]
 fn a_turn_shift_is_javas() {
     let mut core = core();

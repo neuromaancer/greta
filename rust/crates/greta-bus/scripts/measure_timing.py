@@ -1,6 +1,5 @@
-"""Measure the stage-1 observables of a running Greta: per request, feedback start/end times and the audio.
-
-Basis of the stage-1 acceptance of the Rust core (docs/rust-port/contracts/behavior-realizer-timing.md).
+"""Measure the timing of a running Greta: per request, feedback start/end times and the audio. For
+rust/crates/greta-core/scripts/check_stage1.py.
 
     GRETA_TTS_REPLAY=tests/tts rust/target/debug/greta-launcher --wait minimal-headless-activemq &
     GRETA_TTS_REPLAY=tests/tts rust/target/debug/greta-core &      (only for --shadow-out)

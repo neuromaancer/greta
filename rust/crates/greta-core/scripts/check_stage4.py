@@ -1,5 +1,4 @@
-"""Stage-4 acceptance of the Rust core: do its cancels and compositions satisfy the rules decided on 2026-12-22
-(docs/rust-port/contracts/cancel-and-composition.md, "Acceptance of stage 4")?
+"""Stage 4 of the Rust core, cancel and composition: do they satisfy the rules below?
 
     uv run python rust/crates/greta-core/scripts/check_stage4.py <folder> [--tsv <out.tsv>]
 
@@ -39,14 +38,14 @@ ELBOWS = ("cancel 04", "cancel 11", "11, then 11 cancelled")
 
 # Where Java does otherwise: which requests each cancel stops, and that cancel, in the order the Rust core must tell.
 SWEPT = {
-    # Java loses a cancel that comes before it has read the request (known bug 7).
+    # Java loses a cancel that comes before it has read the request (a known bug).
     "request and cancel sent together": [((f"{k}",), f"{k}") for k in range(6)],
     "cancel 2 to 16 ms after the request": [((f"{k}",), f"{k}") for k in range(8)],
     "cancel B, queued behind A": [((f"{k}a", f"{k}b"), f"{k}b") for k in range(3)],
-    # A request that Java is planning when another one is cancelled survives (decision 8 of the task plan).
+    # A request that Java is planning when another one is cancelled survives.
     "cancel A while B is planned": [((f"{k}a", f"{k}b"), f"{k}a") for k in range(4)],
 }
-# Java loses the request (known bug 5). Neither core tells about the other two ids, but the Rust core sends their audio.
+# Java loses the request (a known bug). Neither core tells about the other two ids, but the Rust core sends their audio.
 HALTED = "start b, end b, start c, end c"
 LOST = {"HALT over nothing": "b", "HALT over nothing, id with idle": "idle", "HALT over nothing, id with rest": "rest"}
 
@@ -140,7 +139,7 @@ def same_audio(scenario: str, events: list[Event]) -> list[str]:
     java, rust = ({e.request: e for e in events if (e.core, e.event) == (core, "audio")} for core in ("java", "rust"))
     wrong = []
     expected = set(java) | {LOST[scenario]} if scenario in LOST else set(java)
-    # Cancelled before its sentence was made (contract, "Planning beside the frames").
+    # Cancelled before its sentence was made.
     expected -= {e.request for e in feedback(events, "rust") if e.event == "dead" and e.request not in rust}
     if set(rust) != expected:
         wrong.append(f"audio of {', '.join(sorted(rust)) or 'nothing'}; Java of {', '.join(sorted(java))}")

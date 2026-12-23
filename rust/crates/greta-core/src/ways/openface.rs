@@ -1,4 +1,4 @@
-//! What OpenFace sees of the user's face, passed on to the models that listen (contract `openface-reader.md`).
+//! What OpenFace sees of the user's face, passed on to the models that listen.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;

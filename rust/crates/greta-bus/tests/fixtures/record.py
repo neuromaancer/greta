@@ -1,12 +1,12 @@
 """Record the STOMP fixtures of greta-bus from a running Greta. Never edit the recorded files by hand.
 
-Greta must run `minimal-headless-activemq` with replayed TTS (see the greta-build-test skill):
+Greta must run `minimal-headless-activemq` with replayed TTS (BUILD.md):
     GRETA_TTS_REPLAY=tests/tts ./run.sh minimal-headless-activemq
     uv run python tests/wait_greta.py
     uv run python -I rust/crates/greta-bus/tests/fixtures/record.py
 
-Speaks raw STOMP 1.2 (stdlib only, so the bytes are exactly the broker's), subscribes to the named topics of the
-step-1 contracts (never a wildcard: see docs/rust-port/contracts/activemq-embedded-broker.md), plays
+Speaks raw STOMP 1.2 (stdlib only, so the bytes are exactly the broker's), subscribes to the topics of TOPICS
+(never a wildcard), plays
 tests/fml/03-geste-pointage.xml, 10-rire.xml and 11-phrase-longue.xml (cancelled 1 s after its start), and writes:
 - one file per kind of frame (`<name>.stomp`, a single frame as received, NUL included);
 - `request-03.stomp`: every frame of request fx03, FML to `end`, in arrival order, without the command topic;
