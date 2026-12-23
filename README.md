@@ -4,8 +4,57 @@ Welcome to the public repository of the Greta project.
 
 Greta is a virtual character engine that generates real-time socio-emotional behaviors to support natural interactions with human users. It is the result of research projects conducted by Catherine Pelachaud and her research group.
 
+## New: Greta in Rust, with a window in Godot
+
+Greta can now run **without Java and without Unity**. A core written in Rust plans and animates her behavior, and a window in [Godot](https://godotengine.org) shows her moving and speaking:
+
+```mermaid
+flowchart LR
+    client["Your program<br/>(FML)"] --> core["<b>greta-core</b><br/>Rust: behavior, voice,<br/>face and body frames"]
+    core --> avatar["<b>greta-avatar</b><br/>Rust: frames to bones"]
+    avatar --> window["<b>Godot window</b><br/>the agent, moving<br/>and speaking"]
+```
+
+This is an alternative, not a replacement: the Java Greta is still here and starts as before.
+
+### Why
+
+- **Java 8 and a long setup.** The Java Greta only builds with JDK 8 and Ant, and is made for Windows first. The Rust core is one program that builds with one command, and it is tested on Windows, Linux and macOS on every change.
+- **Seeing the agent was the hardest part.** It took Unity 2020.3.5f1, exactly that version, with a license and a project from a second repository; or the Ogre player, whose libraries exist for Windows and Linux only, so there was no Ogre picture of her on a Mac.
+- **Godot removes that step.** It is free and open source, a single program to download. The window is part of this repository and opens without an installation, an import or the editor. It shows nine of Greta's own characters, Camille and Lena among them, converted from the Ogre files, with face, body, lips and voice in time with each other.
+- **The behavior stays Greta's.** The code was ported method by method and compared with what the Java classes compute, and it passes the same 16 reference tests as the Java Greta. The Python client works with both.
+
+| | Java Greta | Rust and Godot |
+|---|---|---|
+| To build | JDK 8, Ant | Rust |
+| To see the agent | Unity 2020.3.5f1 and a second repository, or Ogre | Godot 4.8 |
+| Tested in the CI on | Windows, Linux | Windows, Linux, macOS (the window: Linux) |
+| Speech | Azure, CereProc, MaryTTS | Azure, CereProc |
+| Modules and their windows (Modular) | yes | no: options on the command line |
+
+### Try it
+
+You need [Rust](https://rustup.rs), [uv](https://docs.astral.sh/uv/) and [Godot 4.8](https://godotengine.org/download) (standard, not .NET). From the root of the repository, build everything and convert a character once:
+
+```bash
+cargo build --release --manifest-path rust/Cargo.toml -p greta-core -p greta-avatar
+rust/target/release/greta-avatar convert camille
+```
+
+Then start each of these in its own terminal; `godot` stands for the program you downloaded:
+
+```bash
+GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core   # speaks the recorded test sentences: no key needed
+rust/target/release/greta-avatar                            # Camille, for the window
+godot --path renderer/godot                                 # the window; the key B shows the whole body
+uv run python tests/play.py                                 # gives her something to say
+```
+
+Run only one Greta at a time, Java or Rust. Real speech, Windows commands, all options, the differences from Java and what has not been tried yet (such as the window on Windows, and CereProc with its real library) are in **[rust/README.md](rust/README.md)**.
+
+## About Greta
+
 - **Platform:** Modular Java software designed for Java 8, primarily on Windows. Java 9 and later are not officially supported.
-- **Without Java:** A headless core in Rust and a window in Godot are available as an alternative, on Windows, Linux and macOS. See [Running Greta without Java](#running-greta-without-java-rust).
 - **Licensing:** The `master` branch is licensed under the [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html). The `master-lgpl` branch preserves the previous [GNU LGPL v3](https://www.gnu.org/licenses/lgpl-3.0.html) version. When distributing modifications, follow the terms of the applicable branch license.
 - **External dependencies:** Speech synthesis via [MaryTTS](http://mary.dfki.de/) or CereProc, and 3D rendering via Ogre or Unity.
 
@@ -80,23 +129,6 @@ For general instructions on installing, compiling, and using Greta, see the [Wik
 | `50202` | Dialog-act client → MODIFF VQ-VAE | Optional dialog-act conditioning |
 
 **Note:** Model checkpoints and weights must be available locally before running their respective inference pipelines. The Sam VAP checkpoint weights are not stored in Git.
-
-### Running Greta without Java (Rust)
-
-The [`rust/`](rust/README.md) folder holds an alternative to the headless Java Greta. Nothing was removed from the Java Greta, and you can use either one.
-
-- **`greta-core`** takes FML and produces audio, FAP and BAP frames, and feedback on the same STOMP topics and port (`61613`) as the `minimal-headless-activemq` configuration, so the Python client works with both. It can also replace the Java part of the MODIFF VQ-VAE and Sam VAP pipelines.
-- **`greta-avatar`** and the Godot project in `renderer/godot` show the agent in a window and play her voice.
-
-With [Rust](https://rustup.rs) and [uv](https://docs.astral.sh/uv/) installed, from the root of the repository:
-
-```bash
-cargo build --release --manifest-path rust/Cargo.toml -p greta-core
-GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core   # speaks the recorded test sentences: no key needed
-uv run python tests/play.py 01                              # in a second terminal
-```
-
-Run only one Greta at a time, Java or Rust. For real speech (CereProc or Azure), the window, all options, the differences from Java and what has not been verified yet, see [rust/README.md](rust/README.md).
 
 ### Archived modules
 
