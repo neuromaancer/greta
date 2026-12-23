@@ -6,15 +6,15 @@ use std::process::Command;
 
 use greta_tts_cereproc_sys::{Engine, Item, Kind};
 
-/// `examples/pretend_engine.rs`, which `cargo test` builds, unless it is told to run a single file of tests.
+/// `examples/pretend_engine.rs`, which `cargo test` builds, unless it is told to run a single file of tests. It is in
+/// `target/debug/examples`; this program is one folder below `target/debug`, or since cargo 1.100 four.
 fn library() -> PathBuf {
+    let file = Path::new("examples").join(libloading::library_filename("pretend_engine"));
     let tests = std::env::current_exe().unwrap();
-    let target = tests.parent().unwrap().parent().unwrap();
-    let name = libloading::library_filename("pretend_engine");
-    let path = target.join("examples").join(name);
+    let mut places = tests.ancestors().map(|folder| folder.join(&file));
     let hint = "cargo build -p greta-tts-cereproc-sys --example pretend_engine";
-    assert!(path.is_file(), "no {}: {hint}", path.display());
-    path
+    let found = places.find(|path| path.is_file());
+    found.unwrap_or_else(|| panic!("no {} above {}: {hint}", file.display(), tests.display()))
 }
 
 /// A folder with a voice for the pretend engine, gone when it is dropped.
