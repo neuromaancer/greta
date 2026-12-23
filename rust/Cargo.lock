@@ -378,6 +378,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "greta-avatar"
+version = "0.0.0"
+
+[[package]]
 name = "greta-bus"
 version = "0.0.0"
 dependencies = [

@@ -1,0 +1,9 @@
+[package]
+name = "greta-avatar"
+description = "The agent's picture: Ogre's characters to glTF, FAP and BAP to bones, both to Godot (docs/rust-port/contracts/godot-renderer.md)."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
