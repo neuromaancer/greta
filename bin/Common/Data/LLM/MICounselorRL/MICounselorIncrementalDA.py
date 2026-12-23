@@ -19,6 +19,7 @@ from therapist_behavior_inference import get_therapist_intent
 from client_behavior_inference import get_client_intent
 from RL_client import RL_client
 from dialogue_acts import GREETING, announce
+from listener_pause import pause_for
 import unicodedata
 import re
 
@@ -445,7 +446,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
     da = get_client_intent(question, context, language)
 
     serv2.send_message([question,context])
-    time.sleep(2)
+    pause_for(serv2)
     if "Chang" in da or "Modif" in da:
         change =True
     else:
@@ -464,7 +465,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
             serv.send_message([welcome,context])
            # print(welcome)
             
-        time.sleep(2)
+        pause_for(serv)
     if condition=="RL":
         therapist_da = RL.step(question,da)
 
