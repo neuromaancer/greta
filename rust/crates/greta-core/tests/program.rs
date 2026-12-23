@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -13,10 +13,13 @@ use common::{VOICE, camille, fake_script, fml, repo};
 use greta_bus::client::BusClient;
 use greta_bus::messages::{Audio, BusMessage, FeedbackKind, Topics};
 use greta_bus::requests::{RequestId, conversation_request, fml_request};
+use greta_core::body::joints::{channels, joint};
 use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
-use greta_core::fml::{Intention, first_sentence, parse, sentence};
+use greta_core::fml::{Intention, first_sentence, meaning, parse, sentence};
+use greta_core::gesture::schedule;
 use greta_core::planner::plan;
+use greta_core::signals::Modality;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::{Child, ChildStdout, Command};
@@ -373,6 +376,11 @@ impl Answers {
     }
 
     async fn start(&self, options: &[&str]) -> Core {
+        self.start_in(&[], options).await
+    }
+
+    /// With `more` in its environment.
+    async fn start_in(&self, more: &[(&str, &str)], options: &[&str]) -> Core {
         let (folder, script) = (self.0.to_str().unwrap(), fake_script());
         let script = script.to_str().unwrap();
         let environment = [
@@ -381,7 +389,7 @@ impl Answers {
             ("GRETA_DEEPGRAM", script),
             ("FAKE_SCRIPT", folder),
         ];
-        start_with(&environment, options).await
+        start_with(&[&environment, more].concat(), options).await
     }
 
     /// What the voice was given for `sound`.
@@ -486,6 +494,91 @@ async fn an_answer_begins_without_a_pause() {
         };
         let ssml = answers.ssml_of(&audio);
         assert_eq!(ssml.contains("<break"), pause, "{text}: {ssml}");
+    }
+}
+
+/// A line that tells an act would be spoken without the option, so what is left in the terminal does not count.
+#[tokio::test]
+async fn the_script_is_asked_for_the_acts() {
+    let answers = Answers::new("asks-for-acts", "STOP\n", &[]);
+    for (left, options, told) in [
+        ("0", &["--counsellor=0", "--dialogue-acts"][..], "1"),
+        ("1", &["--counsellor=0"], "0"),
+    ] {
+        let left = [("GRETA_DIALOGUE_ACTS", left)];
+        let mut core = answers.start_in(&left, options).await;
+        let mut error = BufReader::new(core.child.stderr.take().unwrap()).lines();
+        let topics = Topics::default();
+        let mut client = BusClient::connect(&core.address, topics.clone(), &[])
+            .await
+            .unwrap();
+        let start = conversation_request(&topics, "start");
+        client.send(start).await.unwrap();
+        let acts = async {
+            while let Some(line) = error.next_line().await.unwrap() {
+                if let Some((_, acts)) = line.split_once("DA acts ") {
+                    return acts.to_string();
+                }
+            }
+            panic!("it ended");
+        };
+        let acts = timeout(PATIENCE, acts).await.expect("no script");
+        assert_eq!(acts, told, "{options:?}");
+    }
+}
+
+/// The act of an answer is not spoken, but seen.
+#[tokio::test]
+async fn an_act_moves_her_hands() {
+    let text = "Vous pourriez commencer par un soir par semaine.";
+    let camille = camille();
+    let seed = (0..100).find(|&seed| {
+        let suggestion = meaning(first_sentence(text), ("performative", "suggest"));
+        let (mut voice, mut draw) = (MadeUp::default(), RandomDraw::new(seed));
+        let signals = plan(suggestion, &camille, VOICE, &mut voice, &mut draw).unwrap();
+        let gestures = signals.iter().filter(|it| it.modality == Modality::Gesture);
+        let mut gestures = gestures.map(|it| schedule(it, &camille.libraries.gestuary));
+        gestures.any(|gesture| gesture.unwrap().is_some())
+    });
+    let seed = seed.expect("she never moves her hands").to_string();
+    let elbows = ["l_elbow", "r_elbow"].map(|name| channels(joint(name).unwrap())[0]);
+    for (act, options, moves) in [
+        (
+            "ACT:Give Solution\n",
+            &["--counsellor=0", "--dialogue-acts"][..],
+            true,
+        ),
+        ("", &["--counsellor=0"], false),
+    ] {
+        let answers = format!("{act}START:{text}\nSTOP\n");
+        let answers = Answers::new("act", &answers, &[text]);
+        let seed = [("GRETA_CORE_SEED", seed.as_str())];
+        let core = answers.start_in(&seed, options).await;
+        let topics = Topics::default();
+        let all = [&topics.feedback, &topics.bap, &topics.audio].map(String::clone);
+        let mut client = BusClient::connect(&core.address, topics.clone(), &all)
+            .await
+            .unwrap();
+        let start = conversation_request(&topics, "start");
+        client.send(start).await.unwrap();
+        let (mut sounds, mut bent) = (Vec::new(), BTreeSet::new());
+        loop {
+            let message = timeout(PATIENCE, client.next()).await.expect("no end");
+            match message.expect("closed").unwrap() {
+                BusMessage::Audio(audio) => sounds.push(audio.request_id),
+                BusMessage::Bap { frames, .. } => {
+                    for frame in frames {
+                        bent.insert(elbows.map(|elbow| frame.values[elbow - 1]));
+                    }
+                }
+                BusMessage::Feedback(told) if told.kind == FeedbackKind::End => break,
+                BusMessage::Feedback(_) => {}
+                other => panic!("{other:?}"),
+            }
+        }
+        // The sentence, and the pause at the end.
+        assert_eq!(sounds, ["fml-mistral-midSentence-0", "fml-endSentence-1"]);
+        assert_eq!(bent.len() > 1, moves, "{options:?}: {bent:?}");
     }
 }
 

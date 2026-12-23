@@ -174,6 +174,12 @@ come back. For Lena, as in that configuration: `--character Common/Data/characte
   `--openface --pass-on localhost:5963 --pass-on localhost:5964`.
 - `--theme`, `--user-type`, `--condition` and `--system-prompt` are the settings of the counsellor's window, `--language`
   the language of those that talk.
+- `--dialogue-acts` lets what a sentence is for show in her hands, her face and her head. The script tells the dialogue
+  act that it has chosen for the answer (only with `--condition RL`), and `src/ways/acts.rs` of `greta-core` says which
+  intention of the lexicon that is. Where a turn says several things, and always with `--condition Baseline`, the text
+  decides: a question opens the hands, and one statement in three gets a gesture. **In an experiment, use the same
+  setting for every condition**, or her movements differ along with her words. With the option they still differ a
+  little, since only `RL` has acts: only there does she look concerned or pleased, for example.
 - The buttons of the Java windows are texts on the topic `greta.input.conversation`: `start`, `stop`,
   `send <what the user says>`, `listen`, `stop listening`. `--listen-automatically` listens at once, and again after each
   answer. To send one, and to see in numbers what comes on the topics:
@@ -204,6 +210,8 @@ Known bugs of Java that are visible in the frames are kept, and a comment in the
   sentences.
 - **An answer of the counsellor begins at once**. Java pauses for half a second before the first word of every sentence;
   here only the sentences after the first one have that pause.
+- **With `--dialogue-acts`, what the counsellor says has a meaning for the planner.** In Java a sentence of an answer is
+  speech and a boundary, and nothing in it moves her hands. Without the option it is the same here.
 - **The broker** (`crates/greta-bus/src/broker/`) does for STOMP 1.1 and 1.2 clients what ActiveMQ did, but listens on this
   computer only, refuses to start on a busy port, ends the connection after every `ERROR`, cuts off a client for which
   more than 64 MiB wait, does not send heart-beats, and refuses queues, wildcards, transactions and `ack` other than
@@ -223,6 +231,8 @@ the clock has just passed it; the Python client takes `dead` as the end of a req
 - Azure through the worker that `greta-core` starts. The worker itself was tested with recordings.
 - MODIFF_VQ with the real programs: OpenFace, `RealTimePipeVQ.py`, Sam VAP, the counsellor and DeepGram. Programs that
   stand in for them were used instead.
+- `--dialogue-acts` with the counsellor's real script, and whether each movement suits its sentence: only tests have
+  looked at it so far.
 - The window on Windows, and on Linux with a screen. It was seen on macOS; the CI runs it on Linux without one.
 - The frame-by-frame comparison with a running Java Greta on Windows and Linux. It was done on macOS; the reference tests
   run on all three.

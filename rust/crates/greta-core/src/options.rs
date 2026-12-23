@@ -40,6 +40,7 @@ The ways in, each off unless it is asked for:
       --condition Baseline|RL
       --system-prompt <text>
                       the settings of Java's window (default: the first ones)
+      --dialogue-acts what a sentence is for shows in her hands, her face and her head
   --deepgram[=4040]   with --counsellor: what the user says, from the microphone. The core starts its script, with the
                       Python that the variable GRETA_DEEPGRAM names. The user's voice goes to the service.
       --listen-automatically
@@ -112,6 +113,8 @@ pub struct Counsellor {
     /// The port that its script connects to; 0 for any free one.
     pub port: u16,
     pub settings: Settings,
+    /// Whether what a sentence is for shows.
+    pub acts: bool,
 }
 
 /// What the user says.
@@ -139,6 +142,7 @@ impl Options {
         let (mut modiff_vq, mut units) = (None, None);
         let (mut openface, mut pass_on) = (None, Vec::new());
         let (mut counsellor, mut settings, mut set) = (None, Settings::default(), None);
+        let mut acts = false;
         let (mut deepgram, mut automatic) = (None, false);
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or(format!("{arg} needs a value"));
@@ -156,6 +160,10 @@ impl Options {
                 }
                 "--shadow" => shadow = true,
                 "--listen-automatically" => automatic = true,
+                "--dialogue-acts" => {
+                    acts = true;
+                    set = Some(arg);
+                }
                 "--microsaccades" => options.ways.microsaccades = true,
                 "--host" => host = Some(value()?),
                 "--language" => {
@@ -235,7 +243,11 @@ impl Options {
             (None, None) => None,
         };
         options.ways.counsellor = match (counsellor, set) {
-            (Some(port), _) => Some(Counsellor { port, settings }),
+            (Some(port), _) => Some(Counsellor {
+                port,
+                settings,
+                acts,
+            }),
             (None, Some(set)) => return Err(format!("{set} goes with --counsellor")),
             (None, None) => None,
         };
@@ -415,6 +427,7 @@ mod tests {
         let javas = Counsellor {
             port: 4000,
             settings: settings("Baseline", "Resistant", "Drinking", ""),
+            acts: false,
         };
         assert_eq!(counsellor(&["--counsellor"]), javas);
         let args = [
@@ -427,10 +440,12 @@ mod tests {
             "Open",
             "--system-prompt",
             "Be kind",
+            "--dialogue-acts",
         ];
         let other = Counsellor {
             port: 0,
             settings: settings("RL", "Open", "Sport", "Be kind"),
+            acts: true,
         };
         assert_eq!(counsellor(&args), other);
         let french = read(&["--counsellor", "--language", "FR"]).unwrap().ways;
@@ -509,6 +524,10 @@ mod tests {
             (
                 &["--system-prompt", "x"],
                 "--system-prompt goes with --counsellor",
+            ),
+            (
+                &["--dialogue-acts"],
+                "--dialogue-acts goes with --counsellor",
             ),
             (
                 &["--shadow", "--counsellor"],
