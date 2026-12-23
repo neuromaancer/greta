@@ -15,7 +15,7 @@ use greta_bus::messages::{Audio, BusMessage, FeedbackKind, Topics};
 use greta_bus::requests::{RequestId, conversation_request, fml_request};
 use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
-use greta_core::fml::{Intention, parse, sentence};
+use greta_core::fml::{Intention, first_sentence, parse, sentence};
 use greta_core::planner::plan;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::{TcpListener, TcpStream};
@@ -363,6 +363,8 @@ impl Answers {
         let end = std::fs::read_to_string(repo().join("bin/fml_endSentence.xml")).unwrap();
         let mut voice = MadeUp::default();
         for text in spoken {
+            // As the first one of an answer and as a later one.
+            say(first_sentence(text), &mut voice);
             say(sentence(text), &mut voice);
         }
         say(parse(&end).unwrap(), &mut voice);
@@ -461,6 +463,30 @@ async fn an_answer_is_spoken_in_order() {
     }
     core.says("greta-core: counsellor: [MICounselorIncrementalDA] x")
         .await;
+}
+
+/// The user waits for the first word of an answer. The sentences after it keep Java's pause.
+#[tokio::test]
+async fn an_answer_begins_without_a_pause() {
+    let sentences = ["Bonjour, je suis là.", "Oui ?"];
+    let answers = format!("START:{}\nSTOP\n", sentences.join("\n"));
+    let answers = Answers::new("no-pause", &answers, &sentences);
+    let core = answers.start(&["--counsellor=0"]).await;
+    let topics = Topics::default();
+    let audio = [topics.audio.clone()];
+    let mut client = BusClient::connect(&core.address, topics.clone(), &audio)
+        .await
+        .unwrap();
+    let start = conversation_request(&topics, "start");
+    client.send(start).await.unwrap();
+    for (text, pause) in sentences.into_iter().zip([false, true]) {
+        let message = timeout(PATIENCE, client.next()).await.expect("no sound");
+        let Some(Ok(BusMessage::Audio(audio))) = message else {
+            panic!("{message:?}");
+        };
+        let ssml = answers.ssml_of(&audio);
+        assert_eq!(ssml.contains("<break"), pause, "{text}: {ssml}");
+    }
 }
 
 /// Also while the one before is still being said.
@@ -681,7 +707,14 @@ async fn everything_at_once() {
         voice.said.insert(key, said);
         wav
     };
-    let expected: Vec<Vec<u8>> = sentences.iter().map(|text| sound(sentence(text))).collect();
+    let expected: Vec<Vec<u8>> = sentences
+        .iter()
+        .enumerate()
+        .map(|(n, text)| match n % 3 {
+            0 => sound(first_sentence(text)),
+            _ => sound(sentence(text)),
+        })
+        .collect();
     for kind in ["continuer", "assessment"] {
         let words = "bin/Examples/DemoFR/backchannel/verbal_backchannel";
         for file in std::fs::read_dir(repo().join(words).join(kind)).unwrap() {

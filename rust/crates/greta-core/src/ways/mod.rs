@@ -358,11 +358,11 @@ impl Answers {
             Heard::Ended => self.ended(service),
             Heard::Line(line) => match self.counsellor.read(&line) {
                 Answer::Sentence { first, text } => {
-                    let mode = match first {
-                        true => Mode::Replace(Reaction::None),
-                        false => Mode::Append,
+                    let (mode, sentence) = match first {
+                        true => (Mode::Replace(Reaction::None), fml::first_sentence(&text)),
+                        false => (Mode::Append, fml::sentence(&text)),
                     };
-                    service.submit("fml_mistral_midSentence", mode, fml::sentence(&text));
+                    service.submit("fml_mistral_midSentence", mode, sentence);
                 }
                 Answer::End => self.end(service),
                 Answer::Log(line) => say(COUNSELLOR, &line),

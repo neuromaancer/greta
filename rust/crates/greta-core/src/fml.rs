@@ -582,6 +582,19 @@ pub fn sentence(text: &str) -> Vec<Intention> {
     ]
 }
 
+/// The first [`sentence`] of an answer, without the pause before its first word: the user waits for that word. Java
+/// pauses there too.
+pub fn first_sentence(text: &str) -> Vec<Intention> {
+    let mut intentions = sentence(text);
+    for intention in &mut intentions {
+        if let Body::Speech(speech) = &mut intention.body {
+            let pause = |part: &SpeechPart| matches!(part, SpeechPart::Boundary { .. });
+            speech.parts.retain(|part| !pause(part));
+        }
+    }
+    intentions
+}
+
 /// `Speech.addSpeechElement` for a string: joined with `" "` to a text right before it, then whitespace collapsed.
 fn add_text(parts: &mut Vec<SpeechPart>, text: &str) {
     if let Some(SpeechPart::Text(previous)) = parts.last_mut() {

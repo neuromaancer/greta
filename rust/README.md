@@ -202,6 +202,8 @@ Known bugs of Java that are visible in the frames are kept, and a comment in the
 - **The face of a listening model, the turn manager and the counsellor**: sentences are made once, not twice, and spoken
   in their order; one bad line does not end the reading; both models can have OpenFace's data; microsaccades do not delay
   sentences.
+- **An answer of the counsellor begins at once**. Java pauses for half a second before the first word of every sentence;
+  here only the sentences after the first one have that pause.
 - **The broker** (`crates/greta-bus/src/broker/`) does for STOMP 1.1 and 1.2 clients what ActiveMQ did, but listens on this
   computer only, refuses to start on a busy port, ends the connection after every `ERROR`, cuts off a client for which
   more than 64 MiB wait, does not send heart-beats, and refuses queues, wildcards, transactions and `ack` other than

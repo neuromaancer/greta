@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use common::{fake_script, repo};
 use greta_core::character::Language;
-use greta_core::fml::{Body, parse, sentence};
+use greta_core::fml::{Body, first_sentence, parse, sentence};
 use greta_core::speech::ssml_of;
 use greta_core::ways::counsellor::{Answer, Counsellor, Settings};
 use greta_core::ways::net::Said;
@@ -146,6 +146,25 @@ fn a_sentence_is_as_its_document() {
     ] {
         assert_eq!(sentence(text), parse(&document(text)).unwrap(), "{text:?}");
     }
+}
+
+/// The user waits for its first word, before which Java pauses for half a second as in every sentence.
+#[test]
+fn the_first_sentence_begins_at_once() {
+    let text = "Ça va ?";
+    let first = first_sentence(text);
+    let Body::Speech(speech) = &first[0].body else {
+        panic!("{first:?}");
+    };
+    let ssml = ssml_of(speech);
+    let (_, said) = ssml.split_once("rate=\"0.0%\">").unwrap();
+    assert_eq!(
+        said,
+        " <mark name=\"tm1\"/>Ça <mark name=\"tm2\"/>va <mark name=\"tm3\"/>? <mark name=\"tm4\"/> \
+         <mark name=\"end\"/></prosody></speak>"
+    );
+    // What the planner moves her head for is still there.
+    assert_eq!(first[1..], sentence(text)[1..]);
 }
 
 /// What a language model writes must not break the voice's document, in which Java takes `<` for a tag.
