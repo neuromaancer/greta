@@ -544,8 +544,19 @@ Tasks 1 to 10 done on 2026-12-23, but for what needs a model, a key or a microph
   the counsellor's language model, with DeepGram's service and with `mic_server.py`.
 - **Open**: `DeepGram.py` repeats what was said before a pause, once more in each round (`contracts/deepgram.md`, bug
   9), in Java too; a fault of the script, which step 9 does not change.
-- **Still on Java**: `minimal-headless`, `minimal-visual`, `minimal-visual-activemq`, and the voice (step 4) of the agent of
-  this configuration. Her picture: step 5, below.
+- **Still on Java**: `minimal-headless`, `minimal-visual`, `minimal-visual-activemq`. The voice of the agent of this
+  configuration, and her picture: steps 4 and 5, below.
+
+**Step 4 (CereProc), done 2026-12-23**, but for the real engine; contract `contracts/cereproc.md`. `greta-core` loads
+the same library as Java and calls the same functions. There is that library for Windows only, so all of this was
+checked on a pretend engine, a library of our own with the same functions:
+- What Java's own module makes of 27 French speeches, and of 11 with each of four other voices, is what the core makes
+  of them, wherever Java speaks them: SSML, times of the markers, phonemes, audio.
+- The program speaks at the rate of the voice, records what it says, and says it again without the library.
+- CI on Windows and Linux passes, and the 16 reference tests on the three systems. The Rust tests for macOS found no
+  free machine at GitHub that day; they pass on the maintainer's Mac.
+- **Left for the maintainer**: `step-4-by-hand.md`, on Windows (**unverified**), before the licences end on
+  2027-01-10.
 
 **Step 5 (the agent in Godot), done 2026-12-23**, on macOS; `contracts/godot-renderer.md` and `ogre-player.md`, task plan
 `plans/2026-12-23-godot-renderer.md` (10 tasks). A new program, `greta-avatar`, converts the nine characters with 144
