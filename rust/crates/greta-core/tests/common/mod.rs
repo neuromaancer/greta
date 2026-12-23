@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use greta_core::character::Character;
+use greta_core::fml::{Intention, first_sentence, meaning};
 use greta_tts::worker::Replay;
 use roxmltree::{Document, Node};
 
@@ -67,6 +68,14 @@ pub fn tts() -> Replay {
 pub fn fml(name: &str) -> String {
     let file = corpus().join("fml").join(format!("{name}.xml"));
     files::as_sent(&std::fs::read(file).unwrap())
+}
+
+pub const SUGGESTION: &str = "Vous pourriez commencer par un soir par semaine.";
+
+/// As the counsellor's first sentence that suggests something.
+pub fn suggestion() -> Vec<Intention> {
+    let sentence = first_sentence(SUGGESTION);
+    meaning(sentence, ("performative", "suggest"), None)
 }
 
 /// One signal of a recorded BML.

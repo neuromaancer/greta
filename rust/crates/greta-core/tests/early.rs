@@ -4,7 +4,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{VOICE, camille, fml, tts};
+use common::{SUGGESTION, VOICE, camille, fml, suggestion, tts};
 use greta_core::body::Body;
 use greta_core::body::pose::Converter;
 use greta_core::character::Character;
@@ -19,16 +19,6 @@ use greta_core::prepare::Preparer;
 use greta_core::realizer::{Realized, Realizer};
 use greta_core::signals::{Modality, Signal};
 use greta_core::speech::Spoken;
-
-const SUGGESTION: &str = "Vous pourriez commencer par un soir par semaine.";
-
-fn suggestion() -> Vec<Intention> {
-    meaning(
-        first_sentence(SUGGESTION),
-        ("performative", "suggest"),
-        None,
-    )
-}
 
 /// The documents of `tests/fml`, by name.
 fn documents() -> Vec<String> {

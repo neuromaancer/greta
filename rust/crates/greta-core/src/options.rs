@@ -41,6 +41,7 @@ The ways in, each off unless it is asked for:
       --system-prompt <text>
                       the settings of Java's window (default: the first ones)
       --dialogue-acts what a sentence is for shows in her hands, her face and her head
+      --begin-early   with --dialogue-acts: her hands and her face begin an answer before its voice is there
   --deepgram[=4040]   with --counsellor: what the user says, from the microphone. The core starts its script, with the
                       Python that the variable GRETA_DEEPGRAM names. The user's voice goes to the service.
       --listen-automatically
@@ -115,6 +116,8 @@ pub struct Counsellor {
     pub settings: Settings,
     /// Whether what a sentence is for shows.
     pub acts: bool,
+    /// Whether an answer begins before its voice is there.
+    pub early: bool,
 }
 
 /// What the user says.
@@ -142,7 +145,7 @@ impl Options {
         let (mut modiff_vq, mut units) = (None, None);
         let (mut openface, mut pass_on) = (None, Vec::new());
         let (mut counsellor, mut settings, mut set) = (None, Settings::default(), None);
-        let mut acts = false;
+        let (mut acts, mut early) = (false, false);
         let (mut deepgram, mut automatic) = (None, false);
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or(format!("{arg} needs a value"));
@@ -162,6 +165,10 @@ impl Options {
                 "--listen-automatically" => automatic = true,
                 "--dialogue-acts" => {
                     acts = true;
+                    set = Some(arg);
+                }
+                "--begin-early" => {
+                    early = true;
                     set = Some(arg);
                 }
                 "--microsaccades" => options.ways.microsaccades = true,
@@ -243,10 +250,14 @@ impl Options {
             (None, None) => None,
         };
         options.ways.counsellor = match (counsellor, set) {
+            (Some(_), _) if early && !acts => {
+                return Err("--begin-early goes with --dialogue-acts".into());
+            }
             (Some(port), _) => Some(Counsellor {
                 port,
                 settings,
                 acts,
+                early,
             }),
             (None, Some(set)) => return Err(format!("{set} goes with --counsellor")),
             (None, None) => None,
@@ -428,6 +439,7 @@ mod tests {
             port: 4000,
             settings: settings("Baseline", "Resistant", "Drinking", ""),
             acts: false,
+            early: false,
         };
         assert_eq!(counsellor(&["--counsellor"]), javas);
         let args = [
@@ -441,11 +453,13 @@ mod tests {
             "--system-prompt",
             "Be kind",
             "--dialogue-acts",
+            "--begin-early",
         ];
         let other = Counsellor {
             port: 0,
             settings: settings("RL", "Open", "Sport", "Be kind"),
             acts: true,
+            early: true,
         };
         assert_eq!(counsellor(&args), other);
         let french = read(&["--counsellor", "--language", "FR"]).unwrap().ways;
@@ -528,6 +542,11 @@ mod tests {
             (
                 &["--dialogue-acts"],
                 "--dialogue-acts goes with --counsellor",
+            ),
+            (&["--begin-early"], "--begin-early goes with --counsellor"),
+            (
+                &["--begin-early", "--counsellor"],
+                "--begin-early goes with --dialogue-acts",
             ),
             (
                 &["--shadow", "--counsellor"],

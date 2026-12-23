@@ -81,6 +81,8 @@ struct Manager {
 struct Answers {
     script: Script,
     counsellor: Counsellor,
+    /// Whether an answer begins before its voice is there.
+    early: bool,
     /// What comes after an answer: `start` and `end` of a request that says nothing.
     end: Vec<Intention>,
 }
@@ -359,6 +361,7 @@ impl Answers {
         Ok(Answers {
             script: Script::open(COUNSELLOR, asked.port, program, tell).await?,
             counsellor: Counsellor::new(language, asked.settings.clone(), asked.acts),
+            early: asked.early,
             end,
         })
     }
@@ -376,7 +379,12 @@ impl Answers {
                     if let Some((meant, word)) = meant {
                         sentence = fml::meaning(sentence, meant, word);
                     }
-                    service.submit("fml_mistral_midSentence", mode, sentence);
+                    const NAME: &str = "fml_mistral_midSentence";
+                    if first && self.early {
+                        service.submit_early(NAME, sentence);
+                    } else {
+                        service.submit(NAME, mode, sentence);
+                    }
                 }
                 Answer::End => self.end(service),
                 Answer::Log(line) => say(COUNSELLOR, &line),

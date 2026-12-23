@@ -26,6 +26,7 @@ use crate::body::Body;
 use crate::body::pose::Converter;
 use crate::callbacks::Callbacks;
 use crate::character::Character;
+use crate::early::Early;
 use crate::face::units::ActionUnits;
 use crate::face::{Direction, Face};
 use crate::fml::{self, Intention};
@@ -38,6 +39,8 @@ use crate::ways::Ways;
 
 /// How many requests a cancel can still name (`CancelableFMLReceiver.MAX_REMEMBERED_IDS`).
 const REMEMBERED: usize = 200;
+/// The name of what begins before the voice, on its frames and in the log.
+const EARLY: &str = "idle-early";
 
 /// A request that has not started yet.
 struct Request {
@@ -46,6 +49,8 @@ struct Request {
     /// Whether the core made it itself. A client cannot name it in a cancel, as in Java, where these requests do not
     /// go through the receiver; but every cancel stops it.
     own: bool,
+    /// Whether what of it needs no voice begins at once.
+    early: bool,
 }
 
 /// The core's state across requests.
@@ -111,6 +116,7 @@ impl Service {
                             id,
                             mode,
                             own: false,
+                            early: false,
                         };
                         self.waiting.push_back((request, intentions));
                         Vec::new()
@@ -127,6 +133,16 @@ impl Service {
     /// A request of the core's own, called `<name>-<number>`, that waits for its turn like a client's.
     pub fn submit(&mut self, name: &str, mode: Mode, intentions: Vec<Intention>) {
         let request = self.own_request(name, mode);
+        self.waiting.push_back((request, intentions));
+    }
+
+    /// The same for one that takes the place of what plays, but what of it can begin before its voice is there does
+    /// ([`Service::begin`]).
+    pub fn submit_early(&mut self, name: &str, intentions: Vec<Intention>) {
+        let request = Request {
+            early: true,
+            ..self.own_request(name, Mode::Replace(Reaction::None))
+        };
         self.waiting.push_back((request, intentions));
     }
 
@@ -189,6 +205,7 @@ impl Service {
             id,
             mode,
             own: true,
+            early: false,
         }
     }
 
@@ -201,6 +218,28 @@ impl Service {
         self.busy = true;
         self.preparing = Some(request);
         Some(intentions)
+    }
+
+    /// Whether something of the last [`Service::next_job`] is to begin before its voice is there. Not while she speaks:
+    /// it would take the hands and the face of that sentence.
+    pub fn begins_early(&self, now: f64) -> bool {
+        let preparing = self.preparing.as_ref();
+        preparing.is_some_and(|request| request.early) && !self.speaks(now)
+    }
+
+    /// Begins at `now` what [`Preparer::foresee`] has found in the request being prepared, unless that was cancelled
+    /// since. It is no request: it has no feedback, and nothing waits for its end. The sentence takes it over.
+    pub fn begin(&mut self, early: &Early, now: f64) {
+        if self.preparing.is_none() || early.is_empty() {
+            return;
+        }
+        let realized = self.realizer.begin(early, now);
+        let (start, end) = (realized.absolute_start, realized.last_keyframe);
+        println!("request {EARLY}: start {start:.3}, end {end:.3}");
+        let request = format!("{EARLY}_{}", self.requests);
+        self.requests += 1;
+        self.body.raise(&request, &realized);
+        self.face.begin(&request, &realized);
     }
 
     /// What to publish once [`Preparer::prepare`] has answered for the last [`Service::next_job`]: the request starts,
@@ -410,7 +449,7 @@ pub async fn run(
     clock: &dyn Fn() -> f64,
 ) -> Result<Infallible, String> {
     const DIED: &str = "the planning has stopped by itself";
-    let (jobs, mut prepared) = start(preparer)?;
+    let (jobs, mut made) = start(preparer)?;
     loop {
         let due = [service.next_due(), ways.next_due()];
         let due = due.into_iter().flatten().reduce(f64::min);
@@ -428,7 +467,13 @@ pub async fn run(
                 }
                 Some(Err(e)) => return Err(e.to_string()),
             },
-            signals = prepared.recv() => service.prepared(signals.ok_or(DIED)?, clock),
+            made = made.recv() => match made.ok_or(DIED)? {
+                Made::Early(early) => {
+                    service.begin(&early, clock());
+                    Vec::new()
+                }
+                Made::Whole(signals) => service.prepared(signals, clock),
+            },
             event = ways.next() => ways.handle(event, service, clock),
             () = tokio::time::sleep(wait(due, clock())) => {
                 ways.poll(service, clock());
@@ -438,7 +483,8 @@ pub async fn run(
         let told = service.told();
         ways.told(&told, service, clock());
         if let Some(intentions) = service.next_job() {
-            jobs.send(intentions).map_err(|_| DIED)?;
+            let early = service.begins_early(clock());
+            jobs.send((intentions, early)).map_err(|_| DIED)?;
         }
         for out in published {
             bus.send(out).await.map_err(|e| e.to_string())?;
@@ -446,25 +492,38 @@ pub async fn run(
     }
 }
 
-type Prepared = Result<Vec<Signal>, String>;
+/// A request, and whether what of it can begin early is wanted.
+type Job = (Vec<Intention>, bool);
+
+/// What the preparer makes of a request.
+enum Made {
+    /// What can begin before the rest is there.
+    Early(Box<Early>),
+    Whole(Result<Vec<Signal>, String>),
+}
 
 /// Puts `preparer` on a thread of its own: requests in, their signals out, one after the other. The thread ends when
 /// either end is dropped, once it is through with its request.
-fn start(
-    mut preparer: Preparer,
-) -> Result<(Sender<Vec<Intention>>, UnboundedReceiver<Prepared>), String> {
-    let (jobs, inbox) = channel();
-    let (outbox, prepared) = unbounded_channel();
+fn start(mut preparer: Preparer) -> Result<(Sender<Job>, UnboundedReceiver<Made>), String> {
+    let (jobs, inbox) = channel::<Job>();
+    let (outbox, made) = unbounded_channel();
     let work = move || {
-        for intentions in inbox {
-            if outbox.send(preparer.prepare(intentions)).is_err() {
+        for (intentions, early) in inbox {
+            if early {
+                // If nobody listens any more, the end below notices it.
+                let _ = outbox.send(Made::Early(Box::new(preparer.foresee(&intentions))));
+            }
+            if outbox
+                .send(Made::Whole(preparer.prepare(intentions)))
+                .is_err()
+            {
                 break;
             }
         }
     };
     let thread = thread::Builder::new().name("preparer".into()).spawn(work);
     thread.map_err(|e| format!("no thread for the planning: {e}"))?;
-    Ok((jobs, prepared))
+    Ok((jobs, made))
 }
 
 /// How long to sleep before polling: until a millisecond after `due`, since feedback goes out once the clock is past
@@ -478,7 +537,52 @@ fn wait(due: Option<f64>, now: f64) -> Duration {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::mpsc::Receiver;
+
+    use greta_tts::worker::{Synthesis, Synthesizer};
+
     use super::*;
+    use crate::draw::RandomDraw;
+    use crate::early::Guess;
+    use crate::speech::DEFAULT_VOICE;
+
+    /// Speaks each sentence only when it is told to.
+    struct Waits(Receiver<()>);
+
+    impl Synthesizer for Waits {
+        fn synthesize(&mut self, ssml: &str, voice: &str) -> Result<Synthesis, String> {
+            self.0.recv().map_err(|e| e.to_string())?;
+            Guess.synthesize(ssml, voice)
+        }
+    }
+
+    #[test]
+    fn the_early_part_comes_before_the_voice() {
+        let bin = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bin");
+        let camille = "Common/Data/characters/Camille_deterministic.ini";
+        let camille = Arc::new(Character::load(bin.as_ref(), camille.as_ref()).unwrap());
+        let (speak, waits) = channel();
+        let (voice, draw) = (Box::new(Waits(waits)), Box::new(RandomDraw::new(1)));
+        let preparer = Preparer::new(camille, DEFAULT_VOICE, voice, draw);
+        let (jobs, mut made) = start(preparer).unwrap();
+        let sentence = fml::meaning(
+            fml::first_sentence("Je comprends."),
+            ("emotion", "sadness"),
+            None,
+        );
+        jobs.send((sentence.clone(), true)).unwrap();
+        let Some(Made::Early(early)) = made.blocking_recv() else {
+            panic!("not early");
+        };
+        assert_eq!(early.faces.len(), 1);
+        assert!(made.try_recv().is_err());
+        speak.send(()).unwrap();
+        assert!(matches!(made.blocking_recv(), Some(Made::Whole(Ok(_)))));
+        speak.send(()).unwrap();
+        jobs.send((sentence, false)).unwrap();
+        assert!(matches!(made.blocking_recv(), Some(Made::Whole(Ok(_)))));
+    }
 
     #[test]
     fn waits_until_just_after_the_next_feedback() {

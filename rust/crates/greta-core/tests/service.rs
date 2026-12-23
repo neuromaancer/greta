@@ -6,7 +6,8 @@ use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use common::{VOICE, camille, fml, tts};
+use common::made_up::MadeUp;
+use common::{VOICE, camille, fml, suggestion, tts};
 use greta_bus::frames::ParamFrame;
 use greta_bus::messages::{Audio, BusMessage, Feedback, FeedbackKind, Topics, decode};
 use greta_bus::requests::Outgoing;
@@ -14,7 +15,7 @@ use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
 use greta_core::face::lips::{LipModel, LipSettings};
 use greta_core::fml::{self, Intention};
-use greta_core::mode::Mode;
+use greta_core::mode::{Mode, Reaction};
 use greta_core::prepare::Preparer;
 use greta_core::service::Service;
 use greta_core::signals::Signal;
@@ -81,6 +82,16 @@ impl Bench {
     fn submit(&mut self, name: &str, mode: Mode, document: &str) {
         let intentions = fml::parse(&fml(document)).unwrap();
         self.service.submit(name, mode, intentions);
+    }
+
+    /// The next one that waits goes to be prepared; what of it can begin early does. Its intentions.
+    fn begin_next(&mut self) -> Vec<Intention> {
+        let (intentions, now) = (self.service.next_job().unwrap(), self.now.get());
+        if self.service.begins_early(now) {
+            let early = self.preparer.foresee(&intentions);
+            self.service.begin(&early, now);
+        }
+        intentions
     }
 
     /// The next one that waits, prepared and started.
@@ -1072,4 +1083,135 @@ fn told_holds_what_was_published() {
     use FeedbackKind::{Dead, End, Start, Stopped};
     assert_eq!(kinds, [Dead, Start, Dead, Stopped, Start, End]);
     assert_eq!(bench.service.told(), []);
+}
+
+/// One that speaks any sentence, and whose hands begin a suggestion early.
+fn suggesting() -> Bench {
+    let mut benches =
+        (0..100).map(|seed| Bench::with(camille(), Box::new(MadeUp::default()), seed));
+    let begins = |bench: &Bench| bench.preparer.foresee(&suggestion()).gesture.is_some();
+    benches.find(begins).expect("no gesture")
+}
+
+/// Clients are told of it, unlike of the counsellor's `midSentence`.
+const ANSWER: &str = "answer";
+
+/// How the arms stand after `messages`: the last value of each channel, 0 if no frame sets it.
+fn arms(messages: &[BusMessage]) -> Vec<i32> {
+    let mut stands = [0; 171];
+    for message in messages {
+        if let BusMessage::Bap { frames, .. } = message {
+            for (stands, value) in stands[1..].iter_mut().zip(&frames[0].values) {
+                *stands = value.unwrap_or(*stands);
+            }
+        }
+    }
+    [&stands[24..=47], &stands[123..=170]].concat()
+}
+
+/// As after a cancel over nothing else.
+fn assert_at_rest(messages: &[BusMessage]) {
+    let mut bench = suggesting();
+    bench.receive(&request("r1", "01-salutation"));
+    bench.play_until(30.0);
+    bench.receive(&cancel("r1"));
+    let rest = arms(&bench.play_until(40.0));
+    let arms = arms(messages);
+    // Nearly, since the numbers are cut.
+    let away = arms
+        .iter()
+        .zip(&rest)
+        .map(|(one, rest)| one.abs_diff(*rest));
+    assert!(away.max().unwrap() <= 10, "{arms:?}, {rest:?}");
+}
+
+#[test]
+fn her_hands_rise_before_the_voice() {
+    let is_told =
+        |message: &BusMessage| matches!(message, BusMessage::Audio(_) | BusMessage::Feedback(_));
+    let answer = |begins: bool| {
+        let mut bench = suggesting();
+        match begins {
+            true => bench.service.submit_early(ANSWER, suggestion()),
+            false => {
+                let mode = Mode::Replace(Reaction::None);
+                bench.service.submit(ANSWER, mode, suggestion());
+            }
+        }
+        let intentions = bench.begin_next();
+        let before = bench.play_until(10.6);
+        let mut after = bench.prepare(intentions);
+        after.extend(bench.play_to_the_end());
+        (before, after)
+    };
+    let (before, after) = answer(true);
+    assert!(!before.iter().any(is_told));
+    let moved = arms(&before);
+    assert!(moved.iter().any(|value| value.abs() > 10_000), "{moved:?}");
+    for message in &before {
+        let (BusMessage::Bap { request_id, .. } | BusMessage::Fap { request_id, .. }) = message
+        else {
+            panic!("{message:?}");
+        };
+        assert_eq!(request_id, "idle-early");
+    }
+    // The sentence itself is said and told as ever.
+    let (nothing, usual) = answer(false);
+    assert!(arms(&nothing).iter().all(|value| *value == 0));
+    let told = |messages: Vec<BusMessage>| -> Vec<BusMessage> {
+        messages.into_iter().filter(is_told).collect()
+    };
+    let after = told(after);
+    assert_eq!(audio(&after[0]).start_s, 10.6);
+    assert_eq!(after, told(usual));
+}
+
+#[test]
+fn nothing_begins_while_she_speaks() {
+    let mut bench = suggesting();
+    bench.receive(&request("r1", "01-salutation"));
+    bench.service.submit_early(ANSWER, suggestion());
+    let intentions = bench.service.next_job().unwrap();
+    assert!(!bench.service.begins_early(10.5));
+    assert!(bench.service.begins_early(30.0));
+    bench.now.set(30.0);
+    bench.prepare(intentions);
+    // Nor do the others begin early, and nothing does when nothing is prepared.
+    assert!(!bench.service.begins_early(60.0));
+    bench.submit("other", Mode::Append, "01-salutation");
+    bench.service.next_job().unwrap();
+    assert!(!bench.service.begins_early(60.0));
+}
+
+#[test]
+fn a_cancel_takes_the_hands_down() {
+    let mut bench = suggesting();
+    bench.receive(&request("r1", "01-salutation"));
+    bench.play_until(30.0);
+    bench.service.submit_early(ANSWER, suggestion());
+    let intentions = bench.begin_next();
+    bench.play_until(30.6);
+    let mut published = bench.receive(&cancel("r1"));
+    // What was foreseen of it may come after the cancel.
+    let early = bench.preparer.foresee(&suggestion());
+    bench.service.begin(&early, 30.6);
+    let silent = bench.prepare(intentions);
+    assert_eq!(silent, []);
+    published.extend(bench.play_until(32.0));
+    assert_at_rest(&published);
+}
+
+#[test]
+fn a_voice_that_fails_lets_the_hands_go_down() {
+    let mut bench = suggesting();
+    bench.service.submit_early(ANSWER, suggestion());
+    bench.begin_next();
+    let mut published = bench.play_until(10.6);
+    let now = &bench.now;
+    let dead = bench
+        .service
+        .prepared(Err("no voice".into()), &|| now.get());
+    assert_eq!(kinds(&read(dead)), [("answer-0", FeedbackKind::Dead)]);
+    published.extend(bench.play_until(15.0));
+    assert_at_rest(&published);
 }

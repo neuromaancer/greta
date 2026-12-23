@@ -582,6 +582,42 @@ async fn an_act_moves_her_hands() {
     }
 }
 
+/// What begins before the voice is no request of its own, and does not change what is said.
+#[tokio::test]
+async fn an_answer_that_begins_early_is_said_as_before() {
+    let text = "Je comprends que ce soit difficile.";
+    let answers = format!("ACT:Empathic Reaction\nSTART:{text}\nSTOP\n");
+    let answers = Answers::new("early", &answers, &[text]);
+    let usual = ["--counsellor=0", "--dialogue-acts"];
+    let early = ["--counsellor=0", "--dialogue-acts", "--begin-early"];
+    let mut said = Vec::new();
+    for options in [&usual[..], &early] {
+        let mut core = answers.start_in(&[("GRETA_CORE_SEED", "1")], options).await;
+        let topics = Topics::default();
+        let all = [&topics.feedback, &topics.audio].map(String::clone);
+        let mut client = BusClient::connect(&core.address, topics.clone(), &all)
+            .await
+            .unwrap();
+        let start = conversation_request(&topics, "start");
+        client.send(start).await.unwrap();
+        if options.contains(&"--begin-early") {
+            core.begins("request idle-early: ").await;
+        }
+        let (mut sounds, mut told) = (Vec::new(), Vec::new());
+        while !told.ends_with(&[("fml-endSentence-1".to_string(), FeedbackKind::End)]) {
+            let message = timeout(PATIENCE, client.next()).await.expect("no end");
+            match message.expect("closed").unwrap() {
+                BusMessage::Audio(audio) => sounds.push((audio.request_id, audio.pcm.len())),
+                BusMessage::Feedback(it) => told.push((it.request_id, it.kind)),
+                other => panic!("{other:?}"),
+            }
+        }
+        assert_eq!(sounds.len(), 2);
+        said.push((sounds, told));
+    }
+    assert_eq!(said[0], said[1]);
+}
+
 /// Also while the one before is still being said.
 #[tokio::test]
 async fn the_first_sentence_of_an_answer_replaces_the_rest() {
