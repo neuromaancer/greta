@@ -3,14 +3,13 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::process::ExitStatus;
 use std::sync::{Arc, Mutex};
-use std::thread;
 use std::time::{Duration, Instant};
 
+pub use crate::child::Program;
+use crate::child::{Running, Talk, spawn};
 use crate::protocol::Event;
 use crate::worker::{Synthesis, Synthesizer};
 
@@ -20,18 +19,6 @@ const POLITE: Duration = Duration::from_secs(2);
 /// How to do without a worker.
 const HINT: &str =
     "to play recorded sentences instead, set GRETA_TTS_REPLAY to their folder, e.g. tests/tts";
-
-/// A worker to start.
-#[derive(Debug, Clone)]
-pub struct Program {
-    /// A path, or a name to look for on the `PATH`.
-    pub path: PathBuf,
-    pub args: Vec<OsString>,
-    /// Its working directory, where it writes its audio files.
-    pub dir: PathBuf,
-    /// What it finds in its environment besides this program's.
-    pub env: Vec<(OsString, OsString)>,
-}
 
 impl Program {
     /// The one that `GRETA_TTS_WORKER` names in `worker` (a relative path starts at `repo`), else Greta's Python
@@ -88,17 +75,11 @@ pub struct Worker {
     talk: Option<Talk>,
 }
 
-/// What is said to a worker that runs, and what it says: its lines, then `None` when it has ended.
-struct Talk {
-    requests: Sender<Vec<u8>>,
-    lines: Receiver<Option<String>>,
-}
-
 #[derive(Default)]
 struct State {
     stopped: bool,
-    /// The worker that runs, and how to tell that it was ended.
-    running: Option<(Child, Sender<Option<String>>)>,
+    /// The worker that runs.
+    running: Option<Running>,
 }
 
 enum Failure {
@@ -269,81 +250,15 @@ impl State {
         if self.stopped {
             return Err("it was stopped".into());
         }
-        let mut command = Command::new(&program.path);
-        command
-            .args(&program.args)
-            .current_dir(&program.dir)
-            .envs(program.env.iter().map(|(name, value)| (name, value)))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped());
-        // A group of its own, to end it with the programs that it starts: `uv` starts Python. A Ctrl+C in the terminal
-        // then reaches this program only, which ends the worker.
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        let mut child = command.spawn().map_err(|e| e.to_string())?;
-
-        let mut input = child.stdin.take().expect("piped");
-        let (requests, inbox) = channel::<Vec<u8>>();
-        // Writes beside the reading: a worker that does not read holds up the pipe.
-        thread::spawn(move || {
-            for request in inbox {
-                if input.write_all(&request).is_err() {
-                    break;
-                }
-            }
-        });
-        let mut output = BufReader::new(child.stdout.take().expect("piped"));
-        let (tell, lines) = channel();
-        let told = tell.clone();
-        thread::spawn(move || {
-            let mut line = Vec::new();
-            while output.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
-                let text = String::from_utf8_lossy(&line);
-                let text = text.trim_end_matches(['\r', '\n']).to_string();
-                if tell.send(Some(text)).is_err() {
-                    return;
-                }
-                line.clear();
-            }
-            let _ = tell.send(None);
-        });
-        self.running = Some((child, told));
-        Ok(Talk { requests, lines })
+        let (running, talk) = spawn(program)?;
+        self.running = Some(running);
+        Ok(talk)
     }
 
     /// Ends the worker that runs; how it ended.
     fn end(&mut self) -> Option<ExitStatus> {
-        let (mut child, tell) = self.running.take()?;
-        kill(&mut child);
-        // On Windows, what `uv` has started may still hold the worker's output open.
-        let _ = tell.send(None);
-        child.wait().ok()
+        self.running.take()?.end()
     }
-}
-
-/// Ends the child and all that it has started: its group. A program that is being started right then can miss the
-/// signal (seen on macOS), so the group gets another one once the child cannot start any more. The child is not
-/// waited for until then, which keeps its number from being given to another group.
-#[cfg(unix)]
-fn kill(child: &mut Child) {
-    let Ok(group) = libc::pid_t::try_from(child.id()) else {
-        return;
-    };
-    // SAFETY: the calls send signals, and write to `info`, which any bytes are fine for.
-    unsafe {
-        libc::killpg(group, libc::SIGKILL);
-        let mut info: libc::siginfo_t = std::mem::zeroed();
-        let has_ended = libc::WEXITED | libc::WNOWAIT;
-        while libc::waitid(libc::P_PID, child.id(), &mut info, has_ended) == -1
-            && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted
-        {}
-        libc::killpg(group, libc::SIGKILL);
-    }
-}
-
-#[cfg(not(unix))]
-fn kill(child: &mut Child) {
-    let _ = child.kill();
 }
 
 fn log(line: &str) {
