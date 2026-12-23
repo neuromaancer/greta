@@ -7,7 +7,12 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+greta-bus = { path = "../greta-bus" }
 greta-core = { path = "../greta-core" }
 bytes.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+# The recorded voice, for the core that the tests listen to.
+greta-tts = { path = "../greta-tts" }

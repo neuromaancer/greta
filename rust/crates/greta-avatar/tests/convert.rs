@@ -247,24 +247,11 @@ fn the_file_is_well_formed() {
     assert_eq!([&last["mesh"], &last["skin"]], [0, 0]);
 }
 
-/// A checkout with one character, in a folder of its own.
+/// A checkout with one character.
 fn checkout(folder: &str) -> PathBuf {
-    let repo = Path::new(env!("CARGO_TARGET_TMPDIR")).join(folder);
-    if repo.exists() {
-        std::fs::remove_dir_all(&repo).unwrap();
-    }
-    let media = repo.join("bin/Player/Data/media");
-    std::fs::create_dir_all(media.join("lena")).unwrap();
-    std::fs::write(repo.join("bin/Modular.xml"), "").unwrap();
-    for file in [
-        "autodesk.material",
-        "lena/body.mesh",
-        "lena/body.skeleton",
-        "lena/color.jpg",
-    ] {
-        std::fs::write(media.join(file), common::media(file)).unwrap();
-    }
-    repo
+    let files = ["body.mesh", "body.skeleton", "color.jpg"].map(|file| format!("lena/{file}"));
+    let [mesh, skeleton, picture] = &files;
+    common::checkout(folder, &["autodesk.material", mesh, skeleton, picture])
 }
 
 fn program(args: &[&str], folder: &Path) -> Output {

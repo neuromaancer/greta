@@ -19,6 +19,21 @@ pub fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// A checkout with only these files of `media/`, in an empty folder of its own.
+pub fn checkout(folder: &str, files: &[&str]) -> PathBuf {
+    let repo = Path::new(env!("CARGO_TARGET_TMPDIR")).join(folder);
+    if repo.exists() {
+        std::fs::remove_dir_all(&repo).unwrap();
+    }
+    for file in files {
+        let path = repo.join("bin/Player/Data/media").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, media(file)).unwrap();
+    }
+    std::fs::write(repo.join("bin/Modular.xml"), "").unwrap();
+    repo
+}
+
 /// A file of a character's, below `bin/Player/Data/media/`.
 pub fn media(path: &str) -> Vec<u8> {
     let path = repo().join("bin/Player/Data/media").join(path);

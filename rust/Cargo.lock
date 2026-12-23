@@ -382,7 +382,9 @@ name = "greta-avatar"
 version = "0.0.0"
 dependencies = [
  "bytes",
+ "greta-bus",
  "greta-core",
+ "greta-tts",
  "serde_json",
  "tokio",
 ]

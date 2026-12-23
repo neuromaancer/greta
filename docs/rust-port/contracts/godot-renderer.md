@@ -70,7 +70,11 @@ the rest. All numbers are little-endian.
 | 4 stop | JSON `request`: its sound ends now (`stopped`) |
 
 A pose holds every bone that its part can move, so none depends on the one before it. The agent's place is that of the
-bone `master`, the root. A client that connects late gets hello and the current pose of both parts first.
+bone `master`, the root. A client that connects late gets hello, the current pose of both parts and the sounds that are
+not over; it plays them from where they should be by then. Before the first frame the pose is Java's start pose, with the
+number −1, which says nothing about the time. When the core comes back, its clock begins at 0 again: every client gets a
+new hello and the start pose, and loads the character anew only if `glb` is another. (Settled on 2026-12-23, plan,
+decisions 6, 7 and 9.)
 The time is Greta's: a frame's is its number × 40 ms.
 Godot finds the difference to its own clock from the messages that came fastest, so the two need no common clock.
 
@@ -80,8 +84,10 @@ Godot finds the difference to its own clock from the messages that came fastest,
 |---|---|
 | The core is not there, or ends | the last pose stays; the bridge tries again |
 | Godot is closed | the bridge waits for the next one |
-| Godot is slow | poses are dropped, the newest counts; sound is never dropped |
+| Godot is slow | up to 25 poses of each part wait for it, then the oldest are dropped; sound is never dropped. If it takes nothing for 30 s, the bridge closes the connection, and it can connect again |
+| Several Godots | all get the same, and a slow one holds up nobody |
 | No `.glb` | the message names the command that makes it |
+| Sound that is not signed 16 bit PCM | left out, with a line on the output; the picture goes on. Big-endian is turned round |
 | A cancel (`stopped`) | the sound ends at once; the body goes on with what comes, as in Java |
 | The port is taken | an error that names it, as for the core's other ports |
 

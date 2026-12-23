@@ -102,14 +102,17 @@ The Python programs of this configuration stay as they are; each option replaces
 
 ## The agent's characters without Java (`greta-avatar`)
 
-`greta-avatar` makes from the files of the Ogre player what a window in Godot can show (step 5 of the Rust port, not
-finished):
+`greta-avatar` makes from the files of the Ogre player what a window in Godot can show, and tells the window how the
+agent moves (step 5 of the Rust port, not finished):
 
 ```bash
-cd rust && cargo run --release -p greta-avatar -- convert camille lena    # or --all: alice camille eddy emma jack john laura lena tom
+cd rust
+cargo run --release -p greta-avatar -- convert camille lena    # once; or --all: alice camille eddy emma jack john laura lena tom
+cargo run --release -p greta-avatar -- --character camille     # between the core on 61613 and windows on 9913
 ```
 
-It writes `renderer/characters/<name>.glb` (3 to 7 MB each). They stay on this computer: git ignores them, and whether
+The second command waits for `greta-core` (or Java's Greta) and for windows, whichever is there first. Nothing on the
+topics says who speaks: a core that was started with Lena needs `--character lena` here too. `convert` writes `renderer/characters/<name>.glb` (3 to 7 MB each). They stay on this computer: git ignores them, and whether
 the characters may be passed on is not known.
 
 ## AzureTTS
