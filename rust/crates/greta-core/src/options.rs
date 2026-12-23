@@ -44,7 +44,8 @@ The ways in, each off unless it is asked for:
                       Python that the variable GRETA_DEEPGRAM names. The user's voice goes to the service.
       --listen-automatically
                       at once, and again after each answer (default: only when it is asked for)
-  --language EN|FR    of those that talk (default: that of the character's voice)";
+  --language EN|FR    of those that talk (default: that of the character's voice)
+  --microsaccades     small movements of the eyes, all the time";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
@@ -67,6 +68,8 @@ pub struct Asked {
     pub deepgram: Option<DeepGram>,
     /// Else that of the character.
     pub language: Option<Language>,
+    /// Small movements of her eyes, all the time.
+    pub microsaccades: bool,
 }
 
 /// The listening face of MODIFF_VQ.
@@ -153,6 +156,7 @@ impl Options {
                 }
                 "--shadow" => shadow = true,
                 "--listen-automatically" => automatic = true,
+                "--microsaccades" => options.ways.microsaccades = true,
                 "--host" => host = Some(value()?),
                 "--language" => {
                     let text = value()?;
@@ -253,6 +257,7 @@ impl Options {
             ("--openface", asked.openface.is_some()),
             ("--turn-manager", asked.turn_manager.is_some()),
             ("--counsellor", asked.counsellor.is_some()),
+            ("--microsaccades", asked.microsaccades),
         ] {
             if shadow && asked {
                 return Err(format!("{way} does not go with --shadow"));
@@ -393,6 +398,12 @@ mod tests {
     }
 
     #[test]
+    fn microsaccades_are_off_by_default() {
+        assert!(!read(&[]).unwrap().ways.microsaccades);
+        assert!(read(&["--microsaccades"]).unwrap().ways.microsaccades);
+    }
+
+    #[test]
     fn the_counsellor_has_its_settings() {
         let counsellor = |args: &[&str]| read(args).unwrap().ways.counsellor.unwrap();
         let settings = |condition: &str, user_type: &str, theme: &str, prompt: &str| Settings {
@@ -458,6 +469,11 @@ mod tests {
             ),
             (&["--port=1"], "\"--port=1\""),
             (&["--modiff-vq=x"], "\"--modiff-vq=x\""),
+            (&["--microsaccades=1"], "\"--microsaccades=1\""),
+            (
+                &["--shadow", "--microsaccades"],
+                "--microsaccades does not go with --shadow",
+            ),
             (&["--modiff-vq="], "\"--modiff-vq=\""),
             (&["--units", "1"], "--units goes with --modiff-vq"),
             (&["--modiff-vq", "--units", "1,3"], "\"1,3\""),

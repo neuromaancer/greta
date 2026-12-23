@@ -6,6 +6,7 @@ pub mod deepgram;
 pub mod modiff;
 pub mod net;
 pub mod openface;
+pub mod saccades;
 pub mod script;
 pub mod turns;
 
@@ -29,6 +30,7 @@ use deepgram::{Do, Ear};
 use modiff::Listening;
 use net::{Port, Reach, Said};
 use openface::Relay;
+use saccades::Saccades;
 use script::{Did, Heard, Script};
 use turns::{Turn, Turns};
 
@@ -53,6 +55,7 @@ pub struct Ways {
     turn_manager: Option<Manager>,
     counsellor: Option<Answers>,
     deepgram: Option<Microphone>,
+    saccades: Option<Saccades>,
     _openface: Option<Relay>,
 }
 
@@ -95,6 +98,8 @@ pub const TURNS: &str = "turn manager";
 pub const SPEAKS: &str = "turn manager, second port";
 pub const COUNSELLOR: &str = "counsellor";
 pub const DEEPGRAM: &str = "DeepGram";
+/// They draw for themselves by this name.
+const MICROSACCADES: &str = "microsaccades";
 /// The commands of a client.
 const CONVERSATION: &str = "conversation";
 
@@ -116,6 +121,8 @@ impl Ways {
             turn_manager: None,
             counsellor: None,
             deepgram: None,
+            // At once: the clock has not begun yet.
+            saccades: (asked.microsaccades).then(|| Saccades::new(draw.apart(MICROSACCADES), 0.0)),
             _openface: None,
         };
         if let Some(ModiffVq { port, units }) = &asked.modiff_vq {
@@ -291,7 +298,9 @@ impl Ways {
         let answers = self.counsellor.iter().map(|it| it.script.next_due());
         let microphone = self.deepgram.iter();
         let microphone = microphone.flat_map(|it| [it.script.next_due(), it.ear.next_due()]);
-        answers.chain(microphone).flatten().reduce(f64::min)
+        let saccades = self.saccades.iter().map(|it| Some(it.next_due()));
+        let due = answers.chain(microphone).chain(saccades);
+        due.flatten().reduce(f64::min)
     }
 
     /// Does what is due.
@@ -307,6 +316,11 @@ impl Ways {
             }
             let what = microphone.ear.poll(now);
             self.hear(what, service, now);
+        }
+        if let Some(saccades) = &mut self.saccades
+            && let Some((direction, degrees)) = saccades.due(now)
+        {
+            service.glance(direction, degrees, now);
         }
     }
 }

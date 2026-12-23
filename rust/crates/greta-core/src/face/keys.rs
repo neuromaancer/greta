@@ -3,6 +3,7 @@
 
 use super::timeline::Timeline;
 use super::units::{Action, ActionUnits, FaceLibrary, Side};
+use crate::math::to_radians;
 use crate::realizer::end_value;
 use crate::signals::{Modality, Signal};
 
@@ -93,6 +94,72 @@ fn ahead(side: Side) -> ActionUnits {
     }
     units
 }
+
+/// Where a gaze shift goes, from where the eyes are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Up,
+    Down,
+    Right,
+    Left,
+    UpRight,
+    UpLeft,
+    DownRight,
+    DownLeft,
+}
+
+impl Direction {
+    /// In the order of `MicrosaccadeFrame.java`, which draws one of them.
+    pub const ALL: [Direction; 8] = [
+        Direction::Up,
+        Direction::Down,
+        Direction::Right,
+        Direction::Left,
+        Direction::UpRight,
+        Direction::UpLeft,
+        Direction::DownRight,
+        Direction::DownLeft,
+    ];
+}
+
+/// How far an eye turns, in degrees: a unit of 1 to the left or the right, up, and down (`EYES_YAW_LIMIT`,
+/// `EYES_PITCH_LIMIT` and half of it).
+const FULL_SIDEWAYS: f64 = 50.0;
+const FULL_UP: f64 = 60.0;
+const FULL_DOWN: f64 = 30.0;
+
+/// The keys of a gaze shift of a few degrees without a target, for each eye, at their times from the signal's start: it
+/// begins before that ([`GLANCE_BEFORE`]). The eyes stay where they are at its end.
+pub fn glance(direction: Direction, degrees: f64) -> Vec<(f64, ActionUnits)> {
+    use Direction::*;
+    let sideways = match direction {
+        Left | UpLeft | DownLeft => Some(61),
+        Right | UpRight | DownRight => Some(62),
+        Up | Down => None,
+    };
+    let upright = match direction {
+        Up | UpRight | UpLeft => Some((63, FULL_UP)),
+        Down | DownRight | DownLeft => Some((64, FULL_DOWN)),
+        Left | Right => None,
+    };
+    let units = [sideways.map(|unit| (unit, FULL_SIDEWAYS)), upright];
+    let eye = |side, degrees: f64| {
+        let mut eye = ActionUnits::default();
+        for (unit, full) in units.into_iter().flatten() {
+            eye.put(unit, side, to_radians(degrees) / to_radians(full));
+        }
+        eye
+    };
+    let keys = [(-GLANCE_BEFORE, 0.0), (-0.1, degrees), (0.01, degrees)];
+    let keys = keys
+        .into_iter()
+        .flat_map(|(at, degrees)| [Side::Left, Side::Right].map(|side| (at, eye(side, degrees))));
+    keys.collect()
+}
+
+/// How long before its start a gaze shift begins to move the eyes. A request that begins before its start is put off by
+/// as much (`Realizer.java`), so this is how long after its time the signal starts.
+pub(super) const GLANCE_BEFORE: f64 = 0.5;
 
 /// The five keys of a face; none if it ends before it starts, which Java does not schedule.
 fn face_moving(face: &Signal, actions: &[Action]) -> Vec<Key> {

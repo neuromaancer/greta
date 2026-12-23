@@ -17,6 +17,7 @@ use crate::body::{current_frame, time_of};
 use crate::mode::Mode;
 use crate::realizer::{Part, Realized};
 pub(crate) use keys::face_keys;
+pub use keys::{Direction, glance};
 use lips::LipModel;
 use timeline::Timeline;
 use units::{ActionUnits, AuLibrary, Fap};
@@ -36,6 +37,8 @@ const FACE_HELD: i32 = 5;
 /// The id of a frame that shows a model's face and no lips, with a number as each has: clients cut it at the `_`.
 /// Java's is `From_AU_Parser` with another number for each line.
 const MODEL: &str = "From-AU-Parser_0";
+/// The id of a frame when only microsaccades moved her so far.
+const GLANCES: &str = "idle-Microsaccard_0";
 /// How many frames may leave late; with more, the stream goes on at the clock.
 const LATE: i32 = 25;
 
@@ -53,6 +56,9 @@ pub struct Face {
     last_handed: i32,
     /// The last face of a model, from the first one on.
     listening: Option<Fap>,
+    /// The small movements of the eyes, apart from the requests, which they leave as they are; and the last one read.
+    glances: Timeline,
+    eyes: Option<Fap>,
     /// With a model, the faces of the requests to come: hers is shown under theirs of the same number.
     asked: VecDeque<(i32, (String, Fap))>,
     /// What the frames show until something else comes, with its number.
@@ -73,6 +79,8 @@ impl Face {
             handed: VecDeque::new(),
             last_handed: -1,
             listening: None,
+            glances: Timeline::default(),
+            eyes: None,
             asked: VecDeque::new(),
             face: None,
             mouth: None,
@@ -127,6 +135,19 @@ impl Face {
     pub fn listen(&mut self, units: &ActionUnits, now: f64) {
         self.listening = Some(self.units.faps(units));
         self.next.get_or_insert(current_frame(now));
+    }
+
+    /// A small movement of the eyes at `now`, blended into the one before and added to what the frames show. It is no
+    /// request: they keep the id that they have.
+    pub fn glance(&mut self, direction: Direction, degrees: f64, now: f64) {
+        let start = now + keys::GLANCE_BEFORE;
+        let keys = glance(direction, degrees).into_iter();
+        let keys = keys.map(|(offset, units)| (current_frame(offset + start), units));
+        self.glances.blend(keys.collect(), None);
+        if self.next.is_none() {
+            self.next = Some(current_frame(now));
+            self.request = GLANCES.to_string();
+        }
     }
 
     /// Takes away the lips that are not handed over yet, from the frame `next` on. A new sentence that has begun by then
@@ -193,6 +214,7 @@ impl Face {
             && self.handed.is_empty()
             && self.asked.is_empty()
             && self.mouth.is_none()
+            && self.glances.is_over(number + LEAD)
     }
 
     /// One tick (`FaceBlender.tick`, then `LipBlender.tick`): what frame `number` shows, and the request it is sent
@@ -217,7 +239,18 @@ impl Face {
                 self.face = Some(face);
             }
         }
-        let face = self.face_at(number);
+        let mut face = self.face_at(number);
+        if let Some((_, units)) = self.glances.read(number + LEAD, time_of(number)) {
+            self.eyes = Some(self.units.faps(&units));
+        }
+        if let Some(eyes) = &self.eyes {
+            let (_, face) = face.get_or_insert_with(|| (self.request.clone(), [None; 70]));
+            for (face, moved) in face.iter_mut().zip(eyes) {
+                if let Some(moved) = moved {
+                    *face = Some(face.unwrap_or(0) + moved);
+                }
+            }
+        }
         while self.handed.front().is_some_and(|(of, _)| *of <= number) {
             self.mouth = self.handed.pop_front();
         }

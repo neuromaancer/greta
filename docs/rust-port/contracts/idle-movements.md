@@ -37,7 +37,7 @@ over.
 
 | # | Bug | The port |
 |---|---|---|
-| 1 | The queue above | **fixed**: a movement is placed now (`blend`), never in the queue. It overlaps the end of the one before |
+| 1 | The queue above | **fixed**: a movement is placed now (`blend`), never in the queue. It overlaps the end of the one before, and is blended with nothing else: see the result below |
 | 2 | The busy thread | not reproduced |
 
 Off by default, as in Java.
@@ -63,4 +63,24 @@ was not looked at: no request of this configuration moves them (**unverified**).
 
 ## Observed by
 
-Nothing in `tests/golden`. Microsaccade: to be recorded from Java with a given direction and angle.
+Nothing in `tests/golden`. Microsaccade: `rust/crates/greta-core/tests/fixtures/ways/saccades.*`, what Java's module
+sends when its draws are given, and what the realizer and the face performer make of it.
+
+## Rust core: result (2026-12-23)
+
+`greta-core --microsaccades`. Code: `ways/saccades.rs` (when, and where to), `face/keys.rs` (`glance`), `face/mod.rs`.
+
+- The keyframes of the 8 directions by 1 to 4 degrees are Java's (`GazeKeyframeGenerator.java:872-1391`): the eyes begin
+  at 0, are there after 0.4 s and stay. So are the frames of 32 movements that go over into each other, within 1.
+- A movement is no request: it has no feedback, and the frames keep the id of the last request, or have
+  `idle-Microsaccard` before the first one.
+- After 20 s of them a sentence with `append` begins at once.
+- **Apart from the requests.** Blended into the keyframes of a request, as `blend` does in Java, a movement changes more
+  than the eyes: the model's listening face is shown by half as soon as a request is there instead of from its first
+  face on. So the movements have a timeline of their own, and what they give is added to the frame: beside them a smile
+  and the model's face are the same to the last unit, and a gaze is off by no more than the 4 degrees.
+- After a gaze the eyes stay where it left them, as without microsaccades, and move around that. In Java the next
+  movement takes them back.
+- When the program was held up, the movements that were missed are left out.
+- Two runs with the same `GRETA_CORE_SEED` have the same directions and pauses. They do not change the draws of the
+  planner and the turn manager.

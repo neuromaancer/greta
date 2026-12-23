@@ -1,3 +1,4 @@
+import greta.auxiliary.Microsaccade.MicrosaccadeFrame;
 import greta.auxiliary.modiff_vq.MODIFF_VQFrame;
 import greta.auxiliary.openface2.util.OpenFaceFrame;
 import greta.core.animation.mpeg4.fap.FAPFrame;
@@ -9,8 +10,15 @@ import greta.core.behaviorplanner.Planner;
 import greta.core.behaviorrealizer.Realizer;
 import greta.core.intentions.FMLTranslator;
 import greta.core.intentions.Intention;
+import greta.core.keyframes.Keyframe;
+import greta.core.keyframes.KeyframePerformer;
+import greta.core.keyframes.face.AUAPFrameInterpolator;
+import greta.core.keyframes.face.AUKeyFrame;
+import greta.core.keyframes.face.FaceKeyframePerformer;
 import greta.core.keyframes.face.SimpleAUPerformer;
+import greta.core.repositories.AUAPFrame;
 import greta.core.signals.BMLTranslator;
+import greta.core.signals.GazeSignal;
 import greta.core.signals.HeadSignal;
 import greta.core.signals.Signal;
 import greta.core.signals.SignalPerformer;
@@ -39,8 +47,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
 import javax.sound.sampled.AudioFormat;
 import javax.swing.JCheckBox;
 
@@ -56,6 +66,8 @@ import javax.swing.JCheckBox;
  *   WaysProbe blend OUT                pairs of faces, and what the Face Blender makes of them
  *   WaysProbe openface MESSAGES OUT    the lines that a model gets for the messages of OpenFace
  *   WaysProbe chain LINES LIST OUT     as FaceProbe stream, with a model's lines (frame, tab, line) in the Face Blender
+ *   WaysProbe saccades OUT             the movements of the module Microsaccade in every direction, each by every angle,
+ *                                      blended into one timeline
  */
 public class WaysProbe {
 
@@ -281,6 +293,97 @@ public class WaysProbe {
         }
     }
 
+    static final int DIRECTIONS = 8;
+    static final int MOVEMENTS = 32;
+
+    /**
+     * The module's draws, given: its angle goes up and down again in eight movements, so with a new direction after
+     * four of them, each has every angle. The pauses, 300 ms and up to 199 more, are all over that range.
+     */
+    static class Given extends Random {
+        int movement = 0;
+
+        @Override
+        public int nextInt(int bound) {
+            return bound == DIRECTIONS ? movement / 4 : movement++ * 77 % bound;
+        }
+    }
+
+    /** What the module sends, by itself; then each is realized with `blend` instead of `append`, pause after pause. */
+    static void saccades() throws Exception {
+        final List<GazeSignal> sent = new ArrayList<GazeSignal>();
+        final CountDownLatch all = new CountDownLatch(MOVEMENTS);
+        MicrosaccadeFrame module = new MicrosaccadeFrame(FaceProbe.cm);
+        FaceProbe.field(MicrosaccadeFrame.class, "random").set(module, new Given());
+        module.addSignalPerformer(new SignalPerformer() {
+            public void performSignals(List<Signal> signals, ID id, Mode mode) {
+                if (sent.size() < MOVEMENTS) {
+                    FaceProbe.check(signals.size() == 1 && id.toString().startsWith("idle_Microsaccard")
+                            && mode.getCompositionType().name().equals("append"), "not a movement: " + id);
+                    sent.add((GazeSignal) signals.get(0));
+                    all.countDown();
+                }
+            }
+        });
+        JCheckBox enable = (JCheckBox) FaceProbe.field(MicrosaccadeFrame.class, "jCheckBox1").get(module);
+        enable.doClick();
+        all.await();
+        enable.doClick();
+
+        final List<Keyframe> keyframes = new ArrayList<Keyframe>();
+        FaceProbe.Probe realizer = new FaceProbe.Probe(FaceProbe.cm);
+        realizer.addKeyframePerformer(new KeyframePerformer() {
+            public void performKeyframes(List<Keyframe> all, ID id) {
+                FaceProbe.check(false, "keyframes without a mode");
+            }
+
+            public void performKeyframes(List<Keyframe> all, ID id, Mode mode) {
+                keyframes.addAll(all);
+            }
+        });
+        FaceKeyframePerformer performer = FaceProbe.performer();
+        AUAPFrameInterpolator timeline = FaceProbe.keysOf(performer);
+        FaceProbe.Frames frames = new FaceProbe.Frames();
+        Given pauses = new Given();
+        double at = FaceProbe.clock.now + FaceProbe.INTO_FRAME;
+        int next = (int) (at * 25);
+        for (GazeSignal gaze : sent) {
+            // The first one comes before the frame of its time is read, the others after it.
+            for (; gaze != sent.get(0) && next <= (int) (at * 25); next++) {
+                read(timeline, next, frames);
+            }
+            FaceProbe.clock.now = at;
+            keyframes.clear();
+            ID id = IDProvider.createID("saccade");
+            Mode mode = FaceProbe.mode("blend");
+            realizer.performSignals(new ArrayList<Signal>(Collections.<Signal>singletonList(gaze)), id, mode);
+            FaceProbe.keys.add("request " + gaze.getOffsetDirection() + "-" + (int) gaze.getOffsetAngle() + " " + at
+                    + " " + realizer.start);
+            for (Keyframe keyframe : keyframes) {
+                FaceProbe.keys.add("au " + (keyframe.getOffset() - realizer.start) + " "
+                        + FaceProbe.units(((AUKeyFrame) keyframe).getAus(), " "));
+            }
+            performer.performKeyframes(new ArrayList<Keyframe>(keyframes), id, mode);
+            at = Math.round(at * 1000 + 300 + pauses.nextInt(200)) / 1000.0;
+        }
+        for (; next <= (int) (at * 25) + 25; next++) {
+            read(timeline, next, frames);
+        }
+    }
+
+    /** What the performer's thread reads at the time of frame `next`; nothing once everything is over. */
+    static void read(AUAPFrameInterpolator timeline, int next, FaceProbe.Frames frames) {
+        FaceProbe.clock.now = next * 0.04 + FaceProbe.INTO_FRAME;
+        if (!timeline.isEmptyAt(next + FaceProbe.LEAD)) {
+            for (List<AUAPFrame> read
+                    : timeline.getAUAPFramesWithIdAt(next + FaceProbe.LEAD, next + FaceProbe.LEAD + 1).values()) {
+                for (AUAPFrame frame : read) {
+                    frames.add(FaceProbe.toFap.toFAPFrame(frame));
+                }
+            }
+        }
+    }
+
     /** What FaceProbe's sessions need; false if it is none of them. */
     static boolean faces(String[] args) throws Exception {
         if (args[0].equals("modiff")) {
@@ -296,6 +399,11 @@ public class WaysProbe {
                     new Model(Files.readAllLines(Paths.get(args[1]), StandardCharsets.UTF_8)));
             FaceProbe.write(args[3] + ".keys", FaceProbe.keys);
             FaceProbe.write(args[3] + ".fap", FaceProbe.fap);
+        } else if (args[0].equals("saccades")) {
+            FaceProbe.setUp();
+            saccades();
+            FaceProbe.write(args[1] + ".keys", FaceProbe.keys);
+            FaceProbe.write(args[1] + ".fap", FaceProbe.fap);
         } else if (args[0].equals("openface")) {
             openFace(Files.readAllLines(Paths.get(args[1]), StandardCharsets.UTF_8), args[2]);
         } else {

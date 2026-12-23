@@ -26,8 +26,8 @@ use crate::body::Body;
 use crate::body::pose::Converter;
 use crate::callbacks::Callbacks;
 use crate::character::Character;
-use crate::face::Face;
 use crate::face::units::ActionUnits;
+use crate::face::{Direction, Face};
 use crate::fml::{self, Intention};
 use crate::mode::{Mode, Reaction};
 use crate::prepare::Preparer;
@@ -163,6 +163,11 @@ impl Service {
     /// The face of a model that listens, from now on: no request, and no feedback.
     pub fn listen(&mut self, units: &ActionUnits, now: f64) {
         self.face.listen(units, now);
+    }
+
+    /// A small movement of the eyes at `now`. It is no request: it has no feedback, and nothing waits for its end.
+    pub fn glance(&mut self, direction: Direction, degrees: f64, now: f64) {
+        self.face.glance(direction, degrees, now);
     }
 
     /// Whether one of her sentences sounds at `now`.

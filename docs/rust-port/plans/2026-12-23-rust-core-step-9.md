@@ -463,11 +463,11 @@ impl Saccades {
 impl Service { pub fn glance(&mut self, direction: Direction, degrees: f64, now: f64); }
 ```
 
-- [ ] **Step 1:** Session: Java's keyframes for the 8 directions and 4 angles.
-- [ ] **Step 2:** Tests: `glances_are_javas`; `angles_go_up_and_down` (1, 2, 3, 4, 4, 3, 2, 1, 1, 2, …);
+- [x] **Step 1:** Session: Java's keyframes for the 8 directions and 4 angles.
+- [x] **Step 2:** Tests: `glances_are_javas`; `angles_go_up_and_down` (1, 2, 3, 4, 4, 3, 2, 1, 1, 2, …);
   `pauses_are_300_to_499_ms`; `nothing_waits_for_them` (20 s of movements, then a request with `append` starts at once:
   Java 5 s late); `they_mix_with_a_gaze_and_a_listening_face` (only the eyes change).
-- [ ] **Step 3:** Implement. Commit `feat(greta-core): microsaccades that hold up nothing`, push.
+- [x] **Step 3:** Implement. Commit `feat(greta-core): microsaccades that hold up nothing`, push.
 
 ### Task 10: Acceptance
 

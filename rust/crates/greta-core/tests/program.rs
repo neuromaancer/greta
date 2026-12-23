@@ -239,6 +239,39 @@ async fn a_model_moves_the_face() {
         .await;
 }
 
+/// Nobody asked her for anything, and what a client asks for plays as without them.
+#[tokio::test]
+async fn her_eyes_move_by_themselves() {
+    let core = start_with(&[RECORDED], &["--microsaccades"]).await;
+    let topics = Topics::default();
+    let mut client = BusClient::connect(&core.address, topics.clone(), &[topics.fap])
+        .await
+        .unwrap();
+    let mut moves = Vec::new();
+    while moves.len() < 40 {
+        let message = timeout(PATIENCE, client.next()).await.expect("no face");
+        let Some(Ok(BusMessage::Fap { request_id, frames })) = message else {
+            panic!("{message:?}");
+        };
+        assert_eq!(request_id, "idle-Microsaccard");
+        moves.extend(frames);
+    }
+    assert!(
+        moves
+            .windows(2)
+            .all(|two| two[0].number + 1 == two[1].number)
+    );
+    let eyes = |fap: usize| (19..=26).contains(&fap);
+    for frame in &moves {
+        let mut set = (1..)
+            .zip(&frame.values)
+            .filter(|(_, value)| value.is_some());
+        assert!(set.all(|(fap, _)| eyes(fap)), "{frame:?}");
+    }
+    assert_ne!(moves[0].values[22..26], moves[39].values[22..26]);
+    assert_played(&play(&core.address).await);
+}
+
 /// The model of the turn manager connects to the name of the machine, twice, and waits for each answer.
 #[tokio::test]
 async fn a_word_of_the_turn_manager_makes_her_nod() {

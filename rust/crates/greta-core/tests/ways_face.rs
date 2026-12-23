@@ -1,19 +1,25 @@
 //! The face of a model that listens, under that of the requests, against Java's module, its Face Blender and the lip
-//! blender behind them (contracts `modiff-vq.md` and `face-blender.md`; fixtures in `tests/fixtures/ways/`).
+//! blender behind them; and the microsaccades (contracts `modiff-vq.md`, `face-blender.md` and `idle-movements.md`;
+//! fixtures in `tests/fixtures/ways/`).
 
 mod common;
 
+use common::bench::Core;
 use common::body::read;
 use common::camille;
-use common::face::{Request, frames, stream_in};
+use common::face::{Request, Units, frames, listed, stream_in};
 use greta_bus::frames::ParamFrame;
 use greta_bus::messages::Topics;
+use greta_core::draw::RandomDraw;
 use greta_core::face::units::{ActionUnits, Fap, Side};
-use greta_core::face::{Face, blender};
+use greta_core::face::{Direction, Face, blender, glance};
 use greta_core::fml;
+use greta_core::mode::Mode;
 use greta_core::realizer::Realizer;
 use greta_core::service::Service;
+use greta_core::signals::{Expressive, Modality, Signal};
 use greta_core::ways::modiff::{Listening, UNITS};
+use greta_core::ways::saccades::Saccades;
 
 type Frames = Vec<(String, ParamFrame)>;
 
@@ -353,4 +359,269 @@ fn the_chain_is_complete() {
         java.windows(2)
             .all(|two| two[0].1.number + 1 == two[1].1.number)
     );
+}
+
+/// The movement of a request of `saccades`, named `<direction>-<degrees>`.
+fn movement(request: &Request) -> (Direction, f64) {
+    let (direction, degrees) = request.name.split_once('-').unwrap();
+    let named = |of: &&Direction| format!("{of:?}").eq_ignore_ascii_case(direction);
+    let direction = *Direction::ALL.iter().find(named).unwrap();
+    (direction, degrees.parse().unwrap())
+}
+
+/// Every direction and angle: the keyframes of Java's gaze generator for its module's signals.
+#[test]
+fn glances_are_javas() {
+    let (requests, _) = stream_in("ways", "saccades");
+    assert_eq!(requests.len(), 32);
+    for request in &requests {
+        let (direction, degrees) = movement(request);
+        let ours = glance(direction, degrees);
+        let ours: Vec<(f64, Units)> = ours.iter().map(|(at, key)| (*at, listed(key))).collect();
+        // Java has the last ones three times.
+        let java = &request.keys[..6];
+        assert!(request.keys[6..].iter().all(|key| java[4..].contains(key)));
+        assert_eq!(ours.len(), java.len());
+        for ((at, units), (java_at, java)) in ours.iter().zip(java) {
+            assert!((at - java_at).abs() < 1e-9, "{}: {at}", request.name);
+            assert_eq!(units, java, "{} at {at}", request.name);
+        }
+        assert!((request.start - request.clock - 0.5).abs() < 1e-9);
+    }
+}
+
+/// One after the other, each before the last one is over: the frames are those of Java's performer when the realizer
+/// blends the movements, where Java's module appends them.
+#[test]
+fn glances_go_over_into_each_other_as_in_java() {
+    let (requests, java) = stream_in("ways", "saccades");
+    let (mut face, mut rust) = (face(), Frames::new());
+    let mut waiting = requests.iter().peekable();
+    for number in 2500..2850 {
+        rust.extend(face.due(clock(number)));
+        while let Some(request) = waiting.next_if(|r| (r.clock * 25.0) as i32 == number) {
+            let (direction, degrees) = movement(request);
+            face.glance(direction, degrees, request.clock);
+        }
+    }
+    assert!(waiting.next().is_none());
+    // Java's have the number of the face that they show, and none when the timeline is over: the last one stays.
+    let mut java = java.iter().map(|(_, frame)| frame).peekable();
+    let (mut last, mut shown) = (None, 0);
+    for (id, frame) in &rust {
+        if let Some(now) = java.next_if(|now| now.number == frame.number + LEAD as i32) {
+            (last, shown) = (Some(now), shown + 1);
+        }
+        assert_eq!(id, "idle-Microsaccard_0");
+        assert_same(
+            &format!("frame {}", frame.number),
+            &frame.values,
+            &last.unwrap().values,
+        );
+    }
+    assert!(java.next().is_none());
+    assert!(shown > 270, "{shown}");
+}
+
+/// The first `count` movements when each is asked for as soon as it is due: when, and which.
+fn movements(seed: u64, count: usize) -> Vec<(f64, Direction, f64)> {
+    let mut saccades = Saccades::new(RandomDraw::new(seed), 7.0);
+    let movements = (0..count).map(|_| {
+        let now = saccades.next_due();
+        assert!(saccades.due(now - 0.001).is_none());
+        let (direction, degrees) = saccades.due(now).unwrap();
+        (now, direction, degrees)
+    });
+    movements.collect()
+}
+
+#[test]
+fn angles_go_up_and_down() {
+    let angles: Vec<f64> = movements(1, 18).iter().map(|(.., angle)| *angle).collect();
+    let turn = [1.0, 2.0, 3.0, 4.0, 4.0, 3.0, 2.0, 1.0];
+    assert_eq!(angles, [&turn[..], &turn, &turn[..2]].concat());
+}
+
+#[test]
+fn pauses_are_300_to_499_ms() {
+    let movements = movements(1, 5000);
+    assert_eq!(movements[0].0, 7.0);
+    let pauses = movements
+        .windows(2)
+        .map(|two| ((two[1].0 - two[0].0) * 1000.0).round() as i32);
+    let pauses: Vec<i32> = pauses.collect();
+    assert_eq!(pauses.iter().min(), Some(&300));
+    assert_eq!(pauses.iter().max(), Some(&499));
+    let mean = f64::from(pauses.iter().sum::<i32>()) / pauses.len() as f64;
+    assert!((395.0..404.0).contains(&mean), "{mean}");
+}
+
+#[test]
+fn every_direction_is_as_frequent() {
+    let movements = movements(1, 8000);
+    for direction in Direction::ALL {
+        let count = movements.iter().filter(|(_, one, _)| *one == direction);
+        let count = count.count();
+        assert!((880..1120).contains(&count), "{direction:?}: {count}");
+    }
+}
+
+#[test]
+fn a_seed_repeats_the_movements() {
+    assert_eq!(movements(3, 50), movements(3, 50));
+    assert_ne!(movements(3, 50), movements(4, 50));
+}
+
+/// Held up, she does not catch up on what she missed.
+#[test]
+fn late_movements_are_left_out() {
+    let mut saccades = Saccades::new(RandomDraw::new(1), 0.0);
+    assert!(saccades.due(10.0).is_some());
+    assert!((10.3..10.5).contains(&saccades.next_due()));
+    assert!(saccades.due(10.0).is_none());
+}
+
+/// When the program was held up, the eyes are where the movement led to.
+#[test]
+fn after_more_than_a_second_a_movement_is_over() {
+    let mut face = face();
+    face.glance(Direction::Up, 4.0, clock(100));
+    play(&mut face, [100]);
+    let frames = play(&mut face, [160]);
+    assert_eq!(frames.len(), 1);
+    let there = camille().units.faps(&glance(Direction::Up, 4.0)[4].1);
+    let right = camille().units.faps(&glance(Direction::Up, 4.0)[5].1);
+    let values = &frames[0].1.values;
+    assert!(there[25].is_some() && right[26].is_some());
+    assert_eq!((values[24], values[25]), (there[25], right[26]));
+}
+
+/// Java's sentence begins 5 s late after 20 s of movements, which wait for each other.
+#[test]
+fn nothing_waits_for_them() {
+    let mut core = Core::new(RandomDraw::new(1));
+    let mut saccades = Saccades::new(RandomDraw::new(1), 0.0);
+    let mut count = 0;
+    while saccades.next_due() < 20.0 {
+        let now = saccades.next_due();
+        core.play_until(now);
+        let (direction, degrees) = saccades.due(now).unwrap();
+        core.service.glance(direction, degrees, now);
+        count += 1;
+    }
+    assert!((45..60).contains(&count), "{count}");
+    core.play_until(20.0);
+    assert!(core.service.told().is_empty());
+    core.service
+        .submit("next", Mode::Append, fml::sentence("Yes."));
+    core.prepare();
+    assert_eq!(core.sounds.len(), 1);
+    assert_eq!(core.sounds[0].1, 20.0);
+}
+
+/// The FAPs that the units 61 to 64 move: the eyelids and the eyeballs.
+const EYES: std::ops::RangeInclusive<usize> = 19..=26;
+
+/// Over a smile and the face of a model, only the eyes are others; and the frames stay those of the request.
+#[test]
+fn they_mix_with_a_smile_and_a_listening_face() {
+    for listening in [false, true] {
+        let play = |moving: bool| {
+            let mut face = face();
+            if listening {
+                face.listen(&units(&REST.replace(",0", ",1")), clock(100));
+            }
+            let over = smile(&mut face, 100);
+            let mut saccades = Saccades::new(RandomDraw::new(1), clock(100));
+            let mut frames = Frames::new();
+            for number in 100..=over + 25 {
+                if moving && let Some((direction, degrees)) = saccades.due(clock(number)) {
+                    face.glance(direction, degrees, clock(number));
+                }
+                frames.extend(face.due(clock(number)));
+            }
+            frames
+        };
+        let (still, moving) = (play(false), play(true));
+        assert_eq!(still.len(), moving.len());
+        let (mut others, mut smiles) = (0, 0);
+        for ((id, still), (moving_id, moving)) in still.iter().zip(&moving) {
+            let number = still.number;
+            assert_eq!((id, number), (moving_id, moving.number));
+            for (fap, (still, moving)) in (1..).zip(still.values.iter().zip(&moving.values)) {
+                if EYES.contains(&fap) {
+                    others += usize::from(still != moving);
+                } else {
+                    assert_eq!(still, moving, "frame {number}, FAP {fap}");
+                    smiles += usize::from(still.is_some_and(|value| value != 0));
+                }
+            }
+        }
+        assert!(others > 200 && smiles > 200, "{others}, {smiles}");
+    }
+}
+
+/// While a request makes her look somewhere, a movement changes that by no more than its own few degrees.
+#[test]
+fn a_gaze_goes_on_under_them() {
+    let gaze = Signal {
+        id: "g".into(),
+        modality: Modality::Gaze,
+        lexeme: "gaze=look_left".into(),
+        start: Some(0.0),
+        end: Some(3.0),
+        ready: None,
+        relax: None,
+        expressive: Expressive::intensity(1.0),
+        target: None,
+        audio: None,
+    };
+    let play = |moving: bool| {
+        let mut face = face();
+        let gaze = realizer().compose(std::slice::from_ref(&gaze), Mode::Blend, 0.0, clock(100));
+        face.perform("gaze", &gaze.unwrap());
+        let mut saccades = Saccades::new(RandomDraw::new(2), clock(100));
+        let mut frames = Frames::new();
+        for number in 100..200 {
+            if moving && let Some((direction, degrees)) = saccades.due(clock(number)) {
+                face.glance(direction, degrees, clock(number));
+            }
+            frames.extend(face.due(clock(number)));
+        }
+        frames
+    };
+    let sideways = |frames: Frames| -> Vec<i32> {
+        let yaw = frames
+            .iter()
+            .map(|(_, frame)| frame.values[22].unwrap_or(0));
+        yaw.collect()
+    };
+    // What four degrees are.
+    let most = camille().units.faps(&glance(Direction::Left, 4.0)[4].1)[23].unwrap();
+    let (still, moving) = (sideways(play(false)), sideways(play(true)));
+    assert!(still[70].abs() > 5 * most.abs(), "{still:?}, {most}");
+    let apart = still.iter().zip(&moving).map(|(a, b)| a.abs_diff(*b));
+    let apart = apart.max().unwrap();
+    assert!(
+        (1..=most.unsigned_abs() + 1).contains(&apart),
+        "{apart}, {most}"
+    );
+}
+
+/// The recorded movements are what the tests above say they are.
+#[test]
+fn the_movements_are_complete() {
+    let (requests, java) = stream_in("ways", "saccades");
+    let mut all: Vec<_> = requests.iter().map(movement).collect();
+    for direction in Direction::ALL {
+        for degrees in [1.0, 2.0, 3.0, 4.0] {
+            let place = all.iter().position(|one| *one == (direction, degrees));
+            all.swap_remove(place.unwrap());
+        }
+    }
+    assert!(all.is_empty());
+    // Each before the end of the one before, or not long after it.
+    let pauses = requests.windows(2).map(|two| two[1].clock - two[0].clock);
+    assert!(pauses.clone().all(|pause| (0.299..0.5).contains(&pause)));
+    assert!(java.len() > 270);
 }

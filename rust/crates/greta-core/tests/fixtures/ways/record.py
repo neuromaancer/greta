@@ -2,8 +2,8 @@
 
 Compiles WaysProbe.java, ../body/BodyProbe.java and ../face/FaceProbe.java against the compiled jars (`ant -f build-all.xml`; JDK 8 in
 JAVA_HOME) and runs them from bin/, one JVM per part. README.md says what the parts are and how the files read. Never
-edit the output by hand: record again and say why in the commit message. Stdlib only. `modiff` and `chain` open the
-module's window, so they need a display.
+edit the output by hand: record again and say why in the commit message. Stdlib only. `modiff`, `chain` and `saccades`
+open the module's window, so they need a display.
 
     JAVA_HOME=<JDK 8> uv run python rust/crates/greta-core/tests/fixtures/ways/record.py [part…]
 """
@@ -259,6 +259,7 @@ def record(chosen: list[str]) -> None:
             )
 
         parts["chain"] = run_chain
+        parts["saccades"] = lambda: probe("saccades", str(HERE / "saccades"))
         unknown = set(chosen) - set(parts)
         if unknown:
             sys.exit(f"no such part: {', '.join(sorted(unknown))}")

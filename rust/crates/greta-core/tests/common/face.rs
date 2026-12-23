@@ -162,8 +162,8 @@ pub fn frames(file: &str) -> Vec<ParamFrame> {
 
 /// The requests of `<session>.keys`, still without frames.
 fn keys(folder: &str, name: &str) -> Vec<Request> {
-    // `phonemes` and `tension` have no BML at all.
-    let without_bml = ["phonemes", "tension"].contains(&name);
+    // These have no BML at all.
+    let without_bml = ["phonemes", "tension", "saccades"].contains(&name);
     let own = std::fs::read_to_string(path(&format!("{folder}/{name}.bml")));
     let own = own.map(|text| blocks(&text)).unwrap_or_default();
     blocks(&read(&format!("{folder}/{name}.keys")))

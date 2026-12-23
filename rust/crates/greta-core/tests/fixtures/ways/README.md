@@ -9,7 +9,8 @@ commit message:
     JAVA_HOME=<JDK 8> uv run python rust/crates/greta-core/tests/fixtures/ways/record.py [part…]
 
 Recorded 2026-12-23 on macOS (arm64) with Corretto 1.8.0_514. Recording twice gives identical files. The result on
-Linux and Windows is **unverified**. `modiff` and `chain` open the window of the module, so they need a display.
+Linux and Windows is **unverified**. `modiff`, `chain` and `saccades` open the window of a module, so they need a
+display.
 
 ## The voice
 
@@ -61,3 +62,11 @@ The module of MODIFF_VQ (`MODIFF_VQFrame`, every box ticked, no port opened), it
   some numbers have many digits or an exponent.
 - `openface.lines`: the line that `OpenFaceFrame` sends to a model for each of the 50 frames (contract
   `openface-reader.md`).
+
+## Microsaccades
+
+`saccades.keys` and `saccades.fap`, formats as in `../face/README.md`: 32 movements, `<direction>-<degrees>`, every
+direction by 1 to 4 degrees (contract `idle-movements.md`). The signals are what `MicrosaccadeFrame` sent by itself,
+with draws that `WaysProbe` gave it. Two things are not as in Greta: each movement is realized with `blend` instead of
+`append`, 300 to 499 ms after the one before, since that is what the port does; and the frames are those of the face
+performer, 4 frames ahead of the clock as in `stream`, without the lip blender behind it: none where nothing moves.
