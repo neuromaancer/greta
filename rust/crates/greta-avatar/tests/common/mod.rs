@@ -2,6 +2,7 @@
 
 pub mod bones;
 pub mod glb;
+pub mod running;
 
 use std::path::{Path, PathBuf};
 
