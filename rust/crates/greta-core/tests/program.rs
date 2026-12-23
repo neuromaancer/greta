@@ -587,7 +587,10 @@ async fn a_conversation_goes_round() {
     }
     let asked = said.iter().filter(|line| line.contains("asked")).count();
     assert_eq!(asked, 2, "{said:?}");
-    assert!(!said.iter().any(|line| line.contains("private")), "{said:?}");
+    assert!(
+        !said.iter().any(|line| line.contains("private")),
+        "{said:?}"
+    );
 }
 
 #[tokio::test]
