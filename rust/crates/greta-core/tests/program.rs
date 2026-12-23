@@ -381,6 +381,15 @@ impl Answers {
         ];
         start_with(&environment, options).await
     }
+
+    /// What the voice was given for `sound`.
+    fn ssml_of(&self, sound: &Audio) -> String {
+        let recordings = std::fs::read_dir(&self.0).unwrap();
+        let mut recordings = recordings.map(|file| file.unwrap().path());
+        let recording = recordings.find(|file| std::fs::read(file).unwrap() == sound.pcm);
+        let ssml = recording.expect("no such sound").with_extension("ssml");
+        std::fs::read_to_string(ssml).unwrap()
+    }
 }
 
 impl Drop for Answers {
@@ -438,11 +447,7 @@ async fn an_answer_is_spoken_in_order() {
     let end = "fml-endSentence-3".to_string();
     assert_eq!(ids, [sentence(0), sentence(1), sentence(2), end]);
     for (sound, text) in sounds.iter().zip(sentences) {
-        let recordings = std::fs::read_dir(&answers.0).unwrap();
-        let mut recordings = recordings.map(|file| file.unwrap().path());
-        let recording = recordings.find(|file| std::fs::read(file).unwrap() == sound.pcm);
-        let ssml = recording.expect("no such sound").with_extension("ssml");
-        let ssml = std::fs::read_to_string(ssml).unwrap();
+        let ssml = answers.ssml_of(sound);
         let word = text.split(' ').next().unwrap();
         assert!(ssml.contains(word), "{text}: {ssml}");
     }
