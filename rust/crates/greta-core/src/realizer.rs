@@ -5,10 +5,12 @@
 use std::cmp::Ordering;
 
 use crate::body::data::Intervals;
+use crate::early::{Early, HELD};
 use crate::face::face_keys;
 use crate::face::units::{ActionUnits, FaceLibrary};
 use crate::gesture::{
-    Gestuary, HandPose, Scheduled, coarticulate, hand_keys, place, rest_keys, schedule,
+    Gestuary, HandPose, Scheduled, begin_up, coarticulate, hand_keys, place, raised, rest_keys,
+    schedule,
 };
 use crate::math::to_radians;
 use crate::mode::{Mode, Reaction};
@@ -90,6 +92,17 @@ pub struct Realizer {
     last_keyframe: f64,
     libraries: Libraries,
     body: BodyState,
+    /// The gesture whose hands [`Realizer::begin`] has raised.
+    held: Option<Held>,
+}
+
+/// A gesture that waits in its first pose.
+#[derive(Debug, Clone)]
+struct Held {
+    id: String,
+    lexeme: String,
+    /// On the core's clock: then the hands go down.
+    until: f64,
 }
 
 /// What a request leaves to the next one.
@@ -111,6 +124,7 @@ impl Realizer {
                 torso_rest: TorsoPose::default(),
                 head_latency: 0.05,
             },
+            held: None,
         }
     }
 
@@ -136,8 +150,12 @@ impl Realizer {
         neck_yaw: f64,
         now: f64,
     ) -> Result<Realized, String> {
+        let held = match mode {
+            Mode::Replace(_) => self.held.take().filter(|held| now < held.until),
+            Mode::Blend | Mode::Append => None,
+        };
         let mut body = self.body.clone();
-        let keyframes = keyframes(signals, &self.libraries, neck_yaw, &mut body)?;
+        let keyframes = keyframes(signals, &self.libraries, neck_yaw, &mut body, held)?;
         // Without a torso of its own, a `replace` brings it upright.
         if matches!(mode, Mode::Replace(_)) && !keyframes.iter().any(|k| k.modality == "torso") {
             body.torso_rest = TorsoPose::default();
@@ -146,11 +164,32 @@ impl Realizer {
         Ok(self.placed(keyframes, signals, mode, now))
     }
 
+    /// What of a sentence begins at `now`, before its voice is there; Java has nothing like it. The hands stay up for
+    /// the first `replace` with that gesture within [`HELD`] seconds, and go down by themselves without one. No request
+    /// waits for the end of this.
+    pub fn begin(&mut self, early: &Early, now: f64) -> Realized {
+        let gesture = early.gesture.as_ref();
+        let hands = gesture.and_then(|it| raised(it, &self.libraries.gestuary, HELD));
+        let hands = hands.unwrap_or_default();
+        let mut keyframes: Vec<Keyframe> = hand_keyframes(hands).collect();
+        keyframes.extend(face_keyframes(&early.faces, &self.libraries.faces));
+        self.held = gesture.map(|gesture| Held {
+            id: gesture.id.clone(),
+            lexeme: gesture.lexeme.clone(),
+            until: now + HELD,
+        });
+        let last_keyframe = self.last_keyframe;
+        let realized = self.placed(keyframes, &early.faces, Mode::Blend, now);
+        self.last_keyframe = last_keyframe;
+        realized
+    }
+
     /// What a cancel plays at `now`, in place of everything else: the rest pose.
     pub fn rest(&mut self, now: f64) -> Realized {
+        self.held = None;
         self.body.torso_rest = TorsoPose::default();
         let keys = rest_keys(&self.libraries.gestuary);
-        let keyframes = posed(keys, "GestureKeyframe", "gesture", Part::Hand).collect();
+        let keyframes = hand_keyframes(keys).collect();
         self.placed(keyframes, &[], Mode::Replace(Reaction::None), now)
     }
 
@@ -215,12 +254,13 @@ impl Realizer {
 }
 
 /// The keyframes of `signals`, modality by modality in the order of Java's generators (`Realizer.java:87-97`), which
-/// the sort by offset keeps for those at the same time.
+/// the sort by offset keeps for those at the same time. The hands are up for the gesture `held`.
 fn keyframes(
     signals: &[Signal],
     libraries: &Libraries,
     neck_yaw: f64,
     state: &mut BodyState,
+    held: Option<Held>,
 ) -> Result<Vec<Keyframe>, String> {
     let mut speeches = Vec::new();
     let mut laughs = Vec::new();
@@ -262,24 +302,31 @@ fn keyframes(
         shifts.extend(gaze.heads.clone());
         torsos.extend(gaze.torsos.clone());
     }
-    let mut keyframes = hands(gestures, &libraries.gestuary)?;
+    let mut keyframes = hands(gestures, &libraries.gestuary, held)?;
     keyframes.append(&mut speeches);
     let heads = head_keys(&heads, shifts, &libraries.heads, &libraries.head_turns)?;
     keyframes.extend(posed(heads, "HeadKeyframe", "head", Part::Head));
     keyframes.append(&mut laughs);
     let torsos = torso_keys(torsos, &mut state.torso_rest);
     keyframes.extend(posed(torsos, "TorsoKeyframe", "torso", Part::Torso));
-    for (offset, units) in face_keys(signals, &libraries.faces) {
-        keyframes.push(Keyframe {
-            class: "AUKeyFrame",
-            modality: "face",
-            signal: String::new(),
-            offset,
-            duration: None,
-            part: Part::Face(Box::new(units)),
-        });
-    }
+    keyframes.extend(face_keyframes(signals, &libraries.faces));
     Ok(keyframes)
+}
+
+fn face_keyframes(signals: &[Signal], faces: &FaceLibrary) -> impl Iterator<Item = Keyframe> {
+    let keys = face_keys(signals, faces).into_iter();
+    keys.map(|(offset, units)| Keyframe {
+        class: "AUKeyFrame",
+        modality: "face",
+        signal: String::new(),
+        offset,
+        duration: None,
+        part: Part::Face(Box::new(units)),
+    })
+}
+
+fn hand_keyframes(keys: Vec<Key<HandPose>>) -> impl Iterator<Item = Keyframe> {
+    posed(keys, "GestureKeyframe", "gesture", Part::Hand)
 }
 
 fn posed<P>(
@@ -302,12 +349,16 @@ fn posed<P>(
 fn hands(
     mut gestures: Vec<(&Signal, Scheduled)>,
     gestuary: &Gestuary,
+    held: Option<Held>,
 ) -> Result<Vec<Keyframe>, String> {
     gestures.sort_by(|a, b| a.1.start.total_cmp(&b.1.start));
     let mut gestures = place(gestures, gestuary);
+    if let Some(Held { id, lexeme, .. }) = &held {
+        begin_up(&mut gestures, (id, lexeme));
+    }
     coarticulate(&mut gestures)?;
     let keys = gestures.iter().flat_map(hand_keys).collect();
-    Ok(posed(keys, "GestureKeyframe", "gesture", Part::Hand).collect())
+    Ok(hand_keyframes(keys).collect())
 }
 
 /// `GazeKeyframeGenerator.HEAD_ANGULAR_SPEED`, rad/s; a gaze without speed moves the head 5 times faster.

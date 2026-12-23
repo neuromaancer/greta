@@ -15,7 +15,7 @@ use greta_bus::frames::ParamFrame;
 use crate::math::{Quat, Vec3};
 use crate::mode::{Mode, Reaction};
 use crate::realizer::Realized;
-use compose::{FADE, Fading, Holds, Old, faded, interrupted, is_limb};
+use compose::{FADE, Fading, Holds, Old, faded, interrupted, is_limb, mix};
 use frames::{BAPS, FRAMES_PER_SECOND, PER_RADIAN, frames, number_at};
 use pose::Converter;
 
@@ -63,6 +63,29 @@ impl Body {
         for frame in frames {
             self.waiting
                 .insert(frame.number, (request.to_string(), frame));
+        }
+    }
+
+    /// The arms go up before the voice is there. Unlike those of a request that is blended in, they come from how the
+    /// body stands, within `FADE` frames; and the rest of the body does what it does.
+    pub fn raise(&mut self, request: &str, realized: &Realized) {
+        let start = realized.absolute_start;
+        let frames = frames(&self.converter, &realized.keyframes, start);
+        let start = number_at(start).max(self.last_sent + 1);
+        for mut frame in frames.into_iter().filter(|frame| frame.number >= start) {
+            let step = f64::from((frame.number - start + 1).min(FADE)) / f64::from(FADE);
+            for (channel, value) in (1..).zip(&mut frame.values) {
+                let from = self.stands.0[channel - 1];
+                *value = value.filter(|_| is_limb(channel));
+                *value = value.map(|to| mix(from, to, step));
+            }
+            if let Some((_, waiting)) = self.waiting.get(&frame.number) {
+                for (value, waiting) in frame.values.iter_mut().zip(&waiting.values) {
+                    *value = value.or(*waiting);
+                }
+            }
+            let raised = (request.to_string(), frame);
+            self.waiting.insert(raised.1.number, raised);
         }
     }
 

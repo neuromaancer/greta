@@ -46,7 +46,7 @@ pub(super) fn empty(number: i32) -> ParamFrame {
     }
 }
 
-fn mix(old: i32, new: i32, weight: f64) -> i32 {
+pub(super) fn mix(old: i32, new: i32, weight: f64) -> i32 {
     (f64::from(new) * weight + f64::from(old) * (1.0 - weight)) as i32
 }
 

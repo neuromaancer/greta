@@ -579,6 +579,43 @@ pub(crate) fn rest_keys(gestuary: &Gestuary) -> Vec<Key<HandPose>> {
     keys
 }
 
+/// The hands go to the first pose of a gesture as soon as they can, stay there for `hold` seconds and come back; `None`
+/// without an entry in the gestuary.
+pub(crate) fn raised(
+    signal: &Signal,
+    gestuary: &Gestuary,
+    hold: f64,
+) -> Option<Vec<Key<HandPose>>> {
+    let gesture = gestuary.get(&signal.lexeme)?;
+    let mut needed = needed(signal, gesture, &default_rest_pose());
+    needed.phases.truncate(1);
+    let ready = needed.preparation;
+    let relax = ready + hold;
+    let times = Scheduled {
+        start: 0.0,
+        ready,
+        stroke_start: ready,
+        stroke_end: ready,
+        relax,
+        end: relax + needed.retraction,
+        poses: needed.phases,
+    };
+    let placed = place(vec![(signal, times)], gestuary);
+    Some(placed.iter().flat_map(hand_keys).collect())
+}
+
+/// The gesture that [`raised`] has begun, by its id and its lexeme, is in its first pose from the start of the request
+/// on, if it is one of `gestures`.
+pub(crate) fn begin_up(gestures: &mut [Placed], (id, lexeme): (&str, &str)) {
+    let is_it = |one: &&mut Placed| one.signal.id == id && one.signal.lexeme == lexeme;
+    if let Some(gesture) = gestures.iter_mut().find(is_it)
+        && let Some((_, first)) = gesture.poses().first()
+    {
+        gesture.from = first.clone();
+        gesture.times.start = 0.0;
+    }
+}
+
 /// The pose between the gestures: `rest=along`, which only a `rest` gesture would change
 /// (`GestureKeyframeGenerator.createFirstestPose`).
 fn rest_pose(gestuary: &Gestuary) -> Pose {
