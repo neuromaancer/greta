@@ -24,5 +24,6 @@ pub mod signals;
 pub mod speech;
 pub mod spine;
 pub mod time;
+pub mod voice;
 pub mod ways;
 mod xml;

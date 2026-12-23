@@ -88,7 +88,8 @@ Without this the core speaks the recorded sentences of `tests/tts` and no other,
 **Done on 2026-12-22** (`greta-tts/src/process.rs`, contract `azuretts-worker.md`, "Driven by the Rust core";
 `greta-core/src/prepare.rs`, contract `cancel-and-composition.md`, "Planning beside the frames").
 
-CereProc (step 4) and an Azure client in Rust would later take the place of the worker, behind the same trait.
+CereProc speaks in place of the worker since step 4, behind the same trait (`cereproc.md`, "Who speaks"). An Azure
+client in Rust could do so too.
 
 ## FML that the core refuses
 
@@ -207,7 +208,7 @@ without a frame; a capture without that `dead` is still refused. Java's race of 
 ## Decisions (2026-12-22)
 
 1. Real speech in step 8, through the existing Python worker? **Yes.** Otherwise the core stays limited to recorded
-   sentences until CereProc (step 4, blocked: no SDK).
+   sentences until CereProc (step 4, done on 2026-12-23).
 2. `dead` for a request that cannot be played? **Yes.** A difference from Java, for the better: the client learns it at
    once.
 3. Does a cancel also stop requests that are still being prepared, at once, with `dead`? **Yes**, the stage-4 rule.

@@ -2,14 +2,13 @@
 //! (contract `headless-core-switch.md`; `BUILD.md`, "Greta without Java"). With `--shadow`, beside a Greta that runs.
 //!
 //! The sentences are spoken by the program that `GRETA_TTS_WORKER` names, else played from the recordings of
-//! `GRETA_TTS_REPLAY` (relative to the checkout), else spoken by Greta's Python worker. `GRETA_CORE_SEED` repeats the
-//! random draws of a run. The ways into a conversation, such as the face of a model that listens, are off unless an
-//! option asks for them (contract `modiff-vq-config.md`). `GRETA_COUNSELLOR` and `GRETA_DEEPGRAM` name the
+//! `GRETA_TTS_REPLAY` (relative to the checkout), else spoken by CereProc if it is there, else by Greta's Python
+//! worker; `GRETA_TTS`, `cereproc` or `azure`, asks for one of them (contract `cereproc.md`). `GRETA_CORE_SEED`
+//! repeats the random draws of a run. The ways into a conversation, such as the face of a model that listens, are off
+//! unless an option asks for them (contract `modiff-vq-config.md`). `GRETA_COUNSELLOR` and `GRETA_DEEPGRAM` name the
 //! Python of their scripts.
 
 use std::convert::Infallible;
-use std::ffi::OsString;
-use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Instant;
@@ -23,9 +22,11 @@ use greta_core::options::{Options, Place, USAGE};
 use greta_core::prepare::Preparer;
 use greta_core::service::{Service, run};
 use greta_core::speech::DEFAULT_VOICE;
+use greta_core::voice::{Speaker, choose};
 use greta_core::ways::Ways;
-use greta_tts::process::{Limits, Program, Stopper, Worker};
-use greta_tts::worker::{Replay, Synthesizer, store_from_env};
+use greta_tts::cereproc;
+use greta_tts::process::{Limits, Stopper, Worker};
+use greta_tts::worker::{Replay, Synthesizer};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
@@ -73,8 +74,10 @@ async fn serve(options: Options) -> Result<Infallible, String> {
     for (way, port) in ways.ports() {
         println!("greta-core: {way}: port {port} is open");
     }
-    let voice = Voice::from_env(repo).await?;
-    let preparer = Preparer::new(character.clone(), DEFAULT_VOICE, voice.tts, Box::new(draw));
+    let (language, name) = &character.cereproc;
+    let speaker = choose(&|name| std::env::var_os(name), repo, (language, name))?;
+    let voice = Voice::of(speaker).await?;
+    let preparer = Preparer::new(character.clone(), &voice.name, voice.tts, Box::new(draw));
 
     let (_broker, topics, address, beside) = match &options.place {
         Place::Alone { listen } => {
@@ -102,6 +105,7 @@ async fn serve(options: Options) -> Result<Infallible, String> {
 /// Who speaks.
 struct Voice {
     tts: Box<dyn Synthesizer + Send>,
+    name: String,
     /// Where the speech comes from, for the user.
     from: String,
     _end: Option<EndOnDrop>,
@@ -117,34 +121,66 @@ impl Drop for EndOnDrop {
 }
 
 impl Voice {
-    async fn from_env(repo: &Path) -> Result<Voice, String> {
-        let set = |name: &str| std::env::var_os(name).filter(|value: &OsString| !value.is_empty());
-        let named = set("GRETA_TTS_WORKER");
-        let store = store_from_env(set("GRETA_TTS_REPLAY").as_deref(), repo);
-        if let (None, Some(store)) = (&named, store) {
-            if !store.is_dir() {
-                return Err(format!("no recorded sentences at {}", store.display()));
-            }
-            return Ok(Voice {
-                from: format!("the sentences recorded in {}", store.display()),
-                tts: Box::new(Replay { store }),
-                _end: None,
-            });
-        }
-        let program = Program::from_env(named.as_deref(), repo);
-        let from = match &named {
-            Some(_) => format!("speech from {}", program.path.display()),
-            None => "speech from Greta's Python worker".into(),
+    async fn of(speaker: Speaker) -> Result<Voice, String> {
+        let recorded = |store: &std::path::Path| match store.is_dir() {
+            true => Ok(format!("the sentences recorded in {}", store.display())),
+            false => Err(format!("no recorded sentences at {}", store.display())),
         };
-        let mut worker = Worker::new(program, Limits::default());
-        let end = EndOnDrop(worker.stopper());
-        let started = tokio::task::spawn_blocking(move || worker.start().map(|()| worker));
-        let worker = started.await.map_err(|e| e.to_string())??;
-        Ok(Voice {
-            tts: Box::new(worker),
-            from,
-            _end: Some(end),
-        })
+        match speaker {
+            Speaker::Replay { store } => Ok(Voice {
+                from: recorded(&store)?,
+                tts: Box::new(Replay { store }),
+                name: DEFAULT_VOICE.into(),
+                _end: None,
+            }),
+            Speaker::CereProcReplay { store, files } => Ok(Voice {
+                from: format!("{} with {}", recorded(&store)?, files.name()),
+                tts: Box::new(cereproc::Replay { store }),
+                name: files.name(),
+                _end: None,
+            }),
+            Speaker::Worker { program, named } => {
+                let from = match named {
+                    true => format!("speech from {}", program.path.display()),
+                    false => "speech from Greta's Python worker".into(),
+                };
+                let mut worker = Worker::new(program, Limits::default());
+                let end = EndOnDrop(worker.stopper());
+                let started = tokio::task::spawn_blocking(move || worker.start().map(|()| worker));
+                let worker = started.await.map_err(|e| e.to_string())??;
+                Ok(Voice {
+                    tts: Box::new(worker),
+                    name: DEFAULT_VOICE.into(),
+                    from,
+                    _end: Some(end),
+                })
+            }
+            #[cfg(feature = "cereproc")]
+            Speaker::CereProc {
+                library,
+                files,
+                record,
+            } => {
+                let name = files.name();
+                // A voice has hundreds of megabytes.
+                let opened =
+                    tokio::task::spawn_blocking(move || cereproc::Voice::open(&library, &files));
+                let from = opened.await.map_err(|e| e.to_string())??;
+                Ok(Voice {
+                    from: format!("speech from CereProc's {name}"),
+                    tts: match record {
+                        Some(store) => Box::new(cereproc::Recorder { store, from }),
+                        None => Box::new(from),
+                    },
+                    name,
+                    _end: None,
+                })
+            }
+            #[cfg(not(feature = "cereproc"))]
+            Speaker::CereProc { .. } => {
+                Err("this greta-core was built without the feature cereproc".into())
+            }
+        }
     }
 }
 

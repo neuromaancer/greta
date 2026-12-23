@@ -19,9 +19,10 @@ time. These decisions are taken; this plan does not revisit them.
 - **Method.** Module by module. A Rust module runs next to the Java one and talks to it over the existing
   ActiveMQ/TCP boundary; it replaces the Java module only once its output matches the golden references.
 - **Messages.** A STOMP client to the ActiveMQ broker (choice in §5).
-- **TTS.** One trait (text or SSML in, audio and phoneme timings out). Default: local CereProc through `bindgen`
-  bindings in a separate `-sys` crate behind a cargo feature. Azure optional. Both record and replay; CI replays
-  only. The CereProc SDK, voices and licences are proprietary: never committed, paths from the environment.
+- **TTS.** One trait (text or SSML in, audio and phoneme timings out). Default: local CereProc through a separate
+  `-sys` crate behind a cargo feature (`bindgen` was planned; there is no C interface, see §5). Azure optional. Both
+  record and replay; CI replays only. The CereProc SDK, voices and licences are proprietary: never committed, paths
+  from the environment.
 - **Rendering.** Godot 4.x replaces Unity, on Windows, Linux and macOS. A thin GDScript client receives frames
   over TCP or WebSocket (no godot-rust). Character assets in glTF.
 - **License.** `GPL-3.0-or-later` for every Rust crate (decided 2026-12-20, §9 Q1).
@@ -142,7 +143,7 @@ with Java, which is unchanged.
 rust/crates/greta-bus            STOMP client, message types and their text/binary codecs, capture tool
 rust/crates/greta-launcher       starts Greta and the Rust modules, one instance only, readiness, clean stop
 rust/crates/greta-tts            TTS trait, replay and record, worker-protocol server
-rust/crates/greta-tts-cereproc-sys   bindgen bindings to cerevoice_eng (feature `cereproc` of greta-tts)
+rust/crates/greta-tts-cereproc-sys   calls cerevoice_eng as Java does (feature `cereproc` of greta-tts)
 rust/crates/greta-tts-azure      optional Azure implementation (through the Python worker first)
 renderer/godot/                  Godot 4 project: thin GDScript client, glTF character
 ```
@@ -166,11 +167,11 @@ can run in record mode (writes `<key>.wav`, `<key>.events`, `<key>.ssml`) and re
 key is an error, never silence), with the same file format and key as `tests/tts/` so the existing recordings
 keep working.
 
-**CereProc `-sys` crate.** `build.rs` runs bindgen on the SDK header and links `cerevoice_eng` from
-`CEREPROC_SDK_DIR`; voice and licence come from `CEREPROC_VOICE` and `CEREPROC_LICENSE` at run time. Without the
-`cereproc` feature nothing of it is compiled, so CI and contributors without the SDK build everything else.
-Header and library names are to be read from the SDK when the user provides it (**unverified**). bindgen needs
-libclang on every build machine that enables the feature.
+**CereProc `-sys` crate** (changed on 2026-12-23). bindgen on the SDK's header was planned. What there is of CereProc
+has no header, and its DLLs export only the functions of the jar. So the crate loads the same file as Java when the
+program starts, and calls the same functions with a small environment of its own (`contracts/cereproc.md`, "The Rust
+side"). Nothing of CereProc is needed to build it. Files: where Java looks, or `CEREPROC_SDK_DIR`, `CEREPROC_VOICE`
+and `CEREPROC_LICENSE`. Without the `cereproc` feature nothing of it is compiled.
 
 **Launcher.** Replaces `run.sh`/`run.bat` and the remaining `.bat`/`cmd.exe` calls on the core's path: resolves the
 config alias, checks JDK 8 and uv, refuses to start when port 61613 already listens, starts
@@ -228,7 +229,7 @@ before every commit; reference tests whenever what runs changes.
 | 1 | Rust CI job (fmt, clippy, test on Windows, Linux, macOS) and **`greta-bus`**: codecs for every message of §2, STOMP client, a capture tool equivalent to `clients/python` | none | Codec tests on fixtures captured from Greta (round-trip byte for byte). With Greta running: the Rust capture of the 16 FML passes the same comparison against `tests/golden/` as the Python capture (the capture format or a converter is decided in the contract) |
 | 2 | **`greta-launcher`** for the test path | `run.sh`/`run.bat` on the test path (scripts kept) | CI starts Greta with the launcher on Windows and Linux; the 16 reference tests pass; a second instance is refused while 61613 listens; every child stops on exit |
 | 3 | **`greta-tts`**: trait, replay and record in the `tests/tts/` format, and a worker binary speaking the AzureTTS stdin/stdout protocol | the Python worker, in replay mode only | Replay unit tests: for every entry of `tests/tts/`, same WAV bytes and events as the files. Then CI runs Greta with the Rust worker in replay mode: 16 reference tests pass with goldens and tolerances untouched. Needs a Java change to make the worker command configurable (Q3) |
-| 4 | **`greta-tts-cereproc-sys`** + CereProc implementation (feature `cereproc`), record and replay | none in CI | Builds with and without the feature; locally with the SDK: synthesis of the test sentences, phone timings compared with the Java CereProc module on the same text. CI: replay only. No CereProc golden exists yet (Q7) |
+| 4 | **`greta-tts-cereproc-sys`** + CereProc implementation (feature `cereproc`), record and replay. **Done 2026-12-23**, but for the check with the real engine, on Windows (`step-4-by-hand.md`) | none in CI | Builds with and without the feature; locally with the SDK: synthesis of the test sentences, phone timings compared with the Java CereProc module on the same text. CI: replay only. No CereProc golden exists yet (Q7) |
 | 5 | **Godot renderer**: `greta-avatar` (converter, mapping, TCP bridge), GDScript client, glTF character (parallel track, independent of 6–7) | none: Thrift and Unity stay | Bridge unit tests on fixtures; Godot plays `tests/play.py` output on Windows, Linux, macOS (manual check, recorded); frame timing within the ~100 ms buffer |
 | 6 | **Behavior Planner** (FML → BML), with the FML/intentions and signal/BML parts it needs | Behavior Planner | First a **loopback check with Java only**: Java Planner → `BMLSender` → `BMLReceiver` → Java Realizer must pass the 16 reference tests, or the BML cut point loses information and we stop (Q11). Then the Rust Planner side by side (its BML vs the Java BML on the same requests), then Rust Planner → Java Realizer passes the 16 reference tests |
 | 7 | **Realizer and performers** (BML → keyframes → FAP/BAP/audio/feedback), with LipModel, body animation and the MPEG4 frame output, as one unit because no keyframe cut point exists | Behavior Realizer, keyframe performers, Lip Model, Lip Blender, Simple AU Performer, the parts of MPEG4 Animatable on the output path | Sub-steps unit-tested against fixtures recorded from Java (how to record keyframes without changing Java behaviour: Q12). Side by side on shadow topics, then the 16 reference tests with the Rust core producing every frame |
@@ -287,9 +288,11 @@ archiving unused modules (§3.3), which is independent of the port.
    **Direction 2026-12-20 (delegated): it moves too**, after the core (step 9 of the new order); its Python models
    (MODIFF_VQ, Sam VAP) stay Python. **2026-12-23**: contracts reviewed,
    `contracts/modiff-vq-config.md` first; plan `plans/2026-12-23-rust-core-step-9.md`.
-7. **CereProc as default TTS**: the goldens are Azure recordings. Making CereProc the default of the Rust core
-   needs new references recorded by you (`golden-rules`). Which SDK version and platforms, and can the CI ever
-   use it (licence)?
+7. **CereProc as default TTS**: the goldens are Azure recordings. Making CereProc the default of the Rust core needs
+   new references recorded by you (`golden-rules`). Which SDK version and platforms, and can the CI ever use it
+   (licence)? **2026-12-23**: the maintainer gave the module and six voices, whose licences end on 2027-01-10; the
+   library is for Windows only. CereProc is the default where its library and the voice are (`GRETA_TTS`); the goldens
+   stay Azure's, and the CI speaks with a pretend engine.
 8. **macOS**: Greta's Java side is not supported on macOS in `BUILD.md` or the CI (JDK 8 on Apple Silicon not
    checked: **unverified**). Should macOS be added to the Greta CI, or only to the Rust job?
    **Decided 2026-12-20 (in part):** the step-1 fixtures are recorded on the maintainer's Mac, with JDK 8 and
@@ -356,7 +359,7 @@ archiving unused modules (§3.3), which is independent of the port.
 
 **Order changed 2026-12-20 (delegated, to remove Java sooner)**: 3 → 6 (Planner) → 7 (Realizer and performers)
 → 8 (core end to end in Rust, including what Modular does — loading a config and wiring the modules — and the broker,
-Q4) → 9 (the Java modules of the MODIFF_VQ config, Q6). Steps 4 (CereProc: needs the SDK)
+Q4) → 9 (the Java modules of the MODIFF_VQ config, Q6). Steps 4 (CereProc: the module and voices came on 2026-12-23)
 and 5 (Godot: the character assets were found on 2026-12-23, Q5) run in parallel once their inputs exist. Each step still starts with
 its contracts and the maintainer's review.
 

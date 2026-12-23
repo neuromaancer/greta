@@ -56,6 +56,13 @@ jobs:
       - name: Tests
         run: cargo test --locked --no-fail-fast
 
+      # What somebody gets who wants nothing of CereProc, not even the crate that would load it.
+      - name: Without the feature cereproc
+        if: runner.os == 'Linux'
+        run: |
+          cargo clippy -p greta-core --no-default-features --all-targets --locked -- -D warnings
+          cargo test -p greta-core --no-default-features --locked --test voice
+
   # The agent's window (renderer/godot) without a screen: its own tests, the bones it holds, lips and voice.
   godot:
     runs-on: ubuntu-latest

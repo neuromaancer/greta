@@ -30,7 +30,7 @@ The middle of all three, Planner to frames, is what `greta-core` does since step
 | DeepGram, Microphone, Feedbacks (for DeepGram only) | **port** | `deepgram.md` |
 | MI Counselor RL | **port**, without MeaningMiner (off by default) | `mi-counselor.md` |
 | Microsaccade; Body Head Noise | port the first, last of all; not the second | `idle-movements.md` |
-| CereProc | step 4; until then the speech of step 8: Azure's worker or recordings | – |
+| CereProc | **port** (step 4, done on 2026-12-23) | `cereproc.md` |
 | Ogre Player, Environment | not ported: step 5 (Godot) shows the agent | – |
 | BML File Reader | not ported: `greta_client` sends files | – |
 | NVBG_MM_Controller, Rest_Pose_Setter | not ported: windows with switches that are off at the start (`core/Utilx/src/greta/core/utilx/gui/NVBG_MM_Controller.java:33-52`) | – |

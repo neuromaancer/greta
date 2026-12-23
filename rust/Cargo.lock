@@ -407,6 +407,7 @@ dependencies = [
  "futures",
  "greta-bus",
  "greta-tts",
+ "jni-sys",
  "roxmltree",
  "serde_json",
  "sha2",

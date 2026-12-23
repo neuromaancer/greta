@@ -34,8 +34,10 @@ pub struct Character {
     pub holds: Holds,
     pub units: AuLibrary,
     pub lips: LipModel,
-    /// French if her voice for CereProc is (`CEREPROC_LANG`), else English.
+    /// French if her voice for CereProc is, else English.
     pub language: Language,
+    /// Her voice for CereProc: its language and name (`CEREPROC_LANG`, `CEREPROC_VOICE`).
+    pub cereproc: (String, String),
 }
 
 /// The default character (`Greta.ini`, `DEFAULT_CHARACTER`).
@@ -99,9 +101,17 @@ impl Character {
             hold: hold("INTERRUPTION_GESTURE_HOLD_DUR")?,
             retract: hold("INTERRUPTION_GESTURE_RETRACT_DUR")?,
         };
-        let voice = own.get("CEREPROC_LANG");
-        let voice = voice.or_else(|| default.get("CEREPROC_LANG"));
-        let french = voice.is_some_and(|voice| voice.to_lowercase().starts_with("fr"));
+        // The last is Java's own (`CereProcConstants`).
+        let voice = |key: &str, last: &str| {
+            let files = [own.get(key), default.get(key)];
+            let set = files.into_iter().flatten().find(|value| !value.is_empty());
+            set.map_or(last.to_string(), String::clone)
+        };
+        let cereproc = (
+            voice("CEREPROC_LANG", "en-GB"),
+            voice("CEREPROC_VOICE", "Sarah"),
+        );
+        let french = cereproc.0.to_lowercase().starts_with("fr");
         let body = BodyData::load(&Files {
             skeleton: paths("IK_SKELETON")?.0,
             hand_shapes,
@@ -125,13 +135,14 @@ impl Character {
             units: AuLibrary::load(&units, &default_units)?,
             lips: LipModel::load(&paths("LIP_DATA")?.0, &lips)?,
             language: if french { Language::Fr } else { Language::En },
+            cereproc,
         })
     }
 }
 
 /// `IniManager.load`: trimmed lines; those starting with `//`, `#` or `;` are comments; `KEY = value` with the key
 /// upper-cased and both trimmed; a later key replaces an earlier one.
-fn read_ini(path: &Path) -> Result<HashMap<String, String>, String> {
+pub(crate) fn read_ini(path: &Path) -> Result<HashMap<String, String>, String> {
     let mut values = HashMap::new();
     for line in read(path)?.lines() {
         let line = line.trim();

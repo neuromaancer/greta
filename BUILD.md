@@ -69,17 +69,18 @@ The Rust program `greta-core` does what `minimal-headless-activemq` does, broker
 ```
 cargo build --release --manifest-path rust/Cargo.toml -p greta-core
 GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core      # recorded sentences only (the tests)
-rust/target/release/greta-core                                 # any sentence, with Azure (key: see "AzureTTS")
+rust/target/release/greta-core                                 # any sentence, with CereProc if it is there, else Azure (key: see "AzureTTS")
 ```
 
 PowerShell: `$env:GRETA_TTS_REPLAY = "tests/tts"; rust\target\release\greta-core.exe`. It is ready when it prints `greta-core ready on 127.0.0.1:61613: …`, and says there where the speech comes from; Ctrl+C ends it.
 
-- **Speech**: the program that `GRETA_TTS_WORKER` names, else the recordings in `GRETA_TTS_REPLAY`, else the same Python worker as Java (`uv run`, with the same key files). If the voice cannot be had, the core says why and does not start.
+- **Speech**: the program that `GRETA_TTS_WORKER` names, else the recordings in `GRETA_TTS_REPLAY`, else CereProc if it is there, else the same Python worker as Java (`uv run`, with the same key files), which sends the text to Azure. `GRETA_TTS=cereproc` or `GRETA_TTS=azure` asks for one of the two. If the voice cannot be had, the core says why and does not start.
+- **CereProc**: a local voice, that of the character (`CEREPROC_LANG`, `CEREPROC_VOICE` in its ini file). Library and voices are where Java has them: `bin/Common/Lib/External/cereproc/` (the repository has those for Windows only) and `bin/Common/Data/CereProc/<language>-<Name>/` (voice and licence, never committed). Elsewhere: `CEREPROC_SDK_DIR` (the folder of the library), `CEREPROC_VOICE` (a `.voice` file, also a neural one), `CEREPROC_LICENSE`. `GRETA_TTS_RECORD=<folder>` keeps what it says; with `GRETA_TTS=cereproc GRETA_TTS_REPLAY=<folder>` it is said again without the library. Not yet tried with the real library: `docs/rust-port/step-4-by-hand.md`.
 - **Options**: `--greta <checkout>` (default: the current folder), `--character <file>` (relative to `bin/`), `--port`, `--listen <address>`. By default only programs on this machine can connect; `--listen 0.0.0.0` opens the port to the network, without any password.
 - **A conversation** (the configuration MODIFF_VQ): what listens to the user comes in by ports of its own, each closed unless an option asks for it: see below.
 - **Only one Greta at a time** holds here too: a taken port is refused. `greta-core --shadow` is the exception, for comparing: it joins the broker of a Java Greta that runs, and answers on the topics after `greta.shadow.`.
 - **Back to Java**: stop the core and start `./run.sh minimal-headless-activemq` as before; nothing of it has changed.
-- **Not in it**: windows, Unity (`minimal-visual`), other voices than Azure's. To see and hear the agent: "The agent in a window", below. An FML that it cannot play is answered with `dead` at once, and the reason is in its output. All differences: `docs/rust-port/contracts/headless-core-switch.md`.
+- **Not in it**: windows, Unity (`minimal-visual`), other voices than Azure's and CereProc's. To see and hear the agent: "The agent in a window", below. An FML that it cannot play is answered with `dead` at once, and the reason is in its output. All differences: `docs/rust-port/contracts/headless-core-switch.md`.
 
 ### The configuration MODIFF_VQ without Java
 

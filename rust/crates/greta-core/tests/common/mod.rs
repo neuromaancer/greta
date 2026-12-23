@@ -4,6 +4,8 @@
 
 pub mod bench;
 pub mod body;
+#[cfg(feature = "cereproc")]
+pub mod cereproc;
 pub mod face;
 pub mod files;
 pub mod made_up;

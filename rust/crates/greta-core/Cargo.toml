@@ -6,6 +6,11 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+default = ["cereproc"]
+# CereProc's voices; its library is loaded when the program starts, and is not needed to build it.
+cereproc = ["greta-tts/cereproc"]
+
 [dependencies]
 greta-bus = { path = "../greta-bus" }
 greta-tts = { path = "../greta-tts" }
@@ -15,5 +20,16 @@ tokio.workspace = true
 zeromq.workspace = true
 
 [dev-dependencies]
+jni-sys.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+
+# What the tests load instead of CereProc's library.
+[[example]]
+name = "pretend_cereproc"
+path = "../greta-tts-cereproc-sys/examples/pretend_engine.rs"
+crate-type = ["cdylib"]
+
+[[test]]
+name = "cereproc"
+required-features = ["cereproc"]

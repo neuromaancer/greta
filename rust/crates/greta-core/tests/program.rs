@@ -31,8 +31,13 @@ fn program(environment: &[(&str, &str)]) -> Command {
     command
         .arg("--greta")
         .arg(repo())
+        .env_remove("GRETA_TTS")
         .env_remove("GRETA_TTS_WORKER")
         .env_remove("GRETA_TTS_REPLAY")
+        .env_remove("GRETA_TTS_RECORD")
+        .env_remove("CEREPROC_SDK_DIR")
+        .env_remove("CEREPROC_VOICE")
+        .env_remove("CEREPROC_LICENSE")
         .env_remove("GRETA_COUNSELLOR")
         .env_remove("GRETA_DEEPGRAM")
         .envs(environment.iter().copied())
@@ -1025,6 +1030,55 @@ async fn it_speaks_through_a_worker() {
     let core = start(&[("GRETA_TTS_WORKER", worker), store]).await;
     assert!(core.voice.contains("greta-tts-worker"), "{}", core.voice);
     assert_played(&play(&core.address).await);
+}
+
+/// The pretend engine, asked for by its files; then what it said, without it.
+#[cfg(feature = "cereproc")]
+#[tokio::test]
+async fn it_speaks_with_cereproc_at_the_rate_of_the_voice() {
+    let pretend = common::cereproc::Pretend::new("program", "fr-FR", "Suzanne");
+    let text = |path: &std::path::Path| path.to_str().unwrap().to_string();
+    let store = text(&pretend.folder.join("recorded"));
+    let sdk = text(pretend.library.parent().unwrap());
+    let (voice, licence) = (text(&pretend.files.voice), text(&pretend.files.licence));
+    let mut environment = vec![
+        ("GRETA_TTS", "cereproc"),
+        ("CEREPROC_SDK_DIR", &sdk),
+        ("CEREPROC_VOICE", &voice),
+        ("CEREPROC_LICENSE", &licence),
+        ("GRETA_TTS_RECORD", &store),
+    ];
+    let core = start(&environment).await;
+    assert!(
+        core.voice.contains("cerevoice_Suzanne_48k_standard"),
+        "{}",
+        core.voice
+    );
+    let answer = play(&core.address).await;
+    let sound = |answer: &[BusMessage]| {
+        let mut sounds = answer.iter().filter_map(|message| match message {
+            BusMessage::Audio(audio) => Some(audio.clone()),
+            _ => None,
+        });
+        let sound = sounds.next().unwrap();
+        assert!(sounds.next().is_none());
+        (sound.format, sound.pcm)
+    };
+    let (format, pcm) = sound(&answer);
+    assert_eq!(
+        (format.sample_rate, format.frame_rate),
+        (48_000.0, 48_000.0)
+    );
+    // The first samples of the pretend engine.
+    assert_eq!(
+        pcm[..4],
+        [(-10_005i16).to_le_bytes(), (-2_086i16).to_le_bytes()].concat()
+    );
+
+    environment.truncate(1);
+    environment.push(("GRETA_TTS_REPLAY", &store));
+    let core = start(&environment).await;
+    assert_eq!(sound(&play(&core.address).await), (format, pcm));
 }
 
 #[cfg(unix)]
