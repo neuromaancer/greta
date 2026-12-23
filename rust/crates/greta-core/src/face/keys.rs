@@ -131,6 +131,15 @@ const FULL_DOWN: f64 = 30.0;
 /// The keys of a gaze shift of a few degrees without a target, for each eye, at their times from the signal's start: it
 /// begins before that ([`GLANCE_BEFORE`]). The eyes stay where they are at its end.
 pub fn glance(direction: Direction, degrees: f64) -> Vec<(f64, ActionUnits)> {
+    let keys = [(-GLANCE_BEFORE, 0.0), (-0.1, degrees), (0.01, degrees)];
+    let keys = keys.into_iter().flat_map(|(at, degrees)| {
+        [Side::Left, Side::Right].map(|side| (at, turned(direction, degrees, &[side])))
+    });
+    keys.collect()
+}
+
+/// The eyes of these sides, turned.
+fn turned(direction: Direction, degrees: f64, sides: &[Side]) -> ActionUnits {
     use Direction::*;
     let sideways = match direction {
         Left | UpLeft | DownLeft => Some(61),
@@ -142,19 +151,16 @@ pub fn glance(direction: Direction, degrees: f64) -> Vec<(f64, ActionUnits)> {
         Down | DownRight | DownLeft => Some((64, FULL_DOWN)),
         Left | Right => None,
     };
-    let units = [sideways.map(|unit| (unit, FULL_SIDEWAYS)), upright];
-    let eye = |side, degrees: f64| {
-        let mut eye = ActionUnits::default();
-        for (unit, full) in units.into_iter().flatten() {
-            eye.put(unit, side, to_radians(degrees) / to_radians(full));
-        }
-        eye
-    };
-    let keys = [(-GLANCE_BEFORE, 0.0), (-0.1, degrees), (0.01, degrees)];
-    let keys = keys
+    let mut eyes = ActionUnits::default();
+    for (unit, full) in [sideways.map(|unit| (unit, FULL_SIDEWAYS)), upright]
         .into_iter()
-        .flat_map(|(at, degrees)| [Side::Left, Side::Right].map(|side| (at, eye(side, degrees))));
-    keys.collect()
+        .flatten()
+    {
+        for &side in sides {
+            eyes.put(unit, side, to_radians(degrees) / to_radians(full));
+        }
+    }
+    eyes
 }
 
 /// How long before its start a gaze shift begins to move the eyes. A request that begins before its start is put off by
