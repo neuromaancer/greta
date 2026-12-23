@@ -5,10 +5,12 @@ mod common;
 use std::ffi::OsStr;
 use std::time::Duration;
 
-use common::{fake_script, repo};
-use greta_core::character::Language;
+use common::{camille, fake_script, repo};
+use greta_core::character::{Character, Language};
+use greta_core::draw::RandomDraw;
 use greta_core::fml::{Body, first_sentence, parse, sentence};
 use greta_core::speech::ssml_of;
+use greta_core::ways::acts::{ACTS, Meant};
 use greta_core::ways::counsellor::{Answer, Counsellor, Settings};
 use greta_core::ways::net::Said;
 use greta_core::ways::script::{Did, Heard, Script, program};
@@ -22,7 +24,7 @@ fn counsellor(language: Language, system_prompt: &str) -> Counsellor {
         system_prompt: system_prompt.into(),
         ..Settings::default()
     };
-    Counsellor::new(language, settings)
+    Counsellor::new(language, settings, None)
 }
 
 /// What the script gets for `text`.
@@ -42,7 +44,7 @@ fn the_request_is_javas() {
         theme: "Sport".into(),
         system_prompt: "Be\nkind".into(),
     };
-    let mut english = Counsellor::new(Language::En, settings);
+    let mut english = Counsellor::new(Language::En, settings, None);
     let line = english.stop();
     let expected = b"Online#SEP#EN#SEP#RL#SEP#Open#SEP#Sport#SEP#STOPCONV#SEP#Be kind\n";
     assert_eq!(line, expected);
@@ -84,7 +86,8 @@ fn read(line: &str) -> Answer {
 
 fn said(first: bool, text: &str) -> Answer {
     let text = text.to_string();
-    Answer::Sentence { first, text }
+    let meant = None;
+    Answer::Sentence { first, text, meant }
 }
 
 #[test]
@@ -114,6 +117,144 @@ fn diagnostics_are_not_spoken() {
     ] {
         assert_eq!(read(line), Answer::Log(line.into()));
     }
+}
+
+const INFORM: Meant = ("performative", "inform");
+const PROPOSE: Meant = ("performative", "propose");
+const SUGGEST: Meant = ("performative", "suggest");
+const GREET: Meant = ("performative", "greet");
+
+/// One whose sentences have a meaning.
+fn meaning() -> Counsellor {
+    let draw = RandomDraw::new(1);
+    Counsellor::new(Language::Fr, Settings::default(), Some(draw))
+}
+
+/// What the sentence in `line` is for.
+fn meant(counsellor: &mut Counsellor, line: &str) -> Option<Meant> {
+    match counsellor.read(line) {
+        Answer::Sentence { meant, .. } => meant,
+        other => panic!("{line:?}: {other:?}"),
+    }
+}
+
+/// Every intention that a sentence can get.
+fn meanings() -> Vec<Meant> {
+    let acts = ACTS.iter().filter_map(|&(_, meant)| meant);
+    let mut all: Vec<Meant> = acts.chain([INFORM, PROPOSE]).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
+#[test]
+fn every_act_of_the_script_is_known() {
+    let file = repo().join("bin/Common/Data/LLM/MICounselorRL/RL_client.py");
+    let script = std::fs::read_to_string(file).unwrap();
+    let (_, list) = script.split_once("self.agent_da_en = [").unwrap();
+    let (list, _) = list.split_once(']').unwrap();
+    let labels: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+    let known: Vec<&str> = ACTS.iter().map(|&(label, _)| label).collect();
+    assert_eq!(known, [labels.as_slice(), &["Baseline"]].concat());
+}
+
+#[test]
+fn every_meaning_is_in_the_lexicon() {
+    let default = "Common/Data/characters/default.ini";
+    let default = Character::load(&repo().join("bin"), default.as_ref()).unwrap();
+    for character in [camille(), default] {
+        for (name, kind) in meanings() {
+            assert!(character.lexicon.get(name, kind).is_some(), "{name}-{kind}");
+        }
+    }
+}
+
+#[test]
+fn a_sentence_has_the_act_of_its_turn() {
+    let mut counsellor = meaning();
+    assert_eq!(counsellor.read("ACT:Give Solution"), Answer::Nothing);
+    for line in ["START:Un.", "Deux ?", "Trois."] {
+        assert_eq!(meant(&mut counsellor, line), Some(SUGGEST), "{line:?}");
+    }
+}
+
+/// A turn that reflects can end with a question, and without the condition `RL` there is no act.
+#[test]
+fn a_question_proposes() {
+    for act in [None, Some("ACT:Reflection"), Some("ACT:Baseline")] {
+        let mut counsellor = meaning();
+        if let Some(act) = act {
+            assert_eq!(counsellor.read(act), Answer::Nothing);
+        }
+        for line in ["START:Et vous ?", "Et vous ? ", "« And you? »", "Ah ?!"] {
+            assert_eq!(meant(&mut counsellor, line), Some(PROPOSE), "{line:?}");
+        }
+    }
+}
+
+/// People move their hands in 16 to 30% of what they say (Holler, Kendrick, Levinson 2017).
+#[test]
+fn one_statement_in_three_moves() {
+    let mut counsellor = meaning();
+    let meant = (0..3000).filter_map(|_| meant(&mut counsellor, "Oui."));
+    let meant: Vec<Meant> = meant.collect();
+    assert!((900..=1100).contains(&meant.len()), "{}", meant.len());
+    assert!(meant.iter().all(|&meant| meant == INFORM));
+}
+
+/// Not with each sentence of a greeting, and not again for the goodbye that the script adds to an answer that closes.
+#[test]
+fn she_waves_once() {
+    let mut counsellor = meaning();
+    counsellor.read("ACT:Greeting or Closing");
+    assert_eq!(meant(&mut counsellor, "Bonjour."), Some(GREET));
+    assert_eq!(meant(&mut counsellor, "Et vous ?"), Some(PROPOSE));
+    counsellor.read("ACT:Greeting or Closing");
+    assert_eq!(meant(&mut counsellor, "Et vous ?"), Some(PROPOSE));
+    // The next answer can wave again.
+    counsellor.read("STOP");
+    counsellor.read("ACT:Greeting or Closing");
+    assert_eq!(meant(&mut counsellor, "Au revoir ?"), Some(GREET));
+}
+
+/// The goodbye after an answer with another act.
+#[test]
+fn the_next_act_replaces_the_one_before() {
+    let mut counsellor = meaning();
+    counsellor.read("ACT:Give Solution");
+    assert_eq!(meant(&mut counsellor, "START:Un."), Some(SUGGEST));
+    counsellor.read("ACT:Greeting or Closing");
+    assert_eq!(meant(&mut counsellor, "Au revoir."), Some(GREET));
+    assert_eq!(meant(&mut counsellor, "Et vous ?"), Some(PROPOSE));
+}
+
+#[test]
+fn an_act_ends_with_its_answer() {
+    let mut counsellor = meaning();
+    counsellor.read("ACT:Give Solution");
+    counsellor.read("STOP");
+    assert_eq!(meant(&mut counsellor, "START:Et vous ?"), Some(PROPOSE));
+    // Or with the script.
+    counsellor.read("ACT:Give Solution");
+    counsellor.ended();
+    assert_eq!(meant(&mut counsellor, "START:Et vous ?"), Some(PROPOSE));
+}
+
+#[test]
+fn an_unknown_act_is_told_and_not_spoken() {
+    let mut counsellor = meaning();
+    counsellor.read("ACT:Give Solution");
+    let told = Answer::Log("no such dialogue act: \"Dance\"".into());
+    assert_eq!(counsellor.read("ACT:Dance"), told);
+    assert_eq!(meant(&mut counsellor, "Et vous ?"), Some(PROPOSE));
+}
+
+#[test]
+fn without_the_option_nothing_is_meant() {
+    let mut counsellor = counsellor(Language::Fr, "");
+    assert_eq!(meant(&mut counsellor, "Et vous ?"), None);
+    assert_eq!(counsellor.read("ACT:Give Solution"), Answer::Nothing);
+    assert_eq!(meant(&mut counsellor, "Et vous ?"), None);
 }
 
 /// The document that `LLMFrame.TextToFML` writes for a sentence.

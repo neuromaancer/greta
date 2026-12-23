@@ -1,6 +1,8 @@
 //! The counsellor: what a script is asked, and what its lines mean (`MICounselorRL.java`).
 
+use super::acts::{ACTS, GREET, Meant, of_text};
 use crate::character::Language;
+use crate::draw::RandomDraw;
 
 /// Between two parts of a request.
 const SEPARATOR: &str = "#SEP#";
@@ -45,6 +47,8 @@ pub enum Answer {
     Sentence {
         first: bool,
         text: String,
+        /// What it is for, if that shows.
+        meant: Option<Meant>,
     },
     /// The answer is complete.
     End,
@@ -58,14 +62,24 @@ pub struct Counsellor {
     settings: Settings,
     /// Whether an answer is being written.
     answering: bool,
+    /// The draw for its statements, if sentences are to have a meaning.
+    acts: Option<RandomDraw>,
+    /// What the sentences of this answer are for, if the script has told it and the text does not decide.
+    act: Option<Meant>,
+    /// Whether she has greeted in this answer.
+    greeted: bool,
 }
 
 impl Counsellor {
-    pub fn new(language: Language, settings: Settings) -> Counsellor {
+    /// `acts`: the draw for its statements, if its sentences are to have a meaning.
+    pub fn new(language: Language, settings: Settings, acts: Option<RandomDraw>) -> Counsellor {
         Counsellor {
             language,
             settings,
             answering: false,
+            acts,
+            act: None,
+            greeted: false,
         }
     }
 
@@ -123,8 +137,11 @@ impl Counsellor {
     /// Reads a line of the script's output.
     pub fn read(&mut self, line: &str) -> Answer {
         if line.trim() == "STOP" {
-            self.answering = false;
+            self.ended();
             return Answer::End;
+        }
+        if let Some(act) = line.strip_prefix("ACT:") {
+            return self.hear_act(act.trim());
         }
         if DIAGNOSTICS.iter().any(|start| line.starts_with(start)) {
             return Answer::Log(line.into());
@@ -136,11 +153,33 @@ impl Counsellor {
             return Answer::Nothing;
         }
         let first = line.contains(FIRST);
-        Answer::Sentence { first, text }
+        let meant = self.meant(&text);
+        Answer::Sentence { first, text, meant }
     }
 
-    /// The script has ended: no answer is being written any more. Whether there was one.
+    /// The act of the sentences that follow.
+    fn hear_act(&mut self, label: &str) -> Answer {
+        let known = ACTS.iter().find(|&&(act, _)| act == label);
+        let meant = known.and_then(|&(_, meant)| meant);
+        self.act = meant.filter(|&meant| meant != GREET || !self.greeted);
+        match known {
+            Some(_) => Answer::Nothing,
+            None => Answer::Log(format!("no such dialogue act: {label:?}")),
+        }
+    }
+
+    fn meant(&mut self, text: &str) -> Option<Meant> {
+        let draw = self.acts.as_mut()?;
+        let act = self.act;
+        if act == Some(GREET) {
+            (self.act, self.greeted) = (None, true);
+        }
+        act.or_else(|| of_text(text, draw))
+    }
+
+    /// The script has ended, or its answer: none is being written any more. Whether there was one.
     pub fn ended(&mut self) -> bool {
+        (self.act, self.greeted) = (None, false);
         std::mem::take(&mut self.answering)
     }
 }

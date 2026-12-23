@@ -1,6 +1,7 @@
 //! The ways into a conversation beside the FML of the clients: what a user's face, voice and words make her do.
 //! Each is off unless it is asked for.
 
+pub mod acts;
 pub mod counsellor;
 pub mod deepgram;
 pub mod modiff;
@@ -347,7 +348,7 @@ impl Answers {
         let tell = move |did| drop(tell.send(Event::Counsellor(did)));
         Ok(Answers {
             script: Script::open(COUNSELLOR, asked.port, program, tell).await?,
-            counsellor: Counsellor::new(language, asked.settings.clone()),
+            counsellor: Counsellor::new(language, asked.settings.clone(), None),
             end,
         })
     }
@@ -357,7 +358,7 @@ impl Answers {
             Heard::Nothing | Heard::Came => {}
             Heard::Ended => self.ended(service),
             Heard::Line(line) => match self.counsellor.read(&line) {
-                Answer::Sentence { first, text } => {
+                Answer::Sentence { first, text, .. } => {
                     let (mode, sentence) = match first {
                         true => (Mode::Replace(Reaction::None), fml::first_sentence(&text)),
                         false => (Mode::Append, fml::sentence(&text)),
