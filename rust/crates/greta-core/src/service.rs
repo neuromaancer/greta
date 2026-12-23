@@ -27,6 +27,7 @@ use crate::body::pose::Converter;
 use crate::callbacks::Callbacks;
 use crate::character::Character;
 use crate::face::Face;
+use crate::face::units::ActionUnits;
 use crate::fml::{self, Intention};
 use crate::mode::{Mode, Reaction};
 use crate::prepare::Preparer;
@@ -156,6 +157,11 @@ impl Service {
         };
         let request = self.own_request(name, Mode::Replace(Reaction::Halt));
         self.start(&request, &[speech], clock)
+    }
+
+    /// The face of a model that listens, from now on: no request, and no feedback.
+    pub fn listen(&mut self, units: &ActionUnits, now: f64) {
+        self.face.listen(units, now);
     }
 
     /// Whether one of her sentences sounds at `now`.

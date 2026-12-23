@@ -1,6 +1,8 @@
 //! The face and the lips: from the realizer's keyframes to FAP frames, each given out when its time comes (stage 3,
-//! contracts `behavior-realizer-face.md`, `face-keyframe-performer.md`, `lip-model.md`, `lip-blender.md`).
+//! contracts `behavior-realizer-face.md`, `face-keyframe-performer.md`, `lip-model.md`, `lip-blender.md`). A model that
+//! listens gives a second face, under that of the requests (step 9, `face-blender.md`).
 
+pub mod blender;
 mod coarticulation;
 mod keys;
 pub mod lips;
@@ -29,11 +31,16 @@ const LIPS_CLOSING: i32 = 5;
 const LIPS_MIXED: usize = 10;
 /// For how many frames the last lips are kept (`LipBlender.LIP_STATE_HOLD_FRAMES`).
 const LIPS_HELD: i32 = 5;
+/// For how many the last face of the requests is kept over that of a model (`FaceBlender.FACE2_STATE_HOLD_FRAMES`).
+const FACE_HELD: i32 = 5;
+/// The id of a frame that shows a model's face and no lips. Java's is `From_AU_Parser` with a number, another one for
+/// each line; clients cut an id off at its first `_`.
+const MODEL: &str = "From-AU-Parser";
 /// How many frames may leave late; with more, the stream goes on at the clock.
 const LATE: i32 = 25;
 
-/// The face of the agent: one frame every 40 ms from the first request on, whether something moves or not
-/// (`FaceKeyframePerformer`, `LipModel`, `LipBlender`).
+/// The face of the agent: one frame every 40 ms from the first request or the first face of a model on, whether
+/// something moves or not (`FaceKeyframePerformer`, `FaceBlender`, `LipModel`, `LipBlender`).
 #[derive(Clone)]
 pub struct Face {
     units: AuLibrary,
@@ -44,8 +51,12 @@ pub struct Face {
     /// Those handed over, and the last number that was.
     handed: VecDeque<(i32, (String, Fap))>,
     last_handed: i32,
-    /// What the frames show until something else comes.
-    face: Option<(String, Fap)>,
+    /// The last face of a model, from the first one on.
+    listening: Option<Fap>,
+    /// With a model, the faces of the requests to come: hers is shown under theirs of the same number.
+    asked: VecDeque<(i32, (String, Fap))>,
+    /// What the frames show until something else comes, with its number.
+    face: Option<(i32, (String, Fap))>,
     mouth: Option<(i32, (String, Fap))>,
     /// The number of the next frame, and the request of the last one.
     next: Option<i32>,
@@ -61,6 +72,8 @@ impl Face {
             spoken: BTreeMap::new(),
             handed: VecDeque::new(),
             last_handed: -1,
+            listening: None,
+            asked: VecDeque::new(),
             face: None,
             mouth: None,
             next: None,
@@ -92,7 +105,7 @@ impl Face {
                 let clock = current_frame(realized.now);
                 let now = self.next.map_or(clock, |next| clock.min(next - 1));
                 self.timeline.replace(now, keys, request);
-                if let Some((of, _)) = &mut self.face {
+                if let Some((_, (of, _))) = &mut self.face {
                     *of = request.to_string();
                 }
                 self.cut_off(request, now + LIPS_AHEAD + 1, sentences.first_mut());
@@ -107,6 +120,13 @@ impl Face {
             self.next = Some(number(0.0));
             self.request = request.to_string();
         }
+    }
+
+    /// The face of a model that listens, at `now`: every frame shows it until the next one, under what the requests
+    /// ask for. The first one begins the frames, as a request does.
+    pub fn listen(&mut self, units: &ActionUnits, now: f64) {
+        self.listening = Some(self.units.faps(units));
+        self.next.get_or_insert(current_frame(now));
     }
 
     /// Takes away the lips that are not handed over yet, from the frame `next` on. A new sentence that has begun by then
@@ -171,11 +191,12 @@ impl Face {
         self.timeline.is_over(number + LEAD)
             && self.spoken.is_empty()
             && self.handed.is_empty()
+            && self.asked.is_empty()
             && self.mouth.is_none()
     }
 
-    /// One tick (`LipBlender.tick`): what frame `number` shows, and the request it is sent for. Each number once, in
-    /// order.
+    /// One tick (`FaceBlender.tick`, then `LipBlender.tick`): what frame `number` shows, and the request it is sent
+    /// for. Each number once, in order.
     fn show(&mut self, number: i32) -> Option<(String, Fap)> {
         while let Some(next) = self.spoken.first_entry()
             && *next.key() <= number + LIPS_AHEAD
@@ -189,8 +210,14 @@ impl Face {
         if let Some((request, units)) = self.timeline.read(number + LEAD, time_of(number)) {
             // Java makes an id up between the faces of two requests; here it stays the last one.
             let request = request.unwrap_or_else(|| self.request.clone());
-            self.face = Some((request, self.units.faps(&units)));
+            let face = (number + LEAD, (request, self.units.faps(&units)));
+            if self.listening.is_some() {
+                self.asked.push_back(face);
+            } else {
+                self.face = Some(face);
+            }
         }
+        let face = self.face_at(number);
         while self.handed.front().is_some_and(|(of, _)| *of <= number) {
             self.mouth = self.handed.pop_front();
         }
@@ -198,13 +225,34 @@ impl Face {
         if self.handed.is_empty() && self.mouth.as_ref().is_some_and(old) {
             self.mouth = None;
         }
-        match (&self.face, &self.mouth) {
+        match (face, &self.mouth) {
             (Some((_, face)), Some((_, (request, lips)))) => {
-                Some((request.clone(), blend(face, lips)))
+                Some((request.clone(), blend(&face, lips)))
             }
-            (Some(alone), None) | (None, Some((_, alone))) => Some(alone.clone()),
-            (None, None) => None,
+            (Some(alone), None) => Some(alone),
+            (None, mouth) => mouth.as_ref().map(|(_, alone)| alone.clone()),
         }
+    }
+
+    /// The face of frame `number`, without lips. Without a model, the one read last; with one, hers, under that of the
+    /// requests that is due. So when she begins to listen, the face of a request stands still for the `LEAD` frames
+    /// that it was ahead.
+    fn face_at(&mut self, number: i32) -> Option<(String, Fap)> {
+        let Some(listening) = &self.listening else {
+            return self.face.as_ref().map(|(_, face)| face.clone());
+        };
+        while self.asked.front().is_some_and(|(of, _)| *of <= number) {
+            self.face = self.asked.pop_front();
+        }
+        let old = |(of, _): &(i32, _)| of + FACE_HELD < number;
+        if self.asked.is_empty() && self.face.as_ref().is_some_and(old) {
+            self.face = None;
+        }
+        let shown = match &self.face {
+            Some((_, (_, asked))) => blender::blend(listening, asked),
+            None => *listening,
+        };
+        Some((MODEL.to_string(), shown))
     }
 }
 

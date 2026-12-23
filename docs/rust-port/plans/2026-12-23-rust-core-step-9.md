@@ -193,17 +193,17 @@ impl Service { pub fn listen(&mut self, units: &ActionUnits, now: f64); }
   on the face of a request ends 5 frames after its last frame, and that of the model is held for ever.
 - `v = 0.05 · received + 0.95 · v`; a field that is no plain decimal number leaves its unit out of that frame.
 
-- [ ] **Step 1:** Sessions: `modiff` (60 lines, among them an exponent and an empty field, through the module's window
+- [x] **Step 1:** Sessions: `modiff` (60 lines, among them an exponent and an empty field, through the module's window
   and its Simple AU Performer → face frames); `blend` (200 pairs of faces with values on both sides, on one, on none →
   blended faces); `chain` (30 lines of a model over a smile and a sentence of a request, through Face Blender and Lip
   Blender → frames with their numbers).
-- [ ] **Step 2:** Tests: `lines_give_javas_faces`; `faces_blend_as_in_java`; `the_chain_is_javas` (each frame of Java is
+- [x] **Step 2:** Tests: `lines_give_javas_faces`; `faces_blend_as_in_java`; `the_chain_is_javas` (each frame of Java is
   the port's of the same number, or of one before or after: two clocks there, one here); `a_broken_line_is_skipped`
   (too few fields, words, `nan`, empty); `units_left_out_do_not_move`; `the_face_goes_on_after_the_model` (the last face
-  after 10 s); `without_a_model_the_face_is_that_of_step_8` (the fixtures of stage 3, unchanged);
+  after 10 s); without a model, `tests/face.rs` as it is (the fixtures of stage 3, unchanged);
   `a_long_time_of_listening_leaves_nothing_behind` (90,000 lines on a clock that the test moves: no feedback, nothing
   waiting in `Face`, and a request then starts at once).
-- [ ] **Step 3:** Implement. Commit `feat(greta-core): a listening face under that of the requests`, push.
+- [x] **Step 3:** Implement. Commit `feat(greta-core): a listening face under that of the requests`, push.
 
 ### Task 4: The first way in: MODIFF_VQ
 

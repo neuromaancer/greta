@@ -4,14 +4,13 @@
 mod common;
 
 use common::camille;
-use common::face::{Request, phonemes, session, stream};
+use common::face::{Request, session, stream};
 use greta_bus::frames::ParamFrame;
 use greta_core::face::units::Fap;
 use greta_core::face::{Face, blend};
 use greta_core::mode::{Mode, Reaction};
 use greta_core::realizer::{Realized, Realizer};
 use greta_core::signals::{Expressive, Modality, Signal};
-use greta_core::speech::Spoken;
 
 type Frames = Vec<(String, ParamFrame)>;
 
@@ -24,36 +23,6 @@ fn face() -> Face {
 
 fn realizer() -> Realizer {
     Realizer::new(0.0, camille().libraries)
-}
-
-/// What the realizer makes of a recorded request.
-fn realized(realizer: &mut Realizer, request: &Request) -> Realized {
-    if request.name == "rest" {
-        return realizer.rest(request.clock);
-    }
-    let (signals, mode) = (signals(request), request.mode);
-    realizer
-        .compose(&signals, mode, 0.0, request.clock)
-        .unwrap()
-}
-
-/// The signals of a recorded request, its phonemes put back.
-fn signals(request: &Request) -> Vec<Signal> {
-    let mut signals = request.signals.clone();
-    let mut spoken = request.phonemes.iter();
-    for speech in signals
-        .iter_mut()
-        .filter(|s| s.modality == Modality::Speech)
-    {
-        speech.audio = spoken.next().map(|(_, sounds)| Spoken {
-            wav: Vec::new(),
-            duration: 0.0,
-            marks: Vec::new(),
-            phonemes: phonemes(sounds),
-        });
-    }
-    assert!(spoken.next().is_none(), "{}", request.name);
-    signals
 }
 
 /// Asks for the frames 13 ms into each frame from the first to the last number.
@@ -74,7 +43,7 @@ fn recorded(name: &str) -> Request {
 /// A request of `pass1`, performed at its time; and that time's number.
 fn performed(face: &mut Face, name: &str) -> i32 {
     let request = recorded(name);
-    face.perform(name, &realized(&mut realizer(), &request));
+    face.perform(name, &request.realized(&mut realizer()));
     (request.start * 25.0) as i32
 }
 
@@ -119,7 +88,7 @@ fn assert_stream(name: &str, least: usize) {
             rust.extend(play(&mut face, next..=now));
             next = now + 1;
         }
-        face.perform(&request.name, &realized(&mut realizer, request));
+        face.perform(&request.name, &request.realized(&mut realizer));
     }
     let last = java.last().unwrap().1.number;
     rust.extend(play(&mut face, next..=last));
@@ -242,7 +211,7 @@ fn without_lips_the_face_is_sent_as_it_is() {
     let request = session("names").into_iter().find(|r| r.keys.len() > 1);
     let request = request.unwrap();
     let mut face = face();
-    face.perform(&request.name, &realized(&mut realizer(), &request));
+    face.perform(&request.name, &request.realized(&mut realizer()));
     let first = (request.start * 25.0) as i32;
     let frames = play(&mut face, first..first + 30);
     assert_eq!(frames.len(), 30);
@@ -430,11 +399,16 @@ fn the_mouth_closes_in_five_steps() {
 fn a_request_cancelled_before_its_start_never_shows() {
     let (mut face, mut realizer) = (face(), realizer());
     let (playing, waiting) = (recorded("04-1"), recorded("06-1"));
-    face.perform("04", &realized(&mut realizer, &playing));
+    face.perform("04", &playing.realized(&mut realizer));
     let first = (playing.start * 25.0) as i32;
     let mut frames = play(&mut face, first..=first + 10);
     let appended = realizer
-        .compose(&signals(&waiting), Mode::Append, 0.0, clock(first + 10))
+        .compose(
+            &waiting.spoken_signals(),
+            Mode::Append,
+            0.0,
+            clock(first + 10),
+        )
         .unwrap();
     assert!(appended.absolute_start > clock(first + 30));
     face.perform("06", &appended);
@@ -469,7 +443,7 @@ fn a_later_sentence_does_not_bring_the_old_lips_back() {
     let mut face = face();
     let first = performed(&mut face, "11-1");
     let mut frames = play(&mut face, first..=first + 50);
-    let mut later = signals(&recorded("02-1"));
+    let mut later = recorded("02-1").spoken_signals();
     for signal in &mut later {
         signal.start = Some(signal.start.unwrap_or(0.0) + 1.0);
         signal.end = signal.end.map(|end| end + 1.0);

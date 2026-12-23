@@ -1,10 +1,12 @@
-//! Reader of the face and lip fixtures (`tests/fixtures/face/`, formats in its README.md).
+//! Reader of the face and lip fixtures (`tests/fixtures/face/`, formats in its README.md), and of those in
+//! `tests/fixtures/ways/` that have their formats.
 
 use greta_bus::frames::ParamFrame;
 use greta_core::face::units::{ActionUnits, Side};
 use greta_core::mode::Mode;
-use greta_core::signals::Signal;
-use greta_core::speech::{Phoneme, Sound};
+use greta_core::realizer::{Realized, Realizer};
+use greta_core::signals::{Modality, Signal};
+use greta_core::speech::{Phoneme, Sound, Spoken};
 
 use super::body::{blocks, path, read, recorded, request_line, signals};
 use super::number;
@@ -73,9 +75,40 @@ pub struct Request {
     pub lips: Vec<Vec<ParamFrame>>,
 }
 
+impl Request {
+    /// What the realizer makes of it.
+    pub fn realized(&self, realizer: &mut Realizer) -> Realized {
+        if self.name == "rest" {
+            return realizer.rest(self.clock);
+        }
+        realizer
+            .compose(&self.spoken_signals(), self.mode, 0.0, self.clock)
+            .unwrap()
+    }
+
+    /// Its signals, the phonemes put back.
+    pub fn spoken_signals(&self) -> Vec<Signal> {
+        let mut signals = self.signals.clone();
+        let mut spoken = self.phonemes.iter();
+        for speech in signals
+            .iter_mut()
+            .filter(|s| s.modality == Modality::Speech)
+        {
+            speech.audio = spoken.next().map(|(_, sounds)| Spoken {
+                wav: Vec::new(),
+                duration: 0.0,
+                marks: Vec::new(),
+                phonemes: phonemes(sounds),
+            });
+        }
+        assert!(spoken.next().is_none(), "{}", self.name);
+        signals
+    }
+}
+
 /// The requests of a session, in the order Java got them.
 pub fn session(name: &str) -> Vec<Request> {
-    let mut requests = keys(name);
+    let mut requests = keys("face", name);
     let frames = blocks(&read(&format!("face/{name}.fap")));
     assert_eq!(requests.len(), frames.len(), "{name}");
     for (request, (header, lines)) in requests.iter_mut().zip(&frames) {
@@ -100,26 +133,40 @@ pub fn session(name: &str) -> Vec<Request> {
 
 /// The requests of `stream` or `modes`, and what the lip blender gave out, each frame with the request it was sent for;
 /// `None` when Java made up an id.
-pub fn stream(name: &str) -> (Vec<Request>, Vec<(Option<String>, ParamFrame)>) {
+pub fn stream(name: &str) -> Stream {
+    stream_in("face", name)
+}
+
+pub type Stream = (Vec<Request>, Vec<(Option<String>, ParamFrame)>);
+
+/// One of another folder of `tests/fixtures/`.
+pub fn stream_in(folder: &str, name: &str) -> Stream {
     let mut reader = FrameReader::default();
     let mut id = None;
     let mut frames = Vec::new();
-    for line in read(&format!("face/{name}.fap")).lines() {
+    for line in read(&format!("{folder}/{name}.fap")).lines() {
         match line.strip_prefix("out ") {
             Some(request) => id = (request != "-").then(|| request.to_string()),
             None => frames.extend(reader.read(line).map(|frame| (id.clone(), frame))),
         }
     }
-    (keys(name), frames)
+    (keys(folder, name), frames)
+}
+
+/// The frames of a file without anything else.
+pub fn frames(file: &str) -> Vec<ParamFrame> {
+    let mut reader = FrameReader::default();
+    let text = read(file);
+    text.lines().filter_map(|line| reader.read(line)).collect()
 }
 
 /// The requests of `<session>.keys`, still without frames.
-fn keys(name: &str) -> Vec<Request> {
+fn keys(folder: &str, name: &str) -> Vec<Request> {
     // `phonemes` and `tension` have no BML at all.
     let without_bml = ["phonemes", "tension"].contains(&name);
-    let own = std::fs::read_to_string(path(&format!("face/{name}.bml")));
+    let own = std::fs::read_to_string(path(&format!("{folder}/{name}.bml")));
     let own = own.map(|text| blocks(&text)).unwrap_or_default();
-    blocks(&read(&format!("face/{name}.keys")))
+    blocks(&read(&format!("{folder}/{name}.keys")))
         .into_iter()
         .map(|(header, lines)| {
             let ([request, clock, start], mode) = request_line(&header);

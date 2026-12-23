@@ -157,7 +157,8 @@ public class FaceProbe {
         }
     }
 
-    static void run(String[] args) throws Exception {
+    /** Greta's environment, its clock at 100 s. */
+    static void setUp() throws Exception {
         IniManager.getGlobals().setDefinition("./Configurations/Minimal/deterministic.ini");
         clock = new Clock();
         Timer.setTimeController(clock);
@@ -166,13 +167,17 @@ public class FaceProbe {
         check(cm.getValueString("GESTUARY").endsWith("gestuary_camille.xml"), "the character is not Camille");
         environment.addNode(new MPEG4Animatable(cm));
         toFap = new SimpleAUPerformer(cm);
+    }
+
+    static void run(String[] args) throws Exception {
+        setUp();
         if (args[0].equals("data")) {
             write(args[1], data());
         } else if (args[0].equals("timeline")) {
             write(args[1], timeline());
         } else {
             if (args[0].equals("stream")) {
-                stream(Files.readAllLines(Paths.get(args[1]), StandardCharsets.UTF_8));
+                stream(Files.readAllLines(Paths.get(args[1]), StandardCharsets.UTF_8), null);
             } else {
                 session(Files.readAllLines(Paths.get(args[1]), StandardCharsets.UTF_8), args[0].equals("tension"));
             }
@@ -457,12 +462,32 @@ public class FaceProbe {
         }
     }
 
+    /** Another source of faces, between those of the requests and the lip blender. */
+    interface Between {
+        /** Where the faces of the requests go now, and where its own are to go. */
+        FAPFramePerformer connect(LipBlender blender) throws Exception;
+
+        /** Once per frame, after the faces of the requests. */
+        void tick(int frame) throws Exception;
+    }
+
+    /** A blender whose thread has ended: tick() is called by hand. */
+    static Method ticks(Object blender) throws Exception {
+        Thread ticker = (Thread) field(blender.getClass(), "blender").get(blender);
+        field(ticker.getClass(), "end").setBoolean(ticker, true);
+        ticker.join();
+        Method tick = blender.getClass().getDeclaredMethod("tick");
+        tick.setAccessible(true);
+        return tick;
+    }
+
     /**
      * The whole chain, one tick of the lip blender per frame number, INTO_FRAME s into each: the lip model's own thread
      * looks at the clock, the timeline is read LEAD frames ahead as the performer's thread does, then the blender
-     * ticks. The first request comes before the tick of its frame, the others after it.
+     * ticks. The first request comes before the tick of its frame, the others after it. With another source, which may
+     * be null, the frames begin before the first request.
      */
-    static void stream(List<String> list) throws Exception {
+    static void stream(List<String> list, Between between) throws Exception {
         final Map<ID, String> names = new IdentityHashMap<ID, String>();
         Probe realizer = new Probe(cm);
         FaceKeyframePerformer performer = performer();
@@ -470,11 +495,8 @@ public class FaceProbe {
         LipModel lips = new LipModel(cm);
         clock.watched = lips;
         LipBlender blender = new LipBlender(cm);
-        Thread ticker = (Thread) field(LipBlender.class, "blender").get(blender);
-        field(ticker.getClass(), "end").setBoolean(ticker, true);
-        ticker.join();
-        Method tick = LipBlender.class.getDeclaredMethod("tick");
-        tick.setAccessible(true);
+        Method tick = ticks(blender);
+        FAPFramePerformer faces = between == null ? blender : between.connect(blender);
         lips.addFAPFramePerformer((FAPFramePerformer) field(LipBlender.class, "lipReceiver").get(blender));
         final Frames frames = new Frames();
         blender.addFAPFramePerformer(new FAPFramePerformer() {
@@ -498,12 +520,12 @@ public class FaceProbe {
 
         double end = clock.now;
         double previous = clock.now;
-        int next = -1;
+        int next = between == null ? -1 : (int) (clock.now * 25);
         for (int i = 0; i <= list.size(); i++) {
             Request request = i < list.size() ? new Request(list.get(i)) : null;
             double until = request == null ? end + 2 : request.clock(end, previous);
             next = next < 0 ? (int) (until * 25) : next;
-            for (; i > 0 && next <= (int) (until * 25); next++) {
+            for (; (i > 0 || between != null) && next <= (int) (until * 25); next++) {
                 clock.now = next * 0.04 + INTO_FRAME;
                 check((int) (clock.now * 25) == next, "frame " + next);
                 int seen = clock.reads.get();
@@ -517,9 +539,12 @@ public class FaceProbe {
                             : timeline.getAUAPFramesWithIdAt(next + LEAD, next + LEAD + 1).entrySet()) {
                         ID id = read.getKey() == null ? IDProvider.createID("AU Interpolation") : read.getKey();
                         for (AUAPFrame frame : read.getValue()) {
-                            blender.performFAPFrame(toFap.toFAPFrame(frame), id);
+                            faces.performFAPFrame(toFap.toFAPFrame(frame), id);
                         }
                     }
+                }
+                if (between != null) {
+                    between.tick(next);
                 }
                 tick.invoke(blender);
             }

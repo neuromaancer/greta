@@ -73,7 +73,8 @@ The smoothed values. No random draw, no file.
 
 ## Observed by
 
-Nothing in `tests/golden`. To be recorded from Java by a script: lines → face frames.
+Nothing in `tests/golden`. Recorded from Java by a script, lines → face frames: `modiff` and `chain` of
+`rust/crates/greta-core/tests/fixtures/ways/`.
 
 ## Known bugs, and what the port does (proposed)
 
@@ -86,6 +87,13 @@ Nothing in `tests/golden`. To be recorded from Java by a script: lines → face 
 | 5 | Numbers with an exponent are skipped | kept: the model never writes one |
 | 6 | The smoothing depends on the number of lines, not on time | kept |
 | 7 | When the model stops, its last face stays (`face-blender.md`) | kept |
+
+## Rust core: result (2026-12-23)
+
+`ways/modiff.rs` gives the faces of Java for the 60 recorded lines, each value within 1 (`tests/ways_face.rs`). A line
+that does not begin with a number is skipped like one with too few fields; in Java it ends the reading as well
+(`Double.parseDouble`, `M:816`). The id of the frames is `From-AU-Parser`, always the same: clients cut an id at its
+first `_`.
 
 ## Open questions / unverified
 

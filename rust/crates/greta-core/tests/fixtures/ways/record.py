@@ -1,19 +1,24 @@
 """Records what Greta's own classes do for the ways in of the MODIFF_VQ configuration (step 9 of the Rust port).
 
-Compiles WaysProbe.java and ../body/BodyProbe.java against the compiled jars (`ant -f build-all.xml`; JDK 8 in
+Compiles WaysProbe.java, ../body/BodyProbe.java and ../face/FaceProbe.java against the compiled jars (`ant -f build-all.xml`; JDK 8 in
 JAVA_HOME) and runs them from bin/, one JVM per part. README.md says what the parts are and how the files read. Never
-edit the output by hand: record again and say why in the commit message. Stdlib only.
+edit the output by hand: record again and say why in the commit message. Stdlib only. `modiff` and `chain` open the
+module's window, so they need a display.
 
     JAVA_HOME=<JDK 8> uv run python rust/crates/greta-core/tests/fixtures/ways/record.py [part…]
 """
 
 from __future__ import annotations
 
+import importlib.util
 import os
+import random
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[5]
@@ -53,6 +58,84 @@ def documents() -> list[str]:
     return nods + [path.relative_to(BIN).as_posix() for path in words]
 
 
+UNITS = 17
+# How many frames after the one before a line of `chain` comes: a model is not on time.
+LATER = [1, 1, 0, 2, 5, 1, 3, 8, 1, 4]
+
+
+def model(count: int, seed: int) -> list[str]:
+    """Lines as RealTimePipeVQ.py writes them: a time, 40 ms apart, and 17 units that move at random, 0 to 5."""
+    draw = random.Random(seed)
+    units = [draw.uniform(0, 1) for _ in range(UNITS)]
+    lines = []
+    for i in range(count):
+        units = [min(max(u + draw.uniform(-0.6, 0.65), 0), 5) for u in units]
+        lines.append(",".join(f"{value:.4f}" for value in [i * 0.04, *units]))
+    return lines
+
+
+def odd(lines: list[str]) -> list[str]:
+    """Some fields as the model never writes them: a field that Java does not read leaves its unit out."""
+    fields = [line.split(",") for line in lines]
+    for line, field, text in [
+        (10, 9, "8e-1"),
+        (15, 3, ""),
+        (20, 1, "-0.8"),
+        (21, 1, "+0.8"),
+        (22, 1, " 0.8"),
+        (23, 1, "  0.8"),
+        (25, 5, "nan"),
+        (26, 5, ".5"),
+        (27, 5, "5."),
+        (30, 12, "3"),
+        (35, 17, "99999999999"),
+    ]:
+        fields[line][field] = text
+    return [",".join(line) for line in fields]
+
+
+def written(name: str, lines: list[str]) -> str:
+    path = HERE / name
+    text = "".join(f"{line}\n" for line in lines)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return str(path)
+
+
+def face_record() -> ModuleType:
+    """../face/record.py, which knows how to make a request for FaceProbe."""
+    path = HERE.parent / "face" / "record.py"
+    spec = importlib.util.spec_from_file_location("face_record", path)
+    if spec is None or spec.loader is None:
+        sys.exit(f"cannot read {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def chain(folder: Path) -> tuple[list[str], list[str]]:
+    """The model's lines, each with its frame, and FaceProbe's list: a smile, and a sentence a second later. The model
+    begins before the smile, at 102 s, and is silent before the sentence is over."""
+    frame, lines = 2530, []
+    for i, line in enumerate(model(30, 2)):
+        lines.append(f"{frame}\t{line}")
+        frame += LATER[i % len(LATER)]
+    faces = face_record()
+    requests = [
+        faces.made("joy", faces.face("faceexp=joy", 0.2, 2.2)),
+        faces.recorded("07-2", "+1", faces.audio()),
+    ]
+    listing = []
+    for name, when, bml, more in requests:
+        (folder / f"{name}.bml").write_text(bml, encoding="utf-8")
+        additions = "".join(f"{line}\n" for line in more)
+        (folder / f"{name}.more").write_text(additions, encoding="utf-8")
+        files = f"{folder / name}.bml\t{folder / name}.more"
+        listing.append(f"{name}\t{when}\t{files}\tblend")
+    name, _, bml, _ = requests[0]  # the other one is in ../java
+    written("chain.bml", [f"request {name}", bml.strip()])
+    return lines, listing
+
+
 def blocks_with_hands(keyframes: Path) -> int:
     """How many requests of a session move a hand."""
     requests = keyframes.read_text(encoding="utf-8").split("request ")
@@ -68,6 +151,7 @@ def record(chosen: list[str]) -> None:
         sources = [
             str(HERE / "WaysProbe.java"),
             str(HERE.parent / "body" / "BodyProbe.java"),
+            str(HERE.parent / "face" / "FaceProbe.java"),
         ]
         compiler = [
             f"{java_home}/bin/javac",
@@ -104,7 +188,7 @@ def record(chosen: list[str]) -> None:
             )
             return str(tmp / "list")
 
-        parts = {
+        parts: dict[str, Callable[[], None]] = {
             name: lambda name=name, requests=requests: probe(
                 "session",
                 listed(["\t".join(request) for request in requests]),
@@ -116,6 +200,23 @@ def record(chosen: list[str]) -> None:
         parts["documents"] = lambda: probe(
             "documents", listed(documents()), str(HERE / "documents.tsv")
         )
+        parts["modiff"] = lambda: probe(
+            "modiff",
+            written("modiff.lines", odd(model(60, 1))),
+            str(HERE / "modiff.fap"),
+        )
+        parts["blend"] = lambda: probe("blend", str(HERE / "blend.tsv"))
+
+        def run_chain() -> None:
+            lines, requests = chain(tmp)
+            probe(
+                "chain",
+                written("chain.lines", lines),
+                listed(requests),
+                str(HERE / "chain"),
+            )
+
+        parts["chain"] = run_chain
         unknown = set(chosen) - set(parts)
         if unknown:
             sys.exit(f"no such part: {', '.join(sorted(unknown))}")

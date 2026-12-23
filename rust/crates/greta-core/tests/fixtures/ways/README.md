@@ -1,4 +1,4 @@
-# Fixtures of the ways in (step 9): what Greta's own classes do for the turn manager's documents
+# Fixtures of the ways in (step 9): what Greta's own classes do for the turn manager's documents and a model's faces
 
 `WaysProbe.java` runs Greta's Behavior Planner, Behavior Realizer and `AnimationKeyframePerformer` outside Greta, with
 the clock, the environment and the sessions of `../body/BodyProbe.java`, and gives them documents the way
@@ -9,7 +9,7 @@ commit message:
     JAVA_HOME=<JDK 8> uv run python rust/crates/greta-core/tests/fixtures/ways/record.py [part…]
 
 Recorded 2026-12-23 on macOS (arm64) with Corretto 1.8.0_514. Recording twice gives identical files. The result on
-Linux and Windows is **unverified**.
+Linux and Windows is **unverified**. `modiff` and `chain` open the window of the module, so they need a display.
 
 ## The voice
 
@@ -36,3 +36,20 @@ included. They matter: a request with a single keyframe would not reach the body
 Of the 15 documents that the turn manager plays, what the planner hands on to the realizer: `<file>`, then
 `head <id> <lexeme> <start> <end>` for a head of the BML (those that the planner draws itself are left out), or
 `speech <id>`. Each speech is there twice, known bug 1 of the contract, which the port does not have.
+
+## The face of a model
+
+The module of MODIFF_VQ (`MODIFF_VQFrame`, every box ticked, no port opened), its Simple AU Performer and the
+`FaceBlender`, with the clock, the environment and the stream of `../face/FaceProbe.java` (contracts `modiff-vq.md` and
+`face-blender.md`). The lines are made up by `record.py`, in the form of `RealTimePipeVQ.py`: a time and 17 units.
+
+- `modiff.lines`, `modiff.fap`: 60 lines, one per frame, and the frame that the module makes of each. In twelve of the
+  first forty lines a field is one that the model never writes: with an exponent, a sign or a space, empty, `nan`, `5.`,
+  a number beyond the range.
+- `blend.tsv`: 200 pairs of random faces, with values on both sides, on one, on none: `<face 1>`, `<face 2>`, `<what
+  FaceBlender.blend makes of them>`, each `<fap>=<value> …`.
+- `chain.lines`: `<frame> <line>`, 30 lines at irregular distances, up to 8 frames, some two in one frame.
+  `chain.keys`, `chain.bml` and `chain.fap`, formats as in `../face/README.md`, `-` for the ids of the model: these
+  lines over a smile (`joy`) and, a second later, `07-2`; the model begins 0.8 s before the smile and is silent before
+  the sentence is over. Java's two blenders, each with a thread and a clock of its own, tick here one after the other,
+  so that both see the same frame.

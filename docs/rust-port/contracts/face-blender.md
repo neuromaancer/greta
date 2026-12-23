@@ -61,7 +61,9 @@ The last frame of each stream, the waiting frames of face 2, the last number. No
 
 ## Observed by
 
-Nothing in `tests/golden`: `minimal-headless-activemq` has no Face Blender. To be recorded from Java by a script.
+Nothing in `tests/golden`: `minimal-headless-activemq` has no Face Blender. Recorded from Java by a script: `blend`
+(200 pairs of faces) and `chain` (a model, two requests, both blenders) of
+`rust/crates/greta-core/tests/fixtures/ways/`.
 
 ## Known bugs, and what the port does (proposed)
 
@@ -75,6 +77,17 @@ Nothing in `tests/golden`: `minimal-headless-activemq` has no Face Blender. To b
 Without MODIFF_VQ asked for, the core has no Face Blender and its face stays what the goldens say. In Java, face 2
 alone passes through as a copy, numbered now instead of 5 ahead.
 
+## Rust core: result (2026-12-23)
+
+`face/blender.rs` gives the 200 blended faces of Java exactly, and the chain with the Lip Blender frame by frame, each
+value within 1 (`tests/ways_face.rs`).
+
+Behind a Face Blender the face of a request comes with the lips of its time; without one, the Lip Blender shows it about
+4 frames ahead (`lip-blender.md`). In Java the blender is there from the start. The core has one from the first line of
+the model on: if that comes while the face of a request is moving, this face stands still for 4 frames, once, and then
+goes on.
+
 ## Open questions / unverified
 
-- The Lip Blender behind the Face Blender was not measured together; both are recorded as one chain before the port.
+- The two blenders were recorded as one chain with one clock. How far Java's own two threads drift apart in a running
+  Greta was not measured.

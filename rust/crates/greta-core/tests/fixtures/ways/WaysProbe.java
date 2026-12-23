@@ -1,7 +1,14 @@
+import greta.auxiliary.modiff_vq.MODIFF_VQFrame;
+import greta.core.animation.mpeg4.fap.FAPFrame;
+import greta.core.animation.mpeg4.fap.FAPFramePerformer;
+import greta.core.animation.mpeg4.fap.FAPType;
+import greta.core.animation.mpeg4.fap.filters.FaceBlender;
+import greta.core.animation.mpeg4.fap.filters.LipBlender;
 import greta.core.behaviorplanner.Planner;
 import greta.core.behaviorrealizer.Realizer;
 import greta.core.intentions.FMLTranslator;
 import greta.core.intentions.Intention;
+import greta.core.keyframes.face.SimpleAUPerformer;
 import greta.core.signals.BMLTranslator;
 import greta.core.signals.HeadSignal;
 import greta.core.signals.Signal;
@@ -21,21 +28,27 @@ import greta.core.util.time.TimeMarker;
 import greta.core.util.time.Timer;
 import greta.core.util.xml.XML;
 import greta.core.util.xml.XMLTree;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import javax.sound.sampled.AudioFormat;
+import javax.swing.JCheckBox;
 
 /**
  * Records what Greta's own classes do for the ways in of the MODIFF_VQ configuration, with the clock, the environment
- * and the sessions of BodyProbe. Started by record.py, from bin/; the formats are in README.md.
+ * and the sessions of BodyProbe, or those of FaceProbe. Started by record.py, from bin/; the formats are in README.md.
  *
  *   WaysProbe session LIST OUT EVERY   as BodyProbe session, but each file is an FML document, played as the turn
  *                                      manager does (TurnManagementModel.load): Planner → Realizer → body
  *   WaysProbe documents LIST OUT       the speeches that the planner hands on for each file of LIST, played so, and the
  *                                      heads, but for those that it draws itself
+ *   WaysProbe modiff LINES OUT         the faces that the module of MODIFF_VQ makes of each line of a model
+ *   WaysProbe blend OUT                pairs of faces, and what the Face Blender makes of them
+ *   WaysProbe chain LINES LIST OUT     as FaceProbe stream, with a model's lines (frame, tab, line) in the Face Blender
  */
 public class WaysProbe {
 
@@ -160,13 +173,147 @@ public class WaysProbe {
         BodyProbe.write(out, lines);
     }
 
+    /** The module of MODIFF_VQ with every box ticked, as if a model had connected: "Enable" would open the port. */
+    static MODIFF_VQFrame module(FAPFramePerformer faces) throws Exception {
+        MODIFF_VQFrame module = new MODIFF_VQFrame(FaceProbe.cm);
+        FaceProbe.field(MODIFF_VQFrame.class, "parent").set(module, new FaceProbe.Probe(FaceProbe.cm));
+        for (String box : new String[] {"perform", "selectAllAus_checkbox"}) {
+            ((JCheckBox) FaceProbe.field(MODIFF_VQFrame.class, box).get(module)).doClick();
+        }
+        SimpleAUPerformer performer = new SimpleAUPerformer(FaceProbe.cm);
+        performer.addFAPFramePerformer(faces);
+        module.addAUPerformer(performer);
+        return module;
+    }
+
+    /** One line per frame. */
+    static void modiff(List<String> lines) throws Exception {
+        final FaceProbe.Frames frames = new FaceProbe.Frames();
+        MODIFF_VQFrame module = module(new FAPFramePerformer() {
+            public void performFAPFrames(List<FAPFrame> all, ID id) {
+                for (FAPFrame frame : all) {
+                    frames.add(frame);
+                }
+            }
+
+            public void performFAPFrame(FAPFrame frame, ID id) {
+                frames.add(frame);
+            }
+        });
+        int frame = (int) (FaceProbe.clock.now * 25);
+        for (String line : lines) {
+            FaceProbe.clock.now = frame++ * 0.04 + FaceProbe.INTO_FRAME;
+            module.loadMODIFF_VQ(line);
+        }
+    }
+
+    static final int PAIRS = 200;
+
+    static List<String> blend() throws Exception {
+        FaceBlender blender = new FaceBlender(FaceProbe.cm);
+        Method blend = FaceBlender.class.getDeclaredMethod("blend", FAPFrame.class, FAPFrame.class);
+        blend.setAccessible(true);
+        Random random = new Random(20261223);
+        List<String> lines = new ArrayList<String>();
+        for (int i = 0; i < PAIRS; i++) {
+            FAPFrame first = face(random);
+            FAPFrame second = face(random);
+            lines.add(set(first) + "\t" + set(second) + "\t" + set((FAPFrame) blend.invoke(blender, first, second)));
+        }
+        return lines;
+    }
+
+    /** Half of the FAPs set, now and then none. */
+    static FAPFrame face(Random random) {
+        FAPFrame face = new FAPFrame(0);
+        boolean none = random.nextInt(20) == 0;
+        for (int fap = 1; fap < FAPType.NUMFAPS && !none; fap++) {
+            if (random.nextBoolean()) {
+                face.applyValue(fap, random.nextInt(2001) - 1000);
+            }
+        }
+        return face;
+    }
+
+    static String set(FAPFrame face) {
+        List<String> set = new ArrayList<String>();
+        for (int fap = 0; fap < FAPType.NUMFAPS; fap++) {
+            if (face.getMask(fap)) {
+                set.add(fap + "=" + face.getValue(fap));
+            }
+        }
+        return String.join(" ", set);
+    }
+
+    /** A model's lines, each at its frame, through its module into a Face Blender that the requests go into too. */
+    static class Model implements FaceProbe.Between {
+        final List<String> lines;
+        final FaceBlender blender = new FaceBlender(FaceProbe.cm);
+        final Method tick = FaceProbe.ticks(blender);
+        final MODIFF_VQFrame module = module(blender);
+        int next = 0;
+
+        Model(List<String> lines) throws Exception {
+            this.lines = lines;
+        }
+
+        public FAPFramePerformer connect(LipBlender lips) throws Exception {
+            blender.addFAPFramePerformer(lips);
+            return (FAPFramePerformer) FaceProbe.field(FaceBlender.class, "face2Receiver").get(blender);
+        }
+
+        public void tick(int frame) throws Exception {
+            for (; next < lines.size(); next++) {
+                String[] line = lines.get(next).split("\t");
+                if (Integer.parseInt(line[0]) > frame) {
+                    break;
+                }
+                module.loadMODIFF_VQ(line[1]);
+            }
+            tick.invoke(blender);
+        }
+    }
+
+    /** What FaceProbe's sessions need; false if it is none of them. */
+    static boolean faces(String[] args) throws Exception {
+        if (args[0].equals("modiff")) {
+            FaceProbe.setUp();
+            modiff(Files.readAllLines(Paths.get(args[1]), StandardCharsets.UTF_8));
+            FaceProbe.write(args[2], FaceProbe.fap);
+        } else if (args[0].equals("blend")) {
+            FaceProbe.setUp();
+            FaceProbe.write(args[1], blend());
+        } else if (args[0].equals("chain")) {
+            FaceProbe.setUp();
+            FaceProbe.stream(Files.readAllLines(Paths.get(args[2]), StandardCharsets.UTF_8),
+                    new Model(Files.readAllLines(Paths.get(args[1]), StandardCharsets.UTF_8)));
+            FaceProbe.write(args[3] + ".keys", FaceProbe.keys);
+            FaceProbe.write(args[3] + ".fap", FaceProbe.fap);
+        } else {
+            return false;
+        }
+        return true;
+    }
+
     /** A number, as long as it names no marker. */
     static double time(TimeMarker marker) {
         BodyProbe.check(marker.concretizeByReferences(), marker + ": no time of its own");
         return marker.getValue();
     }
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
+        try {
+            if (!faces(args)) {
+                bodies(args);
+            }
+            System.exit(0); // Greta's threads never stop
+        } catch (Throwable e) { // nor would they let the JVM end
+            e.printStackTrace();
+            System.exit(1);
+        }
+    }
+
+    static void bodies(String[] args) throws Exception {
         IniManager.getGlobals().setDefinition("./Configurations/Minimal/deterministic.ini");
         BodyProbe.Clock clock = new BodyProbe.Clock();
         Timer.setTimeController(clock);
@@ -179,6 +326,5 @@ public class WaysProbe {
         } else {
             BodyProbe.session(args[1], args[2], Integer.parseInt(args[3]), clock, environment, cm, new Load());
         }
-        System.exit(0); // Greta's threads never stop
     }
 }
