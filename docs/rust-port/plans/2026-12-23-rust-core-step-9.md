@@ -306,7 +306,7 @@ pub fn weighted(u: f64, weights: &[f64]) -> usize;
 // character.rs
 pub enum Language { En, Fr }                               // `Character::language`, from `CEREPROC_LANG`
 // draw.rs: decision 10; `way` changes the seed, so that no two draw alike
-impl RandomDraw { pub fn from_env_for(way: &str) -> Result<RandomDraw, String>; }
+impl RandomDraw { pub fn apart(&self, way: &str) -> RandomDraw; }   // from the seed that the output names
 ```
 - 5960 is opened before 5961, takes a client and says nothing. On 5961 the hello is `ok`, a line that contains
   `Generator started` gets no answer, every other line that is not empty gets `ok` **before** its word is played.
@@ -314,14 +314,14 @@ impl RandomDraw { pub fn from_env_for(way: &str) -> Result<RandomDraw, String>; 
 - `turnShift`: `Service::silence("TurnManagementModel-HALT")` if `Service::speaks`, else a line on the output. The files
   are sorted by name.
 
-- [ ] **Step 1:** Tests: `every_document_is_read` (3 nods, 6 and 6 to say); `words_are_drawn_by_their_weights` (the
+- [x] **Step 1:** Tests: `every_document_is_read` (3 nods, 6 and 6 to say); `words_are_drawn_by_their_weights` (the
   table of the contract for `Fr`: at the edges of each share; alike for `En`); `unknown_words_play_nothing`; with a fake
   model over sockets: `every_word_is_answered_ok` (the exchange of the contract, word for word); `a_nod_moves_the_head`
   (`shortNod` → body frames of the fixture); `a_word_is_said_over_the_rest` (`continuerBC` → sound, mode `blend`);
   `a_turn_shift_stops_her` (01 plays: `stopped`; when she is silent: nothing);
   `a_turn_shift_does_not_wait_for_a_sentence` (the voice is held up: the silence is there, the sentence comes later);
   `it_says_kill_at_the_end`.
-- [ ] **Step 2:** Implement. Commit `feat(greta-core): nods, "oui" and turn shifts without Java`, push.
+- [x] **Step 2:** Implement. Commit `feat(greta-core): nods, "oui" and turn shifts without Java`, push.
 
 ### Task 7: The counsellor
 

@@ -11,6 +11,18 @@ pub(crate) fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
 
+/// Reads the XML at `path` as text: UTF-8, or ISO-8859-1 when it says so. Errors name the file.
+pub(crate) fn read_declared(path: &Path) -> Result<String, String> {
+    let error = |why: String| format!("cannot read {}: {why}", path.display());
+    let bytes = std::fs::read(path).map_err(|e| error(e.to_string()))?;
+    let declaration = bytes.split(|byte| *byte == b'>').next().unwrap_or_default();
+    let declaration = String::from_utf8_lossy(declaration).to_lowercase();
+    if declaration.contains("iso-8859-1") {
+        return Ok(bytes.into_iter().map(char::from).collect());
+    }
+    String::from_utf8(bytes).map_err(|e| error(e.to_string()))
+}
+
 /// Reads the document at `path` with `content`; errors name the file.
 pub(crate) fn parse<T>(path: &Path, content: fn(Node) -> Result<T, String>) -> Result<T, String> {
     let text = read(path)?;

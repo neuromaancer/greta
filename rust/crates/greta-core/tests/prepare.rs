@@ -6,11 +6,12 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::{VOICE, camille, fml, tts};
+use common::{VOICE, camille, fml, repo, tts};
 use greta_bus::broker::{Broker, Listen};
 use greta_bus::client::BusClient;
 use greta_bus::messages::{BusMessage, Feedback, FeedbackKind, Topics, encode_feedback};
 use greta_bus::requests::{RequestId, cancel_request, fml_request};
+use greta_core::character::Language;
 use greta_core::draw::RandomDraw;
 use greta_core::options::Asked;
 use greta_core::prepare::Preparer;
@@ -145,7 +146,8 @@ async fn core(
     );
     let begun = Instant::now();
     let clock = move || begun.elapsed().as_millis() as f64 / 1000.0;
-    let mut ways = Ways::open(&Asked::default()).await?;
+    let (bin, draw) = (repo().join("bin"), RandomDraw::new(1));
+    let mut ways = Ways::open(&Asked::default(), &bin, Language::En, &draw).await?;
     tokio::select! {
         ended = run(&mut bus, &mut service, &mut ways, preparer, &clock) => ended.map(|never| match never {}),
         Ok(()) = stopped => Ok(()),

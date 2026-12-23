@@ -16,6 +16,13 @@ use crate::realizer::Libraries;
 use crate::spine::SpineLibrary;
 use crate::xml::read;
 
+/// The language that the ways into a conversation use, where they know more than one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Language {
+    En,
+    Fr,
+}
+
 /// What the planner, the realizer, the body and the face performers read for one character.
 #[derive(Debug, Clone)]
 pub struct Character {
@@ -27,6 +34,8 @@ pub struct Character {
     pub holds: Holds,
     pub units: AuLibrary,
     pub lips: LipModel,
+    /// French if her voice for CereProc is (`CEREPROC_LANG`), else English.
+    pub language: Language,
 }
 
 /// The default character (`Greta.ini`, `DEFAULT_CHARACTER`).
@@ -90,6 +99,9 @@ impl Character {
             hold: hold("INTERRUPTION_GESTURE_HOLD_DUR")?,
             retract: hold("INTERRUPTION_GESTURE_RETRACT_DUR")?,
         };
+        let voice = own.get("CEREPROC_LANG");
+        let voice = voice.or_else(|| default.get("CEREPROC_LANG"));
+        let french = voice.is_some_and(|voice| voice.to_lowercase().starts_with("fr"));
         let body = BodyData::load(&Files {
             skeleton: paths("IK_SKELETON")?.0,
             hand_shapes,
@@ -112,6 +124,7 @@ impl Character {
             holds,
             units: AuLibrary::load(&units, &default_units)?,
             lips: LipModel::load(&paths("LIP_DATA")?.0, &lips)?,
+            language: if french { Language::Fr } else { Language::En },
         })
     }
 }

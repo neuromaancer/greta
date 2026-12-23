@@ -64,10 +64,14 @@ async fn serve(options: Options) -> Result<Infallible, String> {
         .ancestors()
         .find(|dir| dir.join("bin/Modular.xml").is_file())
         .ok_or_else(|| format!("no Greta checkout at {} or above", folder.display()))?;
-    let character = Arc::new(Character::load(&repo.join("bin"), &options.character)?);
+    let bin = repo.join("bin");
+    let character = Arc::new(Character::load(&bin, &options.character)?);
     let draw = RandomDraw::from_env()?;
     // Before the voice, which takes longer.
-    let mut ways = Ways::open(&options.ways).await?;
+    let mut ways = Ways::open(&options.ways, &bin, character.language, &draw).await?;
+    for (way, port) in ways.ports() {
+        println!("greta-core: {way}: port {port} is open");
+    }
     let voice = Voice::from_env(repo).await?;
     let preparer = Preparer::new(character.clone(), DEFAULT_VOICE, voice.tts, Box::new(draw));
 

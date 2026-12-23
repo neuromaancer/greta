@@ -4,22 +4,32 @@
 pub mod modiff;
 pub mod net;
 pub mod openface;
+pub mod turns;
 
 use std::io::Write;
+use std::path::Path;
 
 use greta_bus::requests::Outgoing;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use crate::options::{Asked, ModiffVq};
+use crate::character::Language;
+use crate::draw::RandomDraw;
+use crate::mode::Mode;
+use crate::options::{Asked, ModiffVq, TurnManager};
 use crate::service::Service;
 use modiff::Listening;
 use net::{Port, Reach, Said};
 use openface::Relay;
+use turns::{Turn, Turns};
 
 /// Something that happened at a way in.
 #[derive(Debug)]
 pub enum Event {
     ModiffVq(Said),
+    /// A word of the turn manager.
+    Word(Said),
+    /// Where it could hear whether she speaks. It says nothing there.
+    Speaks(Said),
 }
 
 /// The ways in that are open.
@@ -28,34 +38,71 @@ pub struct Ways {
     tell: UnboundedSender<Event>,
     events: UnboundedReceiver<Event>,
     model: Option<Model>,
+    turn_manager: Option<Manager>,
     _openface: Option<Relay>,
 }
 
 /// MODIFF_VQ.
 struct Model {
-    _port: Port,
+    port: Port,
     listening: Listening,
     /// Whether a line of this connection was skipped, which is told once.
     skipped: bool,
 }
 
-const MODIFF_VQ: &str = "MODIFF_VQ";
+/// The turn manager.
+struct Manager {
+    /// The model does not start without it. As in Java, nothing is sent.
+    speaks: Port,
+    words: Port,
+    turns: Turns,
+}
+
+pub const MODIFF_VQ: &str = "MODIFF_VQ";
+/// The port for its words.
+pub const TURNS: &str = "turn manager";
+/// The port where it could hear whether she speaks.
+pub const SPEAKS: &str = "turn manager, second port";
 
 impl Ways {
-    /// Opens what is asked for, and says so on the output. An error names the way in that cannot be had.
-    pub async fn open(asked: &Asked) -> Result<Ways, String> {
+    /// Opens what is asked for. `bin` holds Greta's documents, `language` is the character's, and `draw` the seed of
+    /// this run. An error names the way in that cannot be had.
+    pub async fn open(
+        asked: &Asked,
+        bin: &Path,
+        language: Language,
+        draw: &RandomDraw,
+    ) -> Result<Ways, String> {
+        let language = asked.language.unwrap_or(language);
         let (tell, events) = unbounded_channel();
         let mut ways = Ways {
             tell,
             events,
             model: None,
+            turn_manager: None,
             _openface: None,
         };
         if let Some(ModiffVq { port, units }) = &asked.modiff_vq {
             ways.model = Some(Model {
-                _port: ways.port(MODIFF_VQ, *port, Event::ModiffVq).await?,
+                port: ways
+                    .port(MODIFF_VQ, *port, Reach::Localhost, None, Event::ModiffVq)
+                    .await?,
                 listening: Listening::new(units),
                 skipped: false,
+            });
+        }
+        if let Some(TurnManager { words, speaks }) = asked.turn_manager {
+            let turns = Turns::load(bin, language, draw.apart(TURNS))
+                .map_err(|why| format!("{TURNS}: {why}"))?;
+            // The model connects to the name of the machine, first to the second port, once to each.
+            ways.turn_manager = Some(Manager {
+                turns,
+                speaks: ways
+                    .port(SPEAKS, speaks, Reach::Machine, None, Event::Speaks)
+                    .await?,
+                words: ways
+                    .port(TURNS, words, Reach::Machine, Some(OK), Event::Word)
+                    .await?,
             });
         }
         // Last, since what is open by now is closed again when another one cannot be had.
@@ -64,14 +111,28 @@ impl Ways {
         Ok(ways)
     }
 
-    async fn port(&self, way: &str, port: u16, event: fn(Said) -> Event) -> Result<Port, String> {
+    async fn port(
+        &self,
+        way: &str,
+        port: u16,
+        reach: Reach,
+        hello: Option<&'static str>,
+        event: fn(Said) -> Event,
+    ) -> Result<Port, String> {
         let tell = self.tell.clone();
         // Nobody is left to tell when this program ends.
         let tell = move |said| drop(tell.send(event(said)));
-        let port = Port::open(port, Reach::Localhost, None, tell).await;
-        let port = port.map_err(|why| format!("{way}: {why}"))?;
-        say(way, &format!("port {} is open", port.port()));
-        Ok(port)
+        let port = Port::open(port, reach, hello, tell).await;
+        port.map_err(|why| format!("{way}: {why}"))
+    }
+
+    /// The ports that are open, each with the name of its way in.
+    pub fn ports(&self) -> Vec<(&'static str, u16)> {
+        let model = self.model.iter().map(|model| (MODIFF_VQ, &model.port));
+        let turns = self.turn_manager.iter();
+        let turns = turns.flat_map(|turns| [(SPEAKS, &turns.speaks), (TURNS, &turns.words)]);
+        let ports = model.chain(turns);
+        ports.map(|(way, port)| (way, port.port())).collect()
     }
 
     /// The next thing that happens; never, when nothing is open.
@@ -95,6 +156,12 @@ impl Ways {
                     model.handle(said, service, clock());
                 }
             }
+            Event::Word(said) => {
+                if let Some(manager) = &mut self.turn_manager {
+                    return manager.handle(said, service, clock);
+                }
+            }
+            Event::Speaks(_) => {}
         }
         Vec::new()
     }
@@ -117,6 +184,59 @@ impl Model {
             },
             Said::Left => say(MODIFF_VQ, "the connection has ended"),
         }
+    }
+}
+
+/// What the model waits for after each word.
+const OK: &str = "ok\r\n";
+
+impl Manager {
+    fn handle(
+        &mut self,
+        said: Said,
+        service: &mut Service,
+        clock: &dyn Fn() -> f64,
+    ) -> Vec<Outgoing> {
+        match said {
+            Said::Came => say(TURNS, "connected"),
+            Said::Left => say(TURNS, "the connection has ended"),
+            // Once, before its words. It does not wait for an answer, and would take it for that to its first word.
+            Said::Line(line) if line.contains("Generator started") => {}
+            Said::Line(line) => return self.word(line.trim(), service, clock),
+        }
+        Vec::new()
+    }
+
+    fn word(
+        &mut self,
+        word: &str,
+        service: &mut Service,
+        clock: &dyn Fn() -> f64,
+    ) -> Vec<Outgoing> {
+        if word.is_empty() {
+            return Vec::new();
+        }
+        self.words.send(OK.as_bytes());
+        match self.turns.word(word) {
+            Turn::Nothing => {}
+            Turn::Nod { name, heads } => return service.play_now(&name, &heads, clock),
+            Turn::Say { name, intentions } => service.submit(&name, Mode::Blend, intentions),
+            Turn::Silence if service.speaks(clock()) => {
+                return service.silence("TurnManagementModel-HALT", clock);
+            }
+            Turn::Silence => say(TURNS, "a turn shift, but she does not speak"),
+            Turn::Unknown => {
+                let word: String = word.chars().take(40).collect();
+                say(TURNS, &format!("not a word of this model: {word:?}"));
+            }
+        }
+        Vec::new()
+    }
+}
+
+impl Drop for Manager {
+    fn drop(&mut self) {
+        self.words.send(b"kill\r\n");
     }
 }
 

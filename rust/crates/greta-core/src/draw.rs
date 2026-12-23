@@ -75,6 +75,14 @@ impl RandomDraw {
         Ok(RandomDraw::new(seed))
     }
 
+    /// A source of its own for `way`, that the same seed repeats too. To be taken before the first draw.
+    pub fn apart(&self, way: &str) -> RandomDraw {
+        // FNV-1a, which is the same on every machine.
+        let mix = |hash: u64, byte: u8| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3);
+        let way = way.bytes().fold(0xCBF2_9CE4_8422_2325, mix);
+        RandomDraw::new(self.state ^ way)
+    }
+
     pub fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.state;
@@ -218,5 +226,20 @@ impl Draw for ReplayDraw {
             Some(index) => Some(index),
             None => panic!("ReplayDraw: signal {signal} has no shape {told}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_way_in_draws_for_itself() {
+        let first = |draw: &RandomDraw, way: &str| draw.apart(way).next_u64();
+        let (one, other) = (RandomDraw::new(1), RandomDraw::new(2));
+        assert_eq!(first(&one, "a"), first(&one, "a"));
+        assert_ne!(first(&one, "a"), first(&one, "b"));
+        assert_ne!(first(&one, "a"), first(&other, "a"));
+        assert_ne!(first(&one, "a"), one.clone().next_u64());
     }
 }

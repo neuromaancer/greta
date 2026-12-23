@@ -86,6 +86,18 @@ Counters for the window. One draw per backchannel; the Planner's own draws. File
 Nothing in `tests/golden`. The documents: recorded by Greta's own classes (`fml-with-bml.md`). The exchange: a fake
 model in the tests.
 
+## Rust core: result (2026-12-23)
+
+`ways/turns.rs` knows what goes with a word, `ways/mod.rs` does it (`tests/ways_turns.rs`, `tests/program.rs`). The nods
+give the frames of Java, ±1 unit. The bugs are fixed or kept as the table below proposes.
+
+- A nod and the silence of a `turnShift` do not wait for a sentence that is being made; a "oui" does.
+- `kill` is sent once, when the core ends. It does not end `RealTimeGreta.py`, which only stops sending (`P:1226-1228`).
+- French is what the character's `CEREPROC_LANG` says, or `--language`. The draws come from the seed of the run, so
+  that `GRETA_CORE_SEED` repeats them.
+- A document that cannot be used ends the core at its start, with the file's name; Java goes on without it.
+- **Unverified**: the exchange with the model itself, whose file is not in the repository.
+
 ## Known bugs, and what the port does (proposed)
 
 | # | Bug (read in the code) | The port |

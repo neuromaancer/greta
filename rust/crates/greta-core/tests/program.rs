@@ -217,6 +217,49 @@ async fn a_model_moves_the_face() {
         .await;
 }
 
+/// The model of the turn manager connects to the name of the machine, twice, and waits for each answer.
+#[tokio::test]
+async fn a_word_of_the_turn_manager_makes_her_nod() {
+    let mut core = start_with(&[RECORDED], &["--turn-manager=0,0"]).await;
+    let topics = Topics::default();
+    let mut client = BusClient::connect(&core.address, topics.clone(), &[topics.bap])
+        .await
+        .unwrap();
+    let speaks = ("127.0.0.1", core.port("turn manager, second port"));
+    let _speaks = TcpStream::connect(speaks).await.unwrap();
+    let words = ("127.0.0.1", core.port("turn manager"));
+    let mut model = BufReader::new(TcpStream::connect(words).await.unwrap()).lines();
+    let mut answers = Vec::new();
+    for line in [
+        "[RealTimeGreta] Generator started\r\nnothing\r\n",
+        "shortNod\r\n",
+    ] {
+        answers.push(model.next_line().await.unwrap().unwrap());
+        model.get_mut().write_all(line.as_bytes()).await.unwrap();
+    }
+    answers.push(model.next_line().await.unwrap().unwrap());
+    assert_eq!(answers, ["ok", "ok", "ok"]);
+    core.says("greta-core: turn manager: connected").await;
+    let nod = async {
+        loop {
+            let message = client.next().await.expect("closed").unwrap();
+            if let BusMessage::Bap { request_id, .. } = message {
+                return request_id;
+            }
+        }
+    };
+    let id = timeout(PATIENCE, nod).await.expect("no nod");
+    assert_eq!(id, "woz-nod-short-0");
+    #[cfg(unix)]
+    {
+        let pid = core.child.id().unwrap().to_string();
+        let kill = Command::new("kill").args(["-TERM", &pid]).status().await;
+        assert!(kill.unwrap().success());
+        let last = timeout(PATIENCE, model.next_line()).await.expect("no end");
+        assert_eq!(last.unwrap().as_deref(), Some("kill"));
+    }
+}
+
 /// From OpenFace to a model, through the program.
 #[tokio::test]
 async fn openface_reaches_a_model() {

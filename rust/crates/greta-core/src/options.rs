@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use greta_bus::broker::Listen;
 
+use crate::character::Language;
 use crate::ways::modiff::UNITS;
 
 /// Camille, as `Configurations/Minimal/deterministic.ini` sets her.
@@ -27,7 +28,11 @@ The ways in, each off unless it is asked for:
   --openface[=localhost:5000]
                       what OpenFace sees, for the models that listen
       --pass-on <host:port>
-                      where such a model waits for it, once for each of them (default: localhost:5963)";
+                      where such a model waits for it, once for each of them (default: localhost:5963)
+  --turn-manager[=5961,5960]
+                      nods, \"oui\" and turn shifts: the model Sam VAP connects to these two ports
+      --language EN|FR
+                      how the word is chosen (default: the language of the character's voice)";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
@@ -45,6 +50,9 @@ pub struct Options {
 pub struct Asked {
     pub modiff_vq: Option<ModiffVq>,
     pub openface: Option<OpenFace>,
+    pub turn_manager: Option<TurnManager>,
+    /// Else that of the character.
+    pub language: Option<Language>,
 }
 
 /// The listening face of MODIFF_VQ.
@@ -70,6 +78,15 @@ pub enum Place {
 pub struct OpenFace {
     pub from: String,
     pub to: Vec<String>,
+}
+
+/// The ports that Sam VAP connects to; 0 for any free one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnManager {
+    /// For its words.
+    pub words: u16,
+    /// Where it could hear whether she speaks.
+    pub speaks: u16,
 }
 
 impl Options {
@@ -103,6 +120,14 @@ impl Options {
                 }
                 "--shadow" => shadow = true,
                 "--host" => host = Some(value()?),
+                "--language" => {
+                    let text = value()?;
+                    options.ways.language = Some(match text.to_uppercase().as_str() {
+                        "EN" => Language::En,
+                        "FR" => Language::Fr,
+                        _ => return Err(bad(&text)),
+                    });
+                }
                 "--units" => units = Some(read_units(&value()?)?),
                 "--pass-on" => {
                     let text = value()?;
@@ -122,6 +147,11 @@ impl Options {
                         "--openface" => {
                             let from = read_place(place.unwrap_or("localhost:5000"));
                             openface = Some(from.ok_or_else(bad)?);
+                        }
+                        "--turn-manager" => {
+                            let ports = read_two_ports(place.unwrap_or("5961,5960"));
+                            let (words, speaks) = ports.ok_or_else(bad)?;
+                            options.ways.turn_manager = Some(TurnManager { words, speaks });
                         }
                         _ => return Err(format!("unknown argument {arg:?}")),
                     }
@@ -143,9 +173,13 @@ impl Options {
             (None, None) => None,
         };
         let asked = &options.ways;
+        if asked.language.is_some() && asked.turn_manager.is_none() {
+            return Err("--language goes with --turn-manager".into());
+        }
         for (way, asked) in [
             ("--modiff-vq", asked.modiff_vq.is_some()),
             ("--openface", asked.openface.is_some()),
+            ("--turn-manager", asked.turn_manager.is_some()),
         ] {
             if shadow && asked {
                 return Err(format!("{way} does not go with --shadow"));
@@ -170,6 +204,11 @@ fn read_place(text: &str) -> Option<String> {
     let (host, port) = text.rsplit_once(':')?;
     let port: u16 = port.parse().ok()?;
     (!host.is_empty() && port != 0).then(|| text.to_string())
+}
+
+fn read_two_ports(text: &str) -> Option<(u16, u16)> {
+    let (one, other) = text.split_once(',')?;
+    Some((one.parse().ok()?, other.parse().ok()?))
 }
 
 /// Action units of MODIFF_VQ, with commas.
@@ -265,6 +304,22 @@ mod tests {
     }
 
     #[test]
+    fn the_turn_manager_has_two_ports() {
+        let turns = |args: &[&str]| read(args).unwrap().ways;
+        let expected = |words, speaks| Some(TurnManager { words, speaks });
+        let javas = turns(&["--turn-manager"]);
+        assert_eq!(
+            (javas.turn_manager, javas.language),
+            (expected(5961, 5960), None)
+        );
+        let french = turns(&["--language", "FR", "--turn-manager=7001,7000"]);
+        assert_eq!(french.turn_manager, expected(7001, 7000));
+        assert_eq!(french.language, Some(Language::Fr));
+        let english = turns(&["--turn-manager=0,0", "--language", "en"]);
+        assert_eq!(english.language, Some(Language::En));
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         for (args, why) in [
             (&["--port", "x"][..], "\"x\""),
@@ -288,6 +343,14 @@ mod tests {
             (&["--openface=a:0"], "\"--openface=a:0\""),
             (&["--openface", "--pass-on", ":1"], "\":1\""),
             (&["--pass-on", "a:1"], "--pass-on goes with --openface"),
+            (&["--turn-manager=1"], "\"--turn-manager=1\""),
+            (&["--turn-manager=1,2,3"], "\"--turn-manager=1,2,3\""),
+            (&["--turn-manager", "--language", "DE"], "\"DE\""),
+            (&["--language", "FR"], "--language goes with --turn-manager"),
+            (
+                &["--shadow", "--turn-manager"],
+                "--turn-manager does not go with --shadow",
+            ),
             (
                 &["--shadow", "--modiff-vq"],
                 "--modiff-vq does not go with --shadow",
