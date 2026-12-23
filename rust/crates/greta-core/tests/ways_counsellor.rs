@@ -180,8 +180,36 @@ fn every_meaning_is_in_the_lexicon() {
 fn a_sentence_has_the_act_of_its_turn() {
     let mut counsellor = with_acts();
     assert_eq!(counsellor.read("ACT:Give Solution"), Answer::Nothing);
-    for line in ["START:Un.", "Deux ?", "Trois."] {
+    for line in ["START:Un.", "Deux.", "Trois."] {
         assert_eq!(meant(&mut counsellor, line), Some(SUGGEST), "{line:?}");
+    }
+}
+
+/// The act is chosen before the turn is written: "I understand. What would you change first?" is one act of sympathy.
+#[test]
+fn a_question_is_a_question_whatever_the_act_of_its_turn() {
+    let own = ["Ask about current Emotions", "Greeting or Closing"];
+    for &(act, of_turn) in ACTS.iter().filter(|(act, _)| !own.contains(act)) {
+        let mut counsellor = with_acts();
+        assert_eq!(counsellor.read(&format!("ACT:{act}")), Answer::Nothing);
+        assert_eq!(meant(&mut counsellor, "Et vous ?"), Some(PROPOSE), "{act}");
+        if let Some(of_turn) = of_turn {
+            assert_eq!(meant(&mut counsellor, "Oui."), Some(of_turn), "{act}");
+        }
+    }
+}
+
+/// This act is itself a question, and has a movement of its own.
+#[test]
+fn a_question_about_emotions_keeps_its_act() {
+    let mut counsellor = with_acts();
+    assert_eq!(
+        counsellor.read("ACT:Ask about current Emotions"),
+        Answer::Nothing
+    );
+    for line in ["START:Comment vous sentez-vous ?", "Dites-moi."] {
+        let interest = Some(("backchannel", "interest"));
+        assert_eq!(meant(&mut counsellor, line), interest, "{line:?}");
     }
 }
 

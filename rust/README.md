@@ -176,10 +176,11 @@ come back. For Lena, as in that configuration: `--character Common/Data/characte
   the language of those that talk.
 - `--dialogue-acts` lets what a sentence is for show in her hands, her face and her head. The script tells the dialogue
   act that it has chosen for the answer (only with `--condition RL`), and `src/ways/acts.rs` of `greta-core` says which
-  intention of the lexicon that is. Where a turn says several things, and always with `--condition Baseline`, the text
-  decides: a question opens the hands, and one statement in three gets a gesture. **In an experiment, use the same
-  setting for every condition**, or her movements differ along with her words. With the option they still differ a
-  little, since only `RL` has acts: only there does she look concerned or pleased, for example.
+  intention of the lexicon that is. A question opens the hands whatever the act is, except in the first sentence of a
+  greeting and when she asks about emotions. Where a turn says several things, and always with `--condition Baseline`,
+  the text decides on statements too: one in three gets a gesture. **In an experiment, use the same setting for every
+  condition**, or her movements differ along with her words. With the option they still differ a little, since only `RL`
+  has acts: only there does she look concerned or pleased, for example.
 - The buttons of the Java windows are texts on the topic `greta.input.conversation`: `start`, `stop`,
   `send <what the user says>`, `listen`, `stop listening`. `--listen-automatically` listens at once, and again after each
   answer. To send one, and to see in numbers what comes on the topics:

@@ -1,6 +1,6 @@
 //! The counsellor: what a script is asked, and what its lines mean (`MICounselorRL.java`).
 
-use super::acts::{ACTS, GREET, Meant, of_text};
+use super::acts::{ACTS, GREET, Meant, of_sentence};
 use crate::character::Language;
 use crate::draw::RandomDraw;
 
@@ -174,7 +174,7 @@ impl Counsellor {
         if act == Some(GREET) {
             (self.act, self.greeted) = (None, true);
         }
-        act.or_else(|| of_text(text, draw))
+        of_sentence(act, text, draw)
     }
 
     /// The script has ended, or its answer: none is being written any more. Whether there was one.
