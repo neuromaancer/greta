@@ -108,8 +108,9 @@ const SPEAK: &str = concat!(
 /// JDK 8 serializer writes after the XML declaration (a line break, then `<speak>`, attributes in alphabetical
 /// order), every part but the implicit start marker, the `end` marker included. Text is written with `<` and `>`
 /// turned into `#!` and `!#` and `&` escaped; then `#!` and `!#` become `<` and `>` in the whole document, so
-/// brackets in the text reach the TTS as markup. Rate and pitch are AzureTTS's fixed 0.0. A pitch accent is an
-/// `<emphasis>` around what follows, up to the next accent or the marker that ends it, itself outside.
+/// brackets in the text reach the TTS as markup. A character beyond U+FFFF, such as an emoji, is written as its number.
+/// Rate and pitch are AzureTTS's fixed 0.0. A pitch accent is an `<emphasis>` around what follows, up to the next
+/// accent or the marker that ends it, itself outside.
 pub fn ssml_of(speech: &Speech) -> String {
     let mut ssml = String::from("\n");
     ssml.push_str(SPEAK);
@@ -147,7 +148,15 @@ pub fn ssml_of(speech: &Speech) -> String {
         close_emphasis(&mut ssml, content);
     }
     ssml.push_str("</prosody></speak>");
-    ssml.replace("#!", "<").replace("!#", ">")
+    let ssml = ssml.replace("#!", "<").replace("!#", ">");
+    let mut written = String::with_capacity(ssml.len());
+    for c in ssml.chars() {
+        match c {
+            '\u{10000}'.. => written.push_str(&format!("&#x{:x};", u32::from(c))),
+            _ => written.push(c),
+        }
+    }
+    written
 }
 
 /// An element without content is written `<emphasis …/>`.

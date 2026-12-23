@@ -79,12 +79,11 @@ fn ssml_matches_java_traffic() {
 #[test]
 fn ssml_escapes_like_java() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ssml");
-    let speech =
-        speeches_of_xml(&std::fs::read_to_string(dir.join("special.xml")).unwrap()).remove(0);
-    assert_eq!(
-        ssml_of(&speech),
-        std::fs::read_to_string(dir.join("special.ssml")).unwrap()
-    );
+    for name in ["special", "emoji"] {
+        let read = |kind| std::fs::read_to_string(dir.join(name).with_extension(kind)).unwrap();
+        let speech = speeches_of_xml(&read("xml")).remove(0);
+        assert_eq!(ssml_of(&speech), read("ssml"));
+    }
 }
 
 /// Pitch accents: the SSML of every speech of `accents.xml`, one after the other, as Greta's own classes write it.

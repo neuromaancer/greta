@@ -39,9 +39,10 @@ Temporizer schedules a speech (`Speech.schedule` → `cm.getTTS().setSpeech` and
   then `<prosody pitch="0.0%" rate="0.0%">` (attributes in alphabetical order; rate and pitch are fixed at 0.0);
   every speech part except the start marker, the `end` marker included (`<mark name="end"/>`); a boundary is
   `<break time="(int)(duration·1000)ms"/>`. Text goes in with `<`, `>` turned into `#!`, `!#`; `&` is escaped,
-  quotes are not; then `#!`, `!#` become `<`, `>` in the whole document, so brackets in the text reach the TTS as
-  markup. Checked with Greta's own classes (`rust/crates/greta-core/tests/fixtures/ssml/`) and against the 17
-  requests of a recorded run (`rust/crates/greta-tts/tests/fixtures/requests.bin`).
+  quotes are not; a character beyond U+FFFF (an emoji) is written as its number, `&#x1f600;`, in names too; then
+  `#!`, `!#` become `<`, `>` in the whole document, so brackets in the text reach the TTS as markup. Checked with
+  Greta's own classes (`rust/crates/greta-core/tests/fixtures/ssml/`) and against the 17 requests of a recorded run
+  (`rust/crates/greta-tts/tests/fixtures/requests.bin`).
 - **Timing** (`:266-271`, `:340-368`, `trimUnprocessedEventsBuffer` `:554-648`): start = its value or 0, end = start;
   bookmark names are ignored; the bookmarks, sorted by time with one more added at the audio's duration, set the
   markers `[start, tm…, end]` by position after `start`; extra bookmarks are dropped; end is its own bookmark or else

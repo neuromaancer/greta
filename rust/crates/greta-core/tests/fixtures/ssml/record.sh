@@ -1,6 +1,6 @@
 #!/bin/sh
-# Records special.ssml, accents.ssml and accents.tsv from special.xml and accents.xml with Greta's own classes: JDK 8
-# in JAVA_HOME and the compiled jars (ant -f build-all.xml). Never edit the recorded files by hand.
+# Records special.ssml, emoji.ssml, accents.ssml and accents.tsv from the .xml files of these names with Greta's own
+# classes: JDK 8 in JAVA_HOME and the compiled jars (ant -f build-all.xml). Never edit the recorded files by hand.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../../../.." && pwd)
@@ -12,5 +12,6 @@ trap 'rm -rf "$classes"' EXIT
 cd "$repo/bin" # Greta.ini is read from the working directory
 run() { "$java_home/bin/java" -Djava.awt.headless=true -cp "$classes:$jars" "$@"; }
 run SsmlProbe "$here/special.xml" "$here/special.ssml"
+run SsmlProbe "$here/emoji.xml" "$here/emoji.ssml"
 run SsmlProbe "$here/accents.xml" "$here/accents.ssml"
 run IntentionProbe "$here/accents.xml" "$here/accents.tsv"
