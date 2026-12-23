@@ -2,6 +2,7 @@
 //! recorded loopback BML.
 #![allow(dead_code)] // each test binary uses its own part
 
+pub mod bench;
 pub mod body;
 pub mod face;
 pub mod files;
