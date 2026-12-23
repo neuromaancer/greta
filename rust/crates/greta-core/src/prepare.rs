@@ -6,6 +6,7 @@ use greta_tts::worker::Synthesizer;
 
 use crate::character::Character;
 use crate::draw::Draw;
+use crate::early::{Early, Guess};
 use crate::fml::Intention;
 use crate::planner::plan;
 use crate::signals::Signal;
@@ -31,6 +32,23 @@ impl Preparer {
             tts,
             draw,
         }
+    }
+
+    /// What of a request can begin before [`Preparer::prepare`] has its voice; it changes nothing for that. Nothing if the
+    /// request cannot be played: `prepare` tells why.
+    pub fn foresee(&self, intentions: &[Intention]) -> Early {
+        let (character, intentions) = (&self.character, intentions.to_vec());
+        let mut draw = self.draw.copied();
+        let signals = plan(
+            intentions,
+            character,
+            &self.voice,
+            &mut Guess,
+            draw.as_mut(),
+        );
+        signals.map_or(Early::default(), |signals| {
+            Early::of(&signals, &character.libraries)
+        })
     }
 
     /// The signals of a request, or why it cannot be played.

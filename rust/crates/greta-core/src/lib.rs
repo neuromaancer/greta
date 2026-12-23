@@ -7,6 +7,7 @@ pub mod body;
 pub mod callbacks;
 pub mod character;
 pub mod draw;
+pub mod early;
 pub mod expressivity;
 pub mod face;
 pub mod fml;

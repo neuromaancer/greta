@@ -25,6 +25,8 @@ pub trait Draw {
     /// Which shape of `item` signal `signal` gets, given the largest free hole of its modality (`:282`): an index
     /// into `item.shapes`, or `None` (the signal is then dropped).
     fn shape(&mut self, signal: &str, item: &SignalItem, max_hole: f64) -> Option<usize>;
+    /// Another one that will draw the same from here on.
+    fn copied(&self) -> Box<dyn Draw + Send>;
 }
 
 /// `Math.random() <= oac` (`MultimodalSignalSelector.java:157`).
@@ -128,6 +130,10 @@ impl Draw for RandomDraw {
     fn shape(&mut self, _signal: &str, item: &SignalItem, max_hole: f64) -> Option<usize> {
         shape_at(self.next_uniform(), item, max_hole)
     }
+
+    fn copied(&self) -> Box<dyn Draw + Send> {
+        Box::new(self.clone())
+    }
 }
 
 /// For the fixture tests: told the shape of each signal a Java run produced, by signal id (`<intention>_<position>`,
@@ -226,6 +232,10 @@ impl Draw for ReplayDraw {
             Some(index) => Some(index),
             None => panic!("ReplayDraw: signal {signal} has no shape {told}"),
         }
+    }
+
+    fn copied(&self) -> Box<dyn Draw + Send> {
+        Box::new(self.clone())
     }
 }
 
