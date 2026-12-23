@@ -349,6 +349,27 @@ func test_a_new_hello_ends_all() -> void:
 
 #region The window
 
+## A connection over which a frame of right now comes, after this program was held up while it asked.
+class HeldUp extends Link:
+	func poll(_now: float) -> Array[Dictionary]:
+		OS.delay_msec(200)
+		var frame := floori(Time.get_ticks_usec() / 1e6 / Track.FRAME)
+		return [{kind = "pose", half = 0, frame = frame, bones = {}}]
+
+
+func test_held_up_the_clock_does_not_jump_ahead() -> void:
+	var window: Node = preload("res://main.tscn").instantiate()
+	root.add_child(window)
+	window.set_process(false)
+	window._link = HeldUp.new(0)
+	window._process(0.0)
+	var now := Time.get_ticks_usec() / 1e6
+	var ahead: float = window._clock.time(now) + Clock.BEHIND - now
+	if ahead > 0.0:
+		_fail("%.3f s ahead of her" % ahead)
+	window.free()
+
+
 func press(key: Key) -> void:
 	var event := InputEventKey.new()
 	event.keycode = key

@@ -49,8 +49,11 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _picture >= 0:
 		_save()
+	var messages := _link.poll(Time.get_ticks_usec() / 1e6)
+	# Not before: were this program held up in between, what came meanwhile would seem to have been faster than it was,
+	# and the clock would jump ahead.
 	var now := Time.get_ticks_usec() / 1e6
-	for message in _link.poll(now):
+	for message in messages:
 		_handle(message, now)
 	var time := _clock.time(now) if _clock.runs() else -INF
 	_voice.update(time)
