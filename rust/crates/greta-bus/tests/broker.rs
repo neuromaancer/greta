@@ -351,3 +351,71 @@ fn dropping_it_ends_the_connections() {
     }
     assert!(TcpStream::connect(address).is_err());
 }
+
+/// A server that is slow to subscribe: the client waits for it, and keeps what comes in the meantime.
+#[tokio::test(flavor = "multi_thread")]
+async fn connecting_waits_for_the_subscriptions() {
+    const SLOW: Duration = Duration::from_millis(300);
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = server.local_addr().unwrap().to_string();
+    let server = std::thread::spawn(move || {
+        let mut client = Raw(BufReader::new(server.accept().unwrap().0));
+        client.next().unwrap();
+        client.write(b"CONNECTED\nversion:1.2\n\n\0");
+        let mut receipts = Vec::new();
+        for _ in 0..2 {
+            let (head, _) = client.next().unwrap();
+            let receipt = head.lines().find_map(|line| line.strip_prefix("receipt:"));
+            receipts.extend(receipt.map(str::to_string));
+        }
+        let cancel = Topics::default().cancel;
+        client.write(
+            format!(
+                "MESSAGE\nsubscription:s1\nmessage-id:1\ndestination:/topic/{cancel}\n\nearly\0"
+            )
+            .as_bytes(),
+        );
+        std::thread::sleep(SLOW);
+        for receipt in receipts {
+            client.write(format!("RECEIPT\nreceipt-id:{receipt}\n\n\0").as_bytes());
+        }
+        client
+    });
+    let topics = Topics::default();
+    let asked = std::time::Instant::now();
+    let subscribe = [topics.fml.clone(), topics.cancel.clone()];
+    let mut client = BusClient::connect(&address, topics, &subscribe)
+        .await
+        .unwrap();
+    assert!(asked.elapsed() >= SLOW, "{:?}", asked.elapsed());
+    let early = BusMessage::Cancel {
+        request_id: "early".into(),
+    };
+    assert_eq!(client.next().await.unwrap().unwrap(), early);
+    drop(server.join().unwrap());
+}
+
+/// A server that ends the connection, or refuses the subscription, instead of answering.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_subscription_is_an_error() {
+    for (answer, expected) in [
+        ("ERROR\nmessage:no such topic\n\n\0", "no such topic"),
+        ("", "closed"),
+    ] {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap().to_string();
+        let server = std::thread::spawn(move || {
+            let mut client = Raw(BufReader::new(server.accept().unwrap().0));
+            client.next().unwrap();
+            client.write(b"CONNECTED\nversion:1.2\n\n\0");
+            client.next().unwrap();
+            client.write(answer.as_bytes());
+        });
+        let topics = Topics::default();
+        let subscribe = [topics.fml.clone()];
+        let connected = BusClient::connect(&address, topics, &subscribe).await;
+        let why = connected.err().expect("it connected").to_string();
+        assert!(why.contains(expected), "{why}");
+        server.join().unwrap();
+    }
+}

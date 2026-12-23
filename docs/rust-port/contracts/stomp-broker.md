@@ -20,7 +20,7 @@ audio and feedback to others, and every subscriber of a topic gets each message.
 | Client | Protocol | What it needs |
 |---|---|---|
 | Python client (`clients/python/greta_client/client.py:96-114`, `stomp.py` 9.0.0), so also `tests/` and the measuring scripts | STOMP 1.1. Seen on the wire: `STOMP` with `accept-version:1.1` and no `host`; `SUBSCRIBE` with `ack:auto`, `id` 0 to 3 and no receipt; `SEND` without `content-length`; `DISCONNECT` with a `receipt` | 4 topics to read, 2 to write |
-| `greta-bus`, so `greta-core`, `greta-capture` and `greta-launcher --wait` (`rust/crates/greta-bus/src/client.rs:45-64`, `async-stomp` 0.7.0) | STOMP 1.2. Seen on the wire: `CONNECT` with `accept-version:1.2`, `host:localhost`; `SUBSCRIBE` with `id` and no `ack`; `content-length` on audio only | the same topics |
+| `greta-bus`, so `greta-core`, `greta-capture` and `greta-launcher --wait` (`rust/crates/greta-bus/src/client.rs:48-100`, `async-stomp` 0.7.0) | STOMP 1.2. Seen on the wire: `CONNECT` with `accept-version:1.2`, `host:localhost`; `SUBSCRIBE` with `id` and no `ack`, and since 2026-12-23 a `receipt`, for which it waits before it counts as connected; `content-length` on audio only | the same topics |
 | Renderer (step 5, not written) | none: through a WebSocket bridge in `greta-bus` (plan §4, "Renderer") | |
 | Greta's Java modules | OpenWire, port 61616 | only next to a Java Greta, which brings its own broker |
 | Furhat application (`bin/Common/Data/GretaMimic/src/main/kotlin/furhatos/app/gretamimic/activemq/test_au_receiv.kt:6`) | OpenWire, port 61616 | outside the headless core (plan Q15) |
@@ -171,3 +171,11 @@ Everything else is the same: all messages with their headers, receipts, order, s
 
 ActiveMQ on Windows and Linux (C2 is from macOS); the limit where ActiveMQ stops keeping messages for a stalled client;
 clients written outside this repository.
+
+## Found later: a command right after "ready" could be lost (2026-12-23)
+
+`greta-core` said that it was ready once it had sent its `SUBSCRIBE`s, not once the broker had done them. K8 stores
+nothing, so what another client sent in between was lost. It showed in CI on Linux, in three tests that send a command
+at once (run 51219099141); on macOS it never did. `BusClient::connect` now asks for a `receipt` for each subscription
+and returns when it has them all (K7; ActiveMQ gives them too, `../data/broker-activemq-2026-12-22.tsv`). What comes in
+the meantime is kept. Test: `connecting_waits_for_the_subscriptions` in `greta-bus/tests/broker.rs`.
