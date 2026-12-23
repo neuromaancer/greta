@@ -7,3 +7,4 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+greta-core = { path = "../greta-core" }
