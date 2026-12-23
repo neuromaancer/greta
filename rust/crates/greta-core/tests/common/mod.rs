@@ -6,6 +6,7 @@ pub mod bench;
 pub mod body;
 pub mod face;
 pub mod files;
+pub mod made_up;
 
 use std::path::PathBuf;
 use std::sync::LazyLock;
