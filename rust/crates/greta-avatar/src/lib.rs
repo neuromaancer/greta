@@ -6,3 +6,5 @@ pub mod figure;
 pub mod glb;
 pub mod ogre;
 pub mod options;
+pub mod outbox;
+pub mod wire;

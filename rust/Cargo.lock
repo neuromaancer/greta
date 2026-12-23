@@ -381,8 +381,10 @@ dependencies = [
 name = "greta-avatar"
 version = "0.0.0"
 dependencies = [
+ "bytes",
  "greta-core",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
