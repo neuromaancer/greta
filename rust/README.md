@@ -184,6 +184,17 @@ come back. For Lena, as in that configuration: `--character Common/Data/characte
   not move there. **In an experiment, use the same setting for every condition**, or her movements differ along with her
   words. With the option they still differ a little, since only `RL` has acts: only there does she look concerned or
   pleased, for example.
+- `--begin-early`, with `--dialogue-acts`, lets her begin an answer before its voice is there. **The voice does not come
+  earlier**; she only stands still for a shorter time. Her eyes go aside for 2.3 s as soon as the act is known, as
+  people's do at 73 % of the starts of what they say (Andrist, Mutlu, Gleicher 2013); for four acts, such as Empathic
+  Reaction and Greeting or Closing, they stay on the user (`FACING` in `src/ways/acts.rs`, a judgement). When the first
+  sentence is written, its first gesture and its first face begin, if they are due within its first second: the hands
+  wait in the gesture's first pose until the voice is there, 3 s at most. Measured with 13 French sentences and 4 seeds,
+  the act 0.63 s and the text 1.00 s after the question, and recordings that came as late as Azure's voice did:
+  something moved before the voice in 42 of 52 answers, the eyes in 26 and the hands or the face in 26; without the
+  option in none. The first movement came 0.87 s after the question instead of 1.89 s (medians), the voice after 1.87 s
+  either way. **In an experiment, use the same setting for every condition**: with `--condition Baseline` there is no
+  act, so her eyes stay where they are.
 - The buttons of the Java windows are texts on the topic `greta.input.conversation`: `start`, `stop`,
   `send <what the user says>`, `listen`, `stop listening`. `--listen-automatically` listens at once, and again after each
   answer. To send one, and to see in numbers what comes on the topics:
@@ -216,6 +227,8 @@ Known bugs of Java that are visible in the frames are kept, and a comment in the
   here only the sentences after the first one have that pause.
 - **With `--dialogue-acts`, what the counsellor says has a meaning for the planner.** In Java a sentence of an answer is
   speech and a boundary, and nothing in it moves her hands. Without the option it is the same here.
+- **With `--begin-early`, her eyes, hands and face begin an answer before its voice.** In Java, and here without the
+  option, nothing moves until the whole first sentence has a voice.
 - **The broker** (`crates/greta-bus/src/broker/`) does for STOMP 1.1 and 1.2 clients what ActiveMQ did, but listens on this
   computer only, refuses to start on a busy port, ends the connection after every `ERROR`, cuts off a client for which
   more than 64 MiB wait, does not send heart-beats, and refuses queues, wildcards, transactions and `ack` other than
@@ -236,8 +249,9 @@ the clock has just passed it; the Python client takes `dead` as the end of a req
 - Azure through the worker that `greta-core` starts, on Windows and Linux. On macOS it spoke 13 French sentences.
 - MODIFF_VQ with the real programs: OpenFace, `RealTimePipeVQ.py`, Sam VAP, the counsellor and DeepGram. Programs that
   stand in for them were used instead.
-- `--dialogue-acts` with the counsellor's real script. It was seen in the window with a program that stands in for it,
-  one sentence for each act.
+- `--dialogue-acts` and `--begin-early` with the counsellor's real script. They were seen in the window with a program
+  that stands in for it, one sentence for each act; the times of the script were those of a local model (Qwen2.5 3B), not
+  of the service that it uses. Whether people find her more natural with `--begin-early` was not tested.
 - The window on Windows, and on Linux with a screen. It was seen on macOS; the CI runs it on Linux without one.
 - The frame-by-frame comparison with a running Java Greta on Windows and Linux. It was done on macOS; the reference tests
   run on all three.
