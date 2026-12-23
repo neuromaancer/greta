@@ -2,15 +2,18 @@
 
 mod common;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use common::files::as_sent;
 use common::made_up::MadeUp;
 use common::{VOICE, camille, fake_script, fml, repo};
 use greta_bus::client::BusClient;
-use greta_bus::messages::{BusMessage, FeedbackKind, Topics};
+use greta_bus::messages::{Audio, BusMessage, FeedbackKind, Topics};
 use greta_bus::requests::{RequestId, conversation_request, fml_request};
+use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
 use greta_core::fml::{Intention, parse, sentence};
 use greta_core::planner::plan;
@@ -41,8 +44,7 @@ fn program(environment: &[(&str, &str)]) -> Command {
 
 /// A program that runs, and what it said when it was ready.
 struct Core {
-    /// Ends when this is dropped; only the tests of signals do more with it.
-    #[cfg_attr(not(unix), expect(dead_code))]
+    /// Ends when this is dropped.
     child: Child,
     address: String,
     voice: String,
@@ -624,6 +626,339 @@ async fn a_conversation_goes_round() {
         !said.iter().any(|line| line.contains("private")),
         "{said:?}"
     );
+}
+
+/// Every way in, open for a minute: she listens and answers all the time, with nods and words of the turn manager, the
+/// face of a model at 25 lines a second and OpenFace beside it (acceptance of step 9, contract `modiff-vq-config.md`):
+///     cargo test --release -p greta-core --test program everything -- --ignored --nocapture
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "takes a minute"]
+async fn everything_at_once() {
+    const LASTS: Duration = Duration::from_secs(60);
+    const LENA: &str = "Common/Data/characters/Lena.ini";
+    const ROUNDS: usize = 40;
+    // What the user says, and three sentences for each.
+    let said = |round: usize| format!("C'est la question {round}.");
+    let sentences: Vec<String> = (0..ROUNDS)
+        .flat_map(|round| {
+            [
+                format!("Voici ma réponse {round}, et je vous écoute."),
+                format!("Pour la question {round}, dites-moi ce que vous en pensez vous-même, sans vous presser."),
+                format!("Alors, {round} ?"),
+            ]
+        })
+        .collect();
+    let answers = sentences
+        .chunks(3)
+        .map(|three| format!("START:{}\nSTOP\n", three.join("\n")));
+    let answers = answers.collect::<Vec<_>>().join("--\n");
+    let answers = Answers::new("everything", &answers, &[]);
+    let lena = Character::load(&repo().join("bin"), LENA.as_ref()).unwrap();
+    let mut voice = MadeUp::default();
+    // How each of these sounds.
+    let mut sound = |intentions| {
+        let mut alone = MadeUp::default();
+        plan(
+            intentions,
+            &lena,
+            VOICE,
+            &mut alone,
+            &mut RandomDraw::new(0),
+        )
+        .unwrap();
+        let (key, said) = alone.said.pop_first().unwrap();
+        let wav = said.1.wav.clone();
+        voice.said.insert(key, said);
+        wav
+    };
+    let expected: Vec<Vec<u8>> = sentences.iter().map(|text| sound(sentence(text))).collect();
+    for kind in ["continuer", "assessment"] {
+        let words = "bin/Examples/DemoFR/backchannel/verbal_backchannel";
+        for file in std::fs::read_dir(repo().join(words).join(kind)).unwrap() {
+            let word = std::fs::read(file.unwrap().path()).unwrap();
+            sound(parse(&as_sent(&word)).unwrap());
+        }
+    }
+    voice.write(&answers.0).unwrap();
+    let heard: Vec<String> = (0..ROUNDS)
+        .map(|round| format!("Speech Final: {}\n", said(round)))
+        .collect();
+    std::fs::write(answers.0.join("DeepGram.txt"), heard.join("--\n")).unwrap();
+
+    let mut openface = PubSocket::new();
+    let from = openface.bind("tcp://127.0.0.1:0").await.unwrap();
+    let from = from.to_string().replace("tcp://", "");
+    let features = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let to = features.local_addr().unwrap().to_string();
+    let core = answers
+        .start(&[
+            "--character",
+            LENA,
+            "--modiff-vq=0",
+            &format!("--openface={from}"),
+            "--pass-on",
+            &to,
+            "--turn-manager=0,0",
+            "--counsellor=0",
+            "--deepgram=0",
+            "--listen-automatically",
+            "--microsaccades",
+        ])
+        .await;
+    // Before anything happens.
+    let topics = Topics::default();
+    let all = [&topics.feedback, &topics.bap, &topics.fap, &topics.audio].map(String::clone);
+    let mut client = BusClient::connect(&core.address, topics.clone(), &all)
+        .await
+        .unwrap();
+    let began = Instant::now();
+    let connect = |way: &str| TcpStream::connect(("127.0.0.1", core.port(way)));
+
+    // The model gets a line for each picture, and sends one.
+    let mut model = connect("MODIFF_VQ").await.unwrap();
+    let pictures = tokio::spawn(async move {
+        let lines = repo().join("rust/crates/greta-core/tests/fixtures/ways/modiff.lines");
+        let lines = std::fs::read_to_string(lines).unwrap();
+        let mut every = tokio::time::interval(Duration::from_millis(40));
+        for (number, line) in lines.lines().cycle().enumerate() {
+            every.tick().await;
+            if number % 25 == 0 {
+                let header = "HEADER:timestamp,AU01_r".to_string();
+                openface.send(header.into()).await.unwrap();
+            }
+            let picture = format!("DATA:{number},2.5");
+            openface.send(picture.into()).await.unwrap();
+            model
+                .write_all(format!("{line}\n").as_bytes())
+                .await
+                .unwrap();
+        }
+    });
+    let passed_on = tokio::spawn(async move {
+        let (features, _) = features.accept().await.unwrap();
+        let mut features = BufReader::new(features).lines();
+        let mut last = None;
+        let mut count = 0;
+        while let Ok(Some(line)) = features.next_line().await {
+            let number: f64 = line.split(',').next().unwrap().parse().unwrap();
+            assert!(
+                last.is_none_or(|last| number == last + 1.0),
+                "{number} after {last:?}"
+            );
+            (last, count) = (Some(number), count + 1);
+            if began.elapsed() > LASTS {
+                break;
+            }
+        }
+        count
+    });
+    let speaks = connect("turn manager, second port").await.unwrap();
+    let mut manager = BufReader::new(connect("turn manager").await.unwrap()).lines();
+    let words = tokio::spawn(async move {
+        let _speaks = speaks;
+        let words = [
+            "shortNod",
+            "continuerBC",
+            "nothing",
+            "longNod",
+            "assessmentBC",
+            "longNodTwice",
+        ];
+        let mut answered = Vec::new();
+        assert_eq!(manager.next_line().await.unwrap().as_deref(), Some("ok"));
+        for word in words.into_iter().cycle() {
+            let line = format!("{word}\r\n");
+            manager.get_mut().write_all(line.as_bytes()).await.unwrap();
+            let answer = timeout(Duration::from_secs(1), manager.next_line()).await;
+            assert_eq!(answer.expect(word).unwrap().as_deref(), Some("ok"));
+            answered.push(word);
+            tokio::time::sleep(Duration::from_millis(1700)).await;
+            // What the last one does must come before the end.
+            if began.elapsed() + Duration::from_secs(1) > LASTS {
+                break;
+            }
+        }
+        // The connection stays.
+        (answered, manager, _speaks)
+    });
+    let Core {
+        mut child,
+        mut output,
+        ..
+    } = core;
+    let mut error = BufReader::new(child.stderr.take().unwrap()).lines();
+    let output = tokio::spawn(async move {
+        let mut said = Vec::new();
+        while let Ok(Some(line)) = output.next_line().await {
+            said.push(line);
+        }
+        said
+    });
+    let error = tokio::spawn(async move {
+        let mut said = Vec::new();
+        while let Ok(Some(line)) = error.next_line().await {
+            said.push(line);
+        }
+        said
+    });
+    let pid = child.id().unwrap();
+    let memory = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        let early = memory_kb(pid).await;
+        tokio::time::sleep_until((began + LASTS).into()).await;
+        (early, memory_kb(pid).await)
+    });
+
+    let (mut body, mut face, mut sounds, mut told) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    while began.elapsed() < LASTS {
+        let message = timeout(PATIENCE, client.next()).await.expect("nothing");
+        let at = began.elapsed().as_secs_f64();
+        match message.expect("closed").unwrap() {
+            BusMessage::Audio(audio) => sounds.push(audio),
+            BusMessage::Feedback(f) => told.push((f.request_id, f.kind)),
+            BusMessage::Bap { request_id, frames } => {
+                body.extend(
+                    frames
+                        .iter()
+                        .map(|frame| (at, frame.number, request_id.clone())),
+                );
+            }
+            BusMessage::Fap { request_id, frames } => {
+                face.extend(
+                    frames
+                        .iter()
+                        .map(|frame| (at, frame.number, request_id.clone())),
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    let (early, late) = memory.await.unwrap();
+    let (answered, ..) = words.await.unwrap();
+    let passed_on = passed_on.await.unwrap();
+    pictures.abort();
+    child.start_kill().unwrap();
+    let (output, error) = (output.await.unwrap(), error.await.unwrap());
+
+    // A body that starts half-way between two frames may lose one, as in Java (known bug 1 of
+    // `animation-keyframe-performer.md`).
+    let starts = output.iter().filter_map(|line| {
+        let (id, rest) = line.strip_prefix("request ")?.split_once(": start ")?;
+        let start: f64 = rest.split(',').next()?.parse().ok()?;
+        Some((id, (start * 1000.0).round() as i64 % 40 == 20))
+    });
+    let half_way: HashMap<&str, bool> = starts.collect();
+    for (name, frames) in [("face", &face), ("body", &body)] {
+        let delay = |(at, number, _): &(f64, i32, String)| at - f64::from(*number) * 0.04;
+        let mut delays: Vec<f64> = frames.iter().map(delay).collect();
+        delays.sort_by(f64::total_cmp);
+        let (median, most) = (delays[delays.len() / 2], delays[delays.len() - 1]);
+        println!(
+            "{name}: {} frames, at most {:.1} ms late",
+            frames.len(),
+            (most - median) * 1000.0
+        );
+        for two in frames.windows(2) {
+            let ((_, before, id), (_, number, next)) = (&two[0], &two[1]);
+            assert!(
+                before < number,
+                "{name}: {number} of {next} after {before} of {id}"
+            );
+            // Her body rests between two requests; her face never does.
+            if name == "face" || id == next {
+                let lost = name == "body" && half_way[id.as_str()] && before + 1 != *number;
+                assert_eq!(
+                    before + 1 + i32::from(lost),
+                    *number,
+                    "{name}: {next} after {id}"
+                );
+            }
+        }
+    }
+    println!(
+        "{} words answered, {passed_on} lines of OpenFace passed on",
+        answered.len()
+    );
+    println!("{early:?} KB after 10 s, {late:?} KB after a minute");
+
+    // One answer after the other, each sentence after the one before.
+    sounds.retain(|sound: &Audio| sound.request_id.starts_with("fml-mistral-midSentence-"));
+    println!("{} sentences", sounds.len());
+    assert!(sounds.len() >= 20);
+    for (number, (sound, expected)) in sounds.iter().zip(&expected).enumerate() {
+        assert!(
+            sound.pcm == *expected,
+            "{} is not {:?}",
+            sound.request_id,
+            sentences[number]
+        );
+    }
+    for two in sounds.windows(2) {
+        let end = two[0].start_s + two[0].duration_s();
+        assert!(
+            two[1].start_s > end - 0.001,
+            "{} s, before {end} s",
+            two[1].start_s
+        );
+    }
+    let asked = output
+        .iter()
+        .filter(|line| line.contains("counsellor: asked \"C'est la question "));
+    let asked: Vec<bool> = (0..)
+        .zip(asked)
+        .map(|(round, line)| line.ends_with(&format!("{:?}", said(round))))
+        .collect();
+    assert!(
+        asked.len() * 3 >= sounds.len() && asked.iter().all(|right| *right),
+        "{output:#?}"
+    );
+    // One that an answer replaces in the same millisecond is told `dead`, and never starts.
+    let begun: Vec<&str> = told
+        .iter()
+        .filter(|(_, kind)| matches!(kind, FeedbackKind::Start | FeedbackKind::Dead))
+        .filter_map(|(id, _)| id.rsplit_once('-').map(|(name, _)| name))
+        .filter(|name| !name.starts_with("fml-"))
+        .collect();
+    let does: Vec<&str> = answered
+        .iter()
+        .filter_map(|word| match *word {
+            "shortNod" => Some("woz-nod-short"),
+            "longNod" => Some("woz-nod-long"),
+            "longNodTwice" => Some("woz-nod-long-twice"),
+            "continuerBC" => Some("continuer-"),
+            "assessmentBC" => Some("assessment-"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(begun.len(), does.len(), "{begun:?}");
+    for (begun, does) in begun.iter().zip(&does) {
+        assert!(begun.starts_with(does), "{begun}, not {does}");
+    }
+    assert!(passed_on > 1400);
+    // Neither has Java's library that face (contract `behavior-realizer-face.md`).
+    let known = |line: &&String| {
+        line.starts_with("fake_script: ")
+            || line.starts_with("greta-core: draws seeded with ")
+            || line.ends_with("not in the face library: faceexp=frown")
+    };
+    let wrong: Vec<_> = error.iter().filter(|line| !known(line)).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    if let (Some(early), Some(late)) = (early, late) {
+        assert!(
+            late * 10 <= early * 11,
+            "{late} KB, but {early} KB after 10 s"
+        );
+    }
+}
+
+/// How much memory a program holds, where `ps` tells it.
+async fn memory_kb(pid: u32) -> Option<u64> {
+    let ps = Command::new("ps")
+        .args(["-o", "rss=", "-p", &pid.to_string()])
+        .output()
+        .await;
+    String::from_utf8(ps.ok()?.stdout).ok()?.trim().parse().ok()
 }
 
 #[tokio::test]

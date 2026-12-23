@@ -145,7 +145,12 @@ async fn core(
         Box::new(RandomDraw::new(1)),
     );
     let begun = Instant::now();
-    let clock = move || begun.elapsed().as_millis() as f64 / 1000.0;
+    // Never half-way between two frames: a request that starts there may lose one, as in Java (known bug 1 of
+    // `animation-keyframe-performer.md`).
+    let clock = move || {
+        let ms = begun.elapsed().as_millis();
+        (ms - u128::from(ms % 40 == 20)) as f64 / 1000.0
+    };
     let (bin, draw) = (repo().join("bin"), RandomDraw::new(1));
     let mut ways = Ways::open(&Asked::default(), &bin, Language::En, &draw).await?;
     tokio::select! {
