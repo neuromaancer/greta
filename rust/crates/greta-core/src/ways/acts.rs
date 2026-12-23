@@ -29,8 +29,8 @@ pub const ACTS: [(&str, Option<Meant>); 15] = [
     ("Greeting or Closing", Some(GREET)),
     ("Backchannel", Some(("backchannel", "agreement"))),
     ("Ask for Consent", None),
-    ("Progress Acknowledgment", Some(("emotion", "small_joy"))),
-    ("Empathic Reaction", Some(("emotion", "small_sadness"))),
+    ("Progress Acknowledgment", Some(("emotion", "joy"))),
+    ("Empathic Reaction", Some(("emotion", "sadness"))),
     ("Unknown", None),
     ("Baseline", None),
 ];

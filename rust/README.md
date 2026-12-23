@@ -228,11 +228,11 @@ the clock has just passed it; the Python client takes `dead` as the end of a req
 ## Not verified
 
 - CereProc with its real library (see "CereProc"), and on Linux and macOS, for which the repository has no library.
-- Azure through the worker that `greta-core` starts. The worker itself was tested with recordings.
+- Azure through the worker that `greta-core` starts, on Windows and Linux. On macOS it spoke 13 French sentences.
 - MODIFF_VQ with the real programs: OpenFace, `RealTimePipeVQ.py`, Sam VAP, the counsellor and DeepGram. Programs that
   stand in for them were used instead.
-- `--dialogue-acts` with the counsellor's real script, and whether each movement suits its sentence: only tests have
-  looked at it so far.
+- `--dialogue-acts` with the counsellor's real script. It was seen in the window with a program that stands in for it,
+  one sentence for each act.
 - The window on Windows, and on Linux with a screen. It was seen on macOS; the CI runs it on Linux without one.
 - The frame-by-frame comparison with a running Java Greta on Windows and Linux. It was done on macOS; the reference tests
   run on all three.

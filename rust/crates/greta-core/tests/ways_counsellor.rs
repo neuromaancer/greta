@@ -390,6 +390,27 @@ fn the_hands_come_up_in_time_and_go_down_early() {
     assert!(gestures > 0);
 }
 
+/// The small faces of the lexicon have half the strength of these, and could not be seen in the window.
+#[test]
+fn sympathy_and_praise_have_a_clear_face() {
+    let camille = camille();
+    for (act, face) in [
+        ("Empathic Reaction", "faceexp=sadness"),
+        ("Progress Acknowledgment", "faceexp=joy"),
+    ] {
+        let known = ACTS.iter().find(|(name, _)| *name == act).unwrap();
+        for seed in 0..100 {
+            let signals = planned(meaning(sentence(LONG), known.1.unwrap()), &camille, seed);
+            let faces = signals.iter().filter(|it| it.modality == Modality::Face);
+            let faces: Vec<_> = faces.filter(|it| it.id.starts_with("i1")).collect();
+            assert!(
+                matches!(faces[..], [one] if one.lexeme == face),
+                "{act}, seed {seed}: {faces:?}"
+            );
+        }
+    }
+}
+
 /// Some sets of the lexicon name gestures and faces that she does not have.
 #[test]
 fn every_act_can_be_seen() {
