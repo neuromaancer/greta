@@ -4,11 +4,14 @@ use std::path::PathBuf;
 
 use greta_bus::broker::Listen;
 
+use crate::ways::modiff::UNITS;
+
 /// Camille, as `Configurations/Minimal/deterministic.ini` sets her.
 const CHARACTER: &str = "Common/Data/characters/Camille_deterministic.ini";
 
 pub const USAGE: &str = "\
 usage: greta-core [--greta <checkout>] [--character <file>] [--port 61613] [--listen <address>]
+                  [the ways in]
        greta-core --shadow [--host localhost] [--port 61613] [--greta <checkout>] [--character <file>]
 
   --greta      a Greta checkout, or a folder in one (default: the current folder)
@@ -16,7 +19,11 @@ usage: greta-core [--greta <checkout>] [--character <file>] [--port 61613] [--li
   --port       the port that clients connect to, or Greta's with --shadow; 0 for any free one
   --listen     an address of this machine for clients on others too, 0.0.0.0 for all of them (default: this machine
                only). There is no password: whoever reaches the port can make the agent speak.
-  --shadow     beside a Java Greta: hears what is sent to it, answers on the greta.shadow. topics";
+  --shadow     beside a Java Greta: hears what is sent to it, answers on the greta.shadow. topics
+
+The ways in, each off unless it is asked for:
+  --modiff-vq[=5561]  the listening face of the model MODIFF_VQ, which connects to this port
+      --units 1,2,4   only these action units of it (default: all 17)";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
@@ -26,6 +33,22 @@ pub struct Options {
     pub character: PathBuf,
     pub port: u16,
     pub place: Place,
+    pub ways: Asked,
+}
+
+/// The ways in that are asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Asked {
+    pub modiff_vq: Option<ModiffVq>,
+}
+
+/// The listening face of MODIFF_VQ.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModiffVq {
+    /// The port that the model connects to; 0 for any free one.
+    pub port: u16,
+    /// The action units that move her face, of [`UNITS`].
+    pub units: Vec<usize>,
 }
 
 /// Where the core finds its clients.
@@ -47,8 +70,10 @@ impl Options {
             place: Place::Alone {
                 listen: Listen::ThisMachine,
             },
+            ways: Asked::default(),
         };
         let (mut shadow, mut host, mut listen) = (false, None, None);
+        let (mut modiff_vq, mut units) = (None, None);
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or(format!("{arg} needs a value"));
             let bad = |text: &str| format!("bad {arg} {text:?}");
@@ -65,8 +90,26 @@ impl Options {
                 }
                 "--shadow" => shadow = true,
                 "--host" => host = Some(value()?),
-                _ => return Err(format!("unknown argument {arg:?}")),
+                "--units" => units = Some(read_units(&value()?)?),
+                _ => match arg.split_once('=').unwrap_or((&arg, "5561")) {
+                    ("--modiff-vq", port) => {
+                        let port = port.parse();
+                        modiff_vq = Some(port.map_err(|_| format!("bad argument {arg:?}"))?);
+                    }
+                    _ => return Err(format!("unknown argument {arg:?}")),
+                },
             }
+        }
+        options.ways.modiff_vq = match (modiff_vq, units) {
+            (Some(port), units) => Some(ModiffVq {
+                port,
+                units: units.unwrap_or(UNITS.to_vec()),
+            }),
+            (None, Some(_)) => return Err("--units goes with --modiff-vq".into()),
+            (None, None) => None,
+        };
+        if shadow && modiff_vq.is_some() {
+            return Err("--modiff-vq does not go with --shadow".into());
         }
         options.place = match (shadow, host, listen) {
             (false, None, listen) => Place::Alone {
@@ -80,6 +123,17 @@ impl Options {
         };
         Ok(options)
     }
+}
+
+/// Action units of MODIFF_VQ, with commas.
+fn read_units(text: &str) -> Result<Vec<usize>, String> {
+    let units = text.split(',').map(|unit| unit.trim().parse().ok());
+    let known = |unit: &usize| UNITS.contains(unit);
+    let units: Option<Vec<usize>> = units.map(|unit| unit.filter(known)).collect();
+    units.ok_or_else(|| {
+        let all = UNITS.map(|unit| unit.to_string()).join(",");
+        format!("bad --units {text:?}: the model has {all}")
+    })
 }
 
 #[cfg(test)]
@@ -99,7 +153,9 @@ mod tests {
             place: Place::Alone {
                 listen: Listen::ThisMachine,
             },
+            ways: Asked::default(),
         };
+        assert_eq!(expected.ways.modiff_vq, None);
         assert_eq!(read(&[]), Ok(expected));
     }
 
@@ -114,6 +170,7 @@ mod tests {
             place: Place::Alone {
                 listen: Listen::Address([0, 0, 0, 0].into()),
             },
+            ways: Asked::default(),
         };
         assert_eq!(read(&args), Ok(expected));
         let place = |args: &[&str]| read(args).unwrap().place;
@@ -121,6 +178,24 @@ mod tests {
         assert_eq!(place(&["--shadow"]), shadow("localhost"));
         assert_eq!(place(&["--shadow", "--host", "h"]), shadow("h"));
         assert_eq!(place(&["--host", "h", "--shadow"]), shadow("h"));
+    }
+
+    #[test]
+    fn a_way_in_is_asked_for_by_its_name() {
+        let model = |args: &[&str]| read(args).unwrap().ways.modiff_vq.unwrap();
+        let every = |port| ModiffVq {
+            port,
+            units: UNITS.to_vec(),
+        };
+        assert_eq!(model(&["--modiff-vq"]), every(5561));
+        assert_eq!(model(&["--modiff-vq=0"]), every(0));
+        assert_eq!(model(&["--modiff-vq=7000", "--port", "0"]), every(7000));
+        let some = ModiffVq {
+            port: 5561,
+            units: vec![4, 1, 45],
+        };
+        assert_eq!(model(&["--modiff-vq", "--units", "4,1,45"]), some);
+        assert_eq!(model(&["--units", "4,1,45", "--modiff-vq"]), some);
     }
 
     #[test]
@@ -136,6 +211,16 @@ mod tests {
             (
                 &["--shadow", "--listen", "::"],
                 "--listen does not go with --shadow",
+            ),
+            (&["--port=1"], "\"--port=1\""),
+            (&["--modiff-vq=x"], "\"--modiff-vq=x\""),
+            (&["--modiff-vq="], "\"--modiff-vq=\""),
+            (&["--units", "1"], "--units goes with --modiff-vq"),
+            (&["--modiff-vq", "--units", "1,3"], "\"1,3\""),
+            (&["--modiff-vq", "--units", ""], "\"\""),
+            (
+                &["--shadow", "--modiff-vq"],
+                "--modiff-vq does not go with --shadow",
             ),
         ] {
             let error = read(args).unwrap_err();

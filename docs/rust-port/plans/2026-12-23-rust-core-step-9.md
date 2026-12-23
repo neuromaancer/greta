@@ -242,16 +242,16 @@ impl Ways {
 - For each way in the program prints `greta-core: MODIFF_VQ: port 5561 is open`, then when its peer comes and leaves.
   The `ready` line stays last, and as it is.
 
-- [ ] **Step 1:** Tests of `net.rs`: `lines_arrive_whole` (cut anywhere, several in one packet, CR LF, a last one
+- [x] **Step 1:** Tests of `net.rs`: `lines_arrive_whole` (cut anywhere, several in one packet, CR LF, a last one
   without an end is dropped); `a_second_client_waits`; `a_client_can_come_back`; `a_taken_port_is_an_error` (names the
   port); `a_line_without_end_ends_the_connection`; `other_machines_are_refused` (the rule of decision 13, on address
   pairs); `dropping_it_frees_the_port`.
-- [ ] **Step 2:** Tests of the options: decision 1 for `--modiff-vq` and `--units` (alone, `=0`, a unit that the model
+- [x] **Step 2:** Tests of the options: decision 1 for `--modiff-vq` and `--units` (alone, `=0`, a unit that the model
   does not have, without its way in, with `--shadow`).
-- [ ] **Step 3:** `tests/program.rs`: `a_model_moves_the_face` (`--modiff-vq=0`; lines of the fixture → face frames
+- [x] **Step 3:** `tests/program.rs`: `a_model_moves_the_face` (`--modiff-vq=0`; lines of the fixture → face frames
   on the topic without any request, then 01 is played: sound, `start`, `end`); `nothing_is_open_without_options` (no
   such line on the output).
-- [ ] **Step 4:** Implement; `BUILD.md`, "Greta without Java": the option, and how to start the model beside it. Commit
+- [x] **Step 4:** Implement; `BUILD.md`, "Greta without Java": the option, and how to start the model beside it. Commit
   `feat(greta-core): MODIFF_VQ without Java`, push.
 
 ### Task 5: OpenFace

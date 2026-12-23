@@ -18,7 +18,7 @@ use greta_core::ways::modiff::{Listening, UNITS};
 type Frames = Vec<(String, ParamFrame)>;
 
 /// The id of a frame that shows the model's face.
-const MODEL: &str = "From-AU-Parser";
+const MODEL: &str = "From-AU-Parser_0";
 /// The time of a line, and 17 units: a face of no expression.
 const REST: &str = "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0";
 /// How far ahead the face of a request is without a model.

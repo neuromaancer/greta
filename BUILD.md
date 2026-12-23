@@ -76,9 +76,16 @@ PowerShell: `$env:GRETA_TTS_REPLAY = "tests/tts"; rust\target\release\greta-core
 
 - **Speech**: the program that `GRETA_TTS_WORKER` names, else the recordings in `GRETA_TTS_REPLAY`, else the same Python worker as Java (`uv run`, with the same key files). If the voice cannot be had, the core says why and does not start.
 - **Options**: `--greta <checkout>` (default: the current folder), `--character <file>` (relative to `bin/`), `--port`, `--listen <address>`. By default only programs on this machine can connect; `--listen 0.0.0.0` opens the port to the network, without any password.
+- **A conversation** (the configuration MODIFF_VQ): what listens to the user comes in by ports of its own, each closed unless an option asks for it: see below.
 - **Only one Greta at a time** holds here too: a taken port is refused. `greta-core --shadow` is the exception, for comparing: it joins the broker of a Java Greta that runs, and answers on the topics after `greta.shadow.`.
 - **Back to Java**: stop the core and start `./run.sh minimal-headless-activemq` as before; nothing of it has changed.
 - **Not in it**: windows, Unity (`minimal-visual`), other voices than Azure's. An FML that it cannot play is answered with `dead` at once, and the reason is in its output. All differences: `docs/rust-port/contracts/headless-core-switch.md`.
+
+### The configuration MODIFF_VQ without Java
+
+The Python programs of this configuration stay as they are; each option replaces a window of Java's. The core says on its output which port is open, and when a program connects and leaves. A program can leave and come back. What each part does: `docs/rust-port/contracts/modiff-vq-config.md`. Nothing displays the agent yet: her frames and her voice are on the topics.
+
+- **A listening face**: `greta-core --modiff-vq --character Common/Data/characters/Lena.ini`, then the model, which connects to port 5561: `python RealTimePipeVQ.py` in `bin/Common/Data/MODIFFVQ`, in the environment of `env/greta_modiff_vqvae.yml`. `--units 1,2,4` takes only these action units, like the boxes of the window; `--modiff-vq=7000` another port (the model: `--greta_out_port 7000`).
 
 ## AzureTTS
 

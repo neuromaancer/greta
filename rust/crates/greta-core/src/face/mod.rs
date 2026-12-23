@@ -33,9 +33,9 @@ const LIPS_MIXED: usize = 10;
 const LIPS_HELD: i32 = 5;
 /// For how many the last face of the requests is kept over that of a model (`FaceBlender.FACE2_STATE_HOLD_FRAMES`).
 const FACE_HELD: i32 = 5;
-/// The id of a frame that shows a model's face and no lips. Java's is `From_AU_Parser` with a number, another one for
-/// each line; clients cut an id off at its first `_`.
-const MODEL: &str = "From-AU-Parser";
+/// The id of a frame that shows a model's face and no lips, with a number as each has: clients cut it at the `_`.
+/// Java's is `From_AU_Parser` with another number for each line.
+const MODEL: &str = "From-AU-Parser_0";
 /// How many frames may leave late; with more, the stream goes on at the clock.
 const LATE: i32 = 25;
 

@@ -92,8 +92,8 @@ Nothing in `tests/golden`. Recorded from Java by a script, lines → face frames
 
 `ways/modiff.rs` gives the faces of Java for the 60 recorded lines, each value within 1 (`tests/ways_face.rs`). A line
 that does not begin with a number is skipped like one with too few fields; in Java it ends the reading as well
-(`Double.parseDouble`, `M:816`). The id of the frames is `From-AU-Parser`, always the same: clients cut an id at its
-first `_`.
+(`Double.parseDouble`, `M:816`). The id of the frames is `From-AU-Parser_0`, always the same: clients cut an id at
+its first `_`, and read `From` with Java.
 
 ## Open questions / unverified
 

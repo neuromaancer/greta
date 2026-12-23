@@ -12,8 +12,10 @@ use greta_bus::client::BusClient;
 use greta_bus::messages::{BusMessage, Feedback, FeedbackKind, Topics, encode_feedback};
 use greta_bus::requests::{RequestId, cancel_request, fml_request};
 use greta_core::draw::RandomDraw;
+use greta_core::options::Asked;
 use greta_core::prepare::Preparer;
 use greta_core::service::{Service, run};
+use greta_core::ways::Ways;
 use greta_tts::worker::{Synthesis, Synthesizer};
 use std::sync::Arc;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -143,8 +145,9 @@ async fn core(
     );
     let begun = Instant::now();
     let clock = move || begun.elapsed().as_millis() as f64 / 1000.0;
+    let mut ways = Ways::open(&Asked::default()).await?;
     tokio::select! {
-        ended = run(&mut bus, &mut service, preparer, &clock) => ended.map(|never| match never {}),
+        ended = run(&mut bus, &mut service, &mut ways, preparer, &clock) => ended.map(|never| match never {}),
         Ok(()) = stopped => Ok(()),
     }
 }

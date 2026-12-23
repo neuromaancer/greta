@@ -10,7 +10,8 @@ use common::{fml, repo};
 use greta_bus::client::BusClient;
 use greta_bus::messages::{BusMessage, FeedbackKind, Topics};
 use greta_bus::requests::{RequestId, fml_request};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader, Lines};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::net::TcpStream;
 use tokio::process::{Child, ChildStdout, Command};
 use tokio::time::timeout;
 
@@ -38,17 +39,55 @@ struct Core {
     child: Child,
     address: String,
     voice: String,
-    _output: Lines<BufReader<ChildStdout>>,
+    /// What it said before it was ready.
+    before: Vec<String>,
+    output: Lines<BufReader<ChildStdout>>,
+}
+
+impl Core {
+    /// The port that `way` listens on.
+    fn port(&self, way: &str) -> u16 {
+        let line = format!("greta-core: {way}: port ");
+        let port = self.before.iter().find_map(|l| l.strip_prefix(&line));
+        let port = port.and_then(|rest| rest.strip_suffix(" is open"));
+        port.unwrap_or_else(|| panic!("no {way} in {:?}", self.before))
+            .parse()
+            .unwrap()
+    }
+
+    /// Reads on until it says `line`.
+    async fn says(&mut self, line: &str) {
+        let said = async {
+            while let Some(said) = self.output.next_line().await.unwrap() {
+                if said == line {
+                    return;
+                }
+            }
+            panic!("it ended without {line:?}");
+        };
+        let said = timeout(PATIENCE, said).await;
+        said.unwrap_or_else(|_| panic!("it never said {line:?}"));
+    }
 }
 
 async fn start(environment: &[(&str, &str)]) -> Core {
-    let mut child = program(environment).args(["--port", "0"]).spawn().unwrap();
+    start_with(environment, &[]).await
+}
+
+async fn start_with(environment: &[(&str, &str)], options: &[&str]) -> Core {
+    let mut child = program(environment)
+        .args(["--port", "0"])
+        .args(options)
+        .spawn()
+        .unwrap();
     let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut before = Vec::new();
     let ready = async {
         while let Some(line) = output.next_line().await.unwrap() {
             if let Some(ready) = line.strip_prefix("greta-core ready on ") {
                 return Some(ready.to_string());
             }
+            before.push(line);
         }
         None
     };
@@ -59,7 +98,8 @@ async fn start(environment: &[(&str, &str)]) -> Core {
         child,
         address: address.to_string(),
         voice: voice.to_string(),
-        _output: output,
+        before,
+        output,
     }
 }
 
@@ -130,6 +170,59 @@ async fn it_plays_on_the_real_topics() {
     assert!(core.address.starts_with("127.0.0.1:"), "{}", core.address);
     assert!(core.voice.contains("recorded"), "{}", core.voice);
     assert_played(&play(&core.address).await);
+}
+
+#[tokio::test]
+async fn nothing_is_open_without_options() {
+    let core = start(&[RECORDED]).await;
+    let open = core.before.iter().filter(|line| line.contains("port"));
+    assert_eq!(open.count(), 0, "{:?}", core.before);
+}
+
+/// The lines of a model move her face without any request, and she still speaks.
+#[tokio::test]
+async fn a_model_moves_the_face() {
+    let mut core = start_with(&[RECORDED], &["--modiff-vq=0"]).await;
+    let topics = Topics::default();
+    let mut client = BusClient::connect(&core.address, topics.clone(), &[topics.fap])
+        .await
+        .unwrap();
+    let port = core.port("MODIFF_VQ");
+    let mut model = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    core.says("greta-core: MODIFF_VQ: connected").await;
+    let lines = repo().join("rust/crates/greta-core/tests/fixtures/ways/modiff.lines");
+    let lines = std::fs::read(lines).unwrap();
+    model.write_all(&lines).await.unwrap();
+    let (mut numbers, mut moved) = (Vec::new(), false);
+    while numbers.len() < 10 {
+        let message = timeout(PATIENCE, client.next()).await.expect("no face");
+        let Some(Ok(BusMessage::Fap { request_id, frames })) = message else {
+            panic!("{message:?}");
+        };
+        assert_eq!(request_id, "From-AU-Parser");
+        for frame in frames {
+            moved |= frame.values.iter().flatten().any(|value| *value != 0);
+            numbers.push(frame.number);
+        }
+    }
+    assert!(moved);
+    assert!(numbers.windows(2).all(|two| two[0] < two[1]), "{numbers:?}");
+    assert_played(&play(&core.address).await);
+    drop(model);
+    core.says("greta-core: MODIFF_VQ: the connection has ended")
+        .await;
+}
+
+#[tokio::test]
+async fn a_taken_port_of_a_way_in_is_told() {
+    let core = start_with(&[RECORDED], &["--modiff-vq=0"]).await;
+    let port = core.port("MODIFF_VQ");
+    let mut second = program(&[RECORDED]);
+    second.args(["--port", "0", &format!("--modiff-vq={port}")]);
+    let (code, error) = ended(second).await;
+    assert_eq!(code, Some(1), "{error}");
+    let taken = format!("MODIFF_VQ: port {port} is taken");
+    assert!(error.contains(&taken), "{error}");
 }
 
 #[tokio::test]

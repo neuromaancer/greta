@@ -34,6 +34,7 @@ use crate::prepare::Preparer;
 use crate::realizer::{Realized, Realizer};
 use crate::signals::{Expressive, Modality, Signal};
 use crate::speech::Spoken;
+use crate::ways::Ways;
 
 /// How many requests a cancel can still name (`CancelableFMLReceiver.MAX_REMEMBERED_IDS`).
 const REMEMBERED: usize = 200;
@@ -394,11 +395,12 @@ fn tts_format() -> AudioFormat {
     }
 }
 
-/// Runs `service` on `bus` until something fails, or this future is dropped; a request that `preparer` still works on
+/// Runs `service` on `bus`, and what comes in by `ways`, until something fails, or this future is dropped; a request that `preparer` still works on
 /// is then left to its thread.
 pub async fn run(
     bus: &mut BusClient,
     service: &mut Service,
+    ways: &mut Ways,
     preparer: Preparer,
     clock: &dyn Fn() -> f64,
 ) -> Result<Infallible, String> {
@@ -417,6 +419,7 @@ pub async fn run(
                 Some(Err(e)) => return Err(e.to_string()),
             },
             signals = prepared.recv() => service.prepared(signals.ok_or(DIED)?, clock),
+            event = ways.next() => ways.handle(event, service, clock),
             () = tokio::time::sleep(wait(due, clock())) => service.poll(clock()),
         };
         if let Some(intentions) = service.next_job() {

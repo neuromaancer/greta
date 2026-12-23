@@ -3,7 +3,8 @@
 //!
 //! The sentences are spoken by the program that `GRETA_TTS_WORKER` names, else played from the recordings of
 //! `GRETA_TTS_REPLAY` (relative to the checkout), else spoken by Greta's Python worker. `GRETA_CORE_SEED` repeats the
-//! random draws of a run.
+//! random draws of a run. The ways into a conversation, such as the face of a model that listens, are off unless an
+//! option asks for them (contract `modiff-vq-config.md`).
 
 use std::convert::Infallible;
 use std::ffi::OsString;
@@ -21,6 +22,7 @@ use greta_core::options::{Options, Place, USAGE};
 use greta_core::prepare::Preparer;
 use greta_core::service::{Service, run};
 use greta_core::speech::DEFAULT_VOICE;
+use greta_core::ways::Ways;
 use greta_tts::process::{Limits, Program, Stopper, Worker};
 use greta_tts::worker::{Replay, Synthesizer, store_from_env};
 
@@ -64,6 +66,8 @@ async fn serve(options: Options) -> Result<Infallible, String> {
         .ok_or_else(|| format!("no Greta checkout at {} or above", folder.display()))?;
     let character = Arc::new(Character::load(&repo.join("bin"), &options.character)?);
     let draw = RandomDraw::from_env()?;
+    // Before the voice, which takes longer.
+    let mut ways = Ways::open(&options.ways).await?;
     let voice = Voice::from_env(repo).await?;
     let preparer = Preparer::new(character.clone(), DEFAULT_VOICE, voice.tts, Box::new(draw));
 
@@ -87,7 +91,7 @@ async fn serve(options: Options) -> Result<Infallible, String> {
     let clock = move || begun.elapsed().as_millis() as f64 / 1000.0;
     let mut service = Service::new(topics, &character, clock())?;
     println!("greta-core ready on {address}: {}{beside}", voice.from);
-    run(&mut bus, &mut service, preparer, &clock).await
+    run(&mut bus, &mut service, &mut ways, preparer, &clock).await
 }
 
 /// Who speaks.
