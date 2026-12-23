@@ -123,7 +123,7 @@ with Java, which is unchanged.
 | `auxiliary/MODIFF_VQ` | MODIFF_VQ | Keep Python model, Keep Java glue |
 | `auxiliary/TurnManagement` | TurnManagementModel | Keep Python (Sam VAP), Keep Java glue |
 | `auxiliary/TTS/CereProc` | CereProc | **Port** as the default TTS implementation of `greta-tts` (step 4); the Java module stays for this config |
-| `auxiliary/OgrePlayer` | Ogre Player | Keep Java; replaced by Godot later (user decision) |
+| `auxiliary/OgrePlayer` | Ogre Player | **`greta-avatar`** and the Godot client (step 5, 2026-12-23); the Java stays until step "Retirement" |
 | `core/GestureAnimation`, `auxiliary/BVHMocap` | (libraries of the config) | Keep Java |
 | `auxiliary/DeepASR`, `LLM`, `MeaningMiner`, `Microphone`, `Microsaccade`, `OSC`, `OpenFaceFix`, `Incrementality` | DeepGram, MI Counselor RL, Microphone, Microsaccade, OpenFace2 reader, … | Keep Java |
 | `core/Interruptions` | (compile dependency of Incrementality) | Keep Java |
@@ -538,5 +538,21 @@ Tasks 1 to 10 done on 2026-12-23, but for what needs a model, a key or a microph
   the counsellor's language model, with DeepGram's service and with `mic_server.py`.
 - **Open**: `DeepGram.py` repeats what was said before a pause, once more in each round (`contracts/deepgram.md`, bug
   9), in Java too; a fault of the script, which step 9 does not change.
-- **Still on Java**: `minimal-headless`, `minimal-visual`, `minimal-visual-activemq`, and the voice (step 4) and the
-  picture (step 5) of the agent of this configuration.
+- **Still on Java**: `minimal-headless`, `minimal-visual`, `minimal-visual-activemq`, and the voice (step 4) of the agent of
+  this configuration. Her picture: step 5, below.
+
+**Step 5 (the agent in Godot), done 2026-12-23**, on macOS; `contracts/godot-renderer.md` and `ogre-player.md`, task plan
+`plans/2026-12-23-godot-renderer.md` (10 tasks). A new program, `greta-avatar`, converts the nine characters with 144
+bones from the files of the Ogre player, turns FAP and BAP into bones, and tells a window in Godot 4.8 (`renderer/godot`)
+over TCP; `greta-core` is not touched. How to start it: `BUILD.md`, "The agent in a window".
+Acceptance (`godot-renderer.md`, "Result", with the commands):
+- The bones are Java's within 1e-5. All 16 FML arrive whole and in order, and Godot holds what it is told in every
+  picture; the same with Java's headless Greta in place of the core.
+- Lips and voice at most 11 ms apart. Ten minutes of sentences without growth. They found a fault in the window's clock,
+  now repaired.
+- The 16 reference tests pass with a window connected. CI builds and tests `greta-avatar` on the three systems, and runs
+  the client in Godot on Linux.
+- **Left for the maintainer**: `step-5-by-hand.md`: how she looks, Windows, Linux with a screen (**unverified**), and
+  whether to limit the eyes, which Java turns by up to 70°.
+- **Open**: where the characters come from. Until that is known none is committed in the new form. Franck and the five
+  old characters are not converted.

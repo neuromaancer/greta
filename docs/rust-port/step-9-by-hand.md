@@ -25,7 +25,8 @@ What all of them need:
   "AzureTTS"). Without it the core says so and does not start. For 1 and 2, which say nothing,
   `GRETA_TTS_REPLAY=tests/tts` is enough;
 - no other Greta: port 61613 must be free;
-- something to watch with, since nothing displays the agent yet. In a second terminal, once the core is ready:
+- something to watch with: the window (`BUILD.md`, "The agent in a window"; `--character lena`), or numbers. In a second
+  terminal, once the core is ready:
 
   ```
   uv run python rust/crates/greta-core/scripts/watch_core.py --seconds 60

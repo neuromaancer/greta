@@ -79,11 +79,11 @@ PowerShell: `$env:GRETA_TTS_REPLAY = "tests/tts"; rust\target\release\greta-core
 - **A conversation** (the configuration MODIFF_VQ): what listens to the user comes in by ports of its own, each closed unless an option asks for it: see below.
 - **Only one Greta at a time** holds here too: a taken port is refused. `greta-core --shadow` is the exception, for comparing: it joins the broker of a Java Greta that runs, and answers on the topics after `greta.shadow.`.
 - **Back to Java**: stop the core and start `./run.sh minimal-headless-activemq` as before; nothing of it has changed.
-- **Not in it**: windows, Unity (`minimal-visual`), other voices than Azure's. An FML that it cannot play is answered with `dead` at once, and the reason is in its output. All differences: `docs/rust-port/contracts/headless-core-switch.md`.
+- **Not in it**: windows, Unity (`minimal-visual`), other voices than Azure's. To see and hear the agent: "The agent in a window", below. An FML that it cannot play is answered with `dead` at once, and the reason is in its output. All differences: `docs/rust-port/contracts/headless-core-switch.md`.
 
 ### The configuration MODIFF_VQ without Java
 
-The Python programs of this configuration stay as they are; each option replaces a window of Java's. The core says on its output which port is open, and when a program connects and leaves. A program can leave and come back. What each part does: `docs/rust-port/contracts/modiff-vq-config.md`. Nothing displays the agent yet: her frames and her voice are on the topics; `uv run python rust/crates/greta-core/scripts/watch_core.py` says what comes there. With the real programs none of this has been tried yet: `docs/rust-port/step-9-by-hand.md` is the list to go through, one program after the other.
+The Python programs of this configuration stay as they are; each option replaces a window of Java's. The core says on its output which port is open, and when a program connects and leaves. A program can leave and come back. What each part does: `docs/rust-port/contracts/modiff-vq-config.md`. To see her: "The agent in a window", below, with `--character lena`; `uv run python rust/crates/greta-core/scripts/watch_core.py` says in numbers what comes on the topics. With the real programs none of this has been tried yet: `docs/rust-port/step-9-by-hand.md` is the list to go through, one program after the other.
 
 - **A listening face**: `greta-core --modiff-vq --character Common/Data/characters/Lena.ini`, then the model, which connects to port 5561: `python RealTimePipeVQ.py` in `bin/Common/Data/MODIFFVQ`, in the environment of `env/greta_modiff_vqvae.yml`. `--units 1,2,4` takes only these action units, like the boxes of the window; `--modiff-vq=7000` another port (the model: `--greta_out_port 7000`).
 - **What the camera sees**: `--openface` reads OpenFace at `localhost:5000` (`--openface=<host:port>` for another place; on macOS the system itself holds port 5000) and passes it on to the model at `localhost:5963`. MODIFF_VQ and Sam VAP both want that port: start one of them on another one (`RealTimePipeVQ.py --greta_in_port 5964`) and name both, `--openface --pass-on localhost:5963 --pass-on localhost:5964`. OpenFace and the models can start in any order. Start the core before OpenFace if OpenFace names its columns only once.
@@ -100,24 +100,42 @@ The Python programs of this configuration stay as they are; each option replaces
 - **What the user says**: `--deepgram` next to `--counsellor`, with the Python of its environment (`init_env.bat` in `bin/Common/Data/DeepASR/DeepGram` makes `greta_deepgram`; the script needs a key in `api_key.txt`): `GRETA_DEEPGRAM=<...>/envs/greta_deepgram/bin/python`. Start the microphone's server first, `mic_server.py` in `bin/Common/Data/microphone`; other machines of the network can reach it. It listens after `listen` on `greta.input.conversation`, until a sentence is finished or `stop listening`; with `--listen-automatically` at once, and again after each answer. **While it listens, the user's voice goes to DeepGram's service**; the output says when. `--deepgram=7000` is another port than 4040.
 - **Small movements of the eyes**: `--microsaccades`, so that she does not stare: every 300 to 499 ms, 1 to 4 degrees. Nothing waits for them, and nothing else in her face changes. They are off by default, as in Java, where each one delays the sentences of the counsellor a little more.
 
-## The agent's characters without Java (`greta-avatar`)
+## The agent in a window, without Java or Unity (`greta-avatar`, Godot)
 
-`greta-avatar` makes from the files of the Ogre player what a window in Godot can show, and tells the window how the
-agent moves (step 5 of the Rust port, not finished):
+`greta-avatar` makes the characters that a window in Godot can show from the files of the Ogre player, and tells the
+window how the agent moves and what she says. The window itself is `renderer/godot`, for Godot 4.8 (standard, not .NET,
+<https://godotengine.org/download>); nothing to install or to import, and the editor is not needed.
+
+Once, for the characters you want (or `--all`: alice camille eddy emma jack john laura lena tom):
 
 ```bash
-cd rust
-cargo run --release -p greta-avatar -- convert camille lena    # once; or --all: alice camille eddy emma jack john laura lena tom
-cargo run --release -p greta-avatar -- --character camille     # between the core on 61613 and windows on 9913
-godot --path ../renderer/godot                                 # the window; Godot 4.8, see renderer/godot/README.md
+cargo run --release --manifest-path rust/Cargo.toml -p greta-avatar -- convert camille lena
 ```
 
-The second command waits for `greta-core` (or Java's Greta) and for windows, whichever is there first. Nothing on the
-topics says who speaks: a core that was started with Lena needs `--character lena` here too. In the window, the key B
-shows the whole body, and back.
+Then three programs, each in its own terminal, in any order:
 
-`convert` writes `renderer/characters/<name>.glb` (3 to 7 MB each). They stay on this computer: git ignores them, and
-whether the characters may be passed on is not known.
+```bash
+GRETA_TTS_REPLAY=tests/tts cargo run --release --manifest-path rust/Cargo.toml -p greta-core
+cargo run --release --manifest-path rust/Cargo.toml -p greta-avatar -- --character camille
+godot --path renderer/godot
+```
+
+and something for her to say: `uv run python tests/play.py`. Java's headless Greta can stand in for `greta-core`.
+
+- The key B shows the whole body, and head and shoulders again.
+- Nothing on the topics says who speaks: a core that was started with Lena needs `--character lena` here too.
+- Ports: 61613 to the core (`--host`, `--port`), 9913 for windows (`--listen`; for the window, `-- --port <n>` after
+  Godot's own options). Several windows may be open.
+- `convert` writes `renderer/characters/<name>.glb` (3 to 7 MB each). They stay on this computer: git ignores them, and
+  whether the characters may be passed on is not known.
+
+When nothing moves, the line at the bottom of the window says what is missing:
+
+| It says | Then |
+|---|---|
+| Waiting for greta-avatar on port 9913 | start `greta-avatar`; or it listens elsewhere: its first line names the port |
+| Waiting for greta-core | `greta-avatar` runs but no frame has come: start the core; the output of `greta-avatar` says whether it found it |
+| There is no ….glb | the `convert` above, with the character's name |
 
 ## AzureTTS
 
@@ -175,7 +193,7 @@ Status of the Linux problems found in phase 1: `docs/notes-linux.md`.
 - On failure: the artifact `failure-<os>` holds `tests/output/` and Greta's log (`greta.log`).
 - Checked on 2026-12-15: green on both systems; a deliberately broken beat gesture makes `04` and `11` fail on both.
 
-`.github/workflows/rust.yml`, on Windows, Linux and macOS, checks the Rust port: format, lints and tests of `rust/`, and, in the job `reference`, the same 16 reference tests on `greta-core` alone, without Java. It runs on every push to `master` and `rust-port`, and on every pull request to `master`; on failure, `failure-reference-<os>` holds the captures and the core's log.
+`.github/workflows/rust.yml`, on Windows, Linux and macOS, checks the Rust port: format, lints and tests of `rust/`, and, in the job `reference`, the same 16 reference tests on `greta-core` alone, without Java; the job `godot` tests the agent's window on Linux, without a screen (Godot 4.8, downloaded, checksum checked). It runs on every push to `master` and `rust-port`, and on every pull request to `master`; on failure, `failure-reference-<os>` holds the captures and the core's log.
 
 ## Unity (`minimal-visual`)
 

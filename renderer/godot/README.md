@@ -1,7 +1,7 @@
 # The agent's window (Godot 4.8)
 
 Shows the agent and lets her move. It thinks nothing out: `greta-avatar` (`rust/crates/greta-avatar`) tells it which
-bone stands how, and this client draws. How to start all of it: `BUILD.md`, "The agent's characters without Java".
+bone stands how, and this client draws. How to start all of it: `BUILD.md`, "The agent in a window".
 
     godot --path renderer/godot
 

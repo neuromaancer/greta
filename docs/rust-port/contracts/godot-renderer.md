@@ -111,6 +111,35 @@ No reference picture exists, and Ogre does not run on this Mac.
    in `tests/golden/`: within one frame (40 ms).
 7. The 16 reference tests stay as they are: the core is not touched.
 
+## Result
+
+Accepted on 2026-12-23 on macOS (Apple M2), with the release builds. `GRETA_GODOT` names the program of Godot 4.8;
+`check_window.py` is in `rust/crates/greta-avatar/scripts/`.
+
+| What | Command | Result |
+|---|---|---|
+| Bones against Java (1) | `cargo test -p greta-avatar` | 633 poses each of Camille and Lena, 3 of each of the other seven, within 1e-5 |
+| All 16 FML (3, 4) | `uv run python …/check_window.py` | 1,860 frames of the body, 1,884 of the face and 15 sounds sent, all of them at a window, in order and whole; 4,122 pictures in Godot, none otherwise than told (2.5e-6) |
+| Ten minutes of sentences | `… check_window.py --minutes 10` | 128 sentences, 26,094 pictures: the window's clock moved by at most 4 ms (by 5 beside a full test run). Memory below |
+| Lips and voice (6) | `GRETA_GODOT_SOUND=CoreAudio cargo test -p greta-avatar --test godot lips -- --ignored` | 01 and 05: at most 11 ms apart in every picture; the jaw opens 52 ms after the sound as sent, 56 ms in Godot |
+| Nothing else changed (7) | `greta-core`, `greta-avatar` and the window on their usual ports, then `GRETA_REQUIRED=1 uv run pytest tests/test_reference.py` | 16 passed, the window still there |
+| Java in place of the core | `GRETA_TTS_REPLAY=tests/tts ./run.sh minimal-headless-activemq`, then `… check_window.py --port 61613` | the same 16 FML: 1,865 + 1,732 frames, 15 sounds, 4,078 pictures, none otherwise than told |
+| Core, then bridge ended and started again | by a script, once | the window stays, and the next sentence is whole |
+| Linux, no screen | job `godot` of `rust.yml` | passes; `greta-avatar` also builds and passes its tests on Windows and Linux |
+
+Found by the ten minutes, and repaired: the window read its own clock before it read the connection. When a busy
+computer held it up in between, its clock jumped ahead (125 ms in one run beside all the tests, 5 ms since).
+
+Memory in those ten minutes, median of the second and of the last: core 6.9 and 7.1 MB, Godot 150 and 163 MB, bridge
+3.1 and 4.0 MB. For the bridge that is more than the 10 % of the plan, but it does not go on: 112 minutes of the same
+messages, sent in 83 s, leave it between 3.1 and 3.7 MB, and Godot after 100 such minutes at 202 MB, from 209. Drawing
+26,800 pictures as fast as it can, Godot changes between 147 and 163 MB. The script now goes by the lowest value.
+
+Java's frames are not always in time: in one of four runs, beside other work, five came 116 to 222 ms late, more than the
+window waits. The pictures in between keep the pose before; `check_window.py` counts them apart.
+
+**Left for the maintainer** (`../step-5-by-hand.md`): how she looks and sounds, Windows, Linux with a screen.
+
 ## Order
 
 a. Probe and mapping; b. converter; c. bridge; d. Godot client; e. sound and lips; f. acceptance on three systems.
@@ -119,8 +148,9 @@ a to c need nothing new. d needs Godot.
 ## Versions and downloads
 
 - Godot **4.8** (`4.8-stable`, 2026-12-10, the newest release on GitHub on 2026-12-23), MIT. For this Mac
-  `Godot_v4.8-stable_macos.arm64.zip`, 66 MB, from `github.com/godotengine/godot/releases`. **Only with your yes.**
-- CI would download the Linux one (66 MB) for check 4. Also only with your yes.
+  `Godot_v4.8-stable_macos.arm64.zip`, 66 MB, from `github.com/godotengine/godot/releases`.
+- CI downloads the Linux one (66 MB) for check 4, from the same place, and compares its SHA-512 sum.
+- Both with the maintainer's yes of 2026-12-23.
 - No new crate for a to c.
 
 ## Open questions
@@ -128,7 +158,7 @@ a to c need nothing new. d needs Godot.
 1. ~~G1 to G8: accepted?~~ **Yes, 2026-12-23.**
 2. Do you know where the Autodesk characters come from, and under which terms? Until that is known, G1 keeps them where
    they are and adds none.
-3. May Godot 4.8 be downloaded, here and in CI? Asked again when part d begins.
+3. ~~May Godot 4.8 be downloaded, here and in CI?~~ **Yes, both, 2026-12-23.**
 
 ## Left out
 

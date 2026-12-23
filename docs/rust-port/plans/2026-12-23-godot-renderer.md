@@ -355,16 +355,16 @@ func update(time: float) -> void                    # begins what is due
 **Files:** Modify `docs/rust-port/contracts/{godot-renderer,ogre-player}.md`, `docs/rust-port/plan.md`, `BUILD.md`,
 `.github/workflows/rust.yml` (**the Linux download in CI only with the maintainer's yes**).
 
-- [ ] **Step 1: all 16 FML** through the release builds: every frame and every sound arrives (the window in Rust), and
+- [x] **Step 1: all 16 FML** through the release builds: every frame and every sound arrives (the window in Rust), and
   Godot's log agrees with it. Then ten minutes of sentences: memory of both programs after ten minutes not above that
   after one by more than 10 %, the clock not more than one frame off.
-- [ ] **Step 2: nothing else changed.** The 16 reference tests on `greta-core` while a window is connected; the jobs
+- [x] **Step 2: nothing else changed.** The 16 reference tests on `greta-core` while a window is connected; the jobs
   `rust` and `reference` of `rust.yml` on all three systems, which now also build and test `greta-avatar`.
-- [ ] **Step 3: with Java.** Its headless Greta in place of the core: the same window, one sentence.
-- [ ] **Step 4: Godot on the other systems.** With the yes, a job on Linux runs the tests that need Godot. Windows, and
+- [x] **Step 3: with Java.** Its headless Greta in place of the core: the same window, one sentence.
+- [x] **Step 4: Godot on the other systems.** With the yes, a job on Linux runs the tests that need Godot. Windows, and
   a real window on Linux, go on a list for the maintainer: command, what must be seen.
-- [ ] **Step 5: the pictures of the 16 FML** for the maintainer to judge.
-- [ ] **Step 6:** `BUILD.md`, "The agent in a window": convert, the three commands, the key, what to do when nothing
+- [x] **Step 5: the pictures of the 16 FML** for the maintainer to judge.
+- [x] **Step 6:** `BUILD.md`, "The agent in a window": convert, the three commands, the key, what to do when nothing
   moves. Results into the contracts and `plan.md`. Commit `docs(rust-port): acceptance of step 5`, push.
 
 ## Done when

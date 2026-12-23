@@ -122,7 +122,7 @@ The last pose. No draw, no file.
 
 ## Observed by
 
-**Nothing.** No test looks at the picture; the frames that reach it are in `tests/golden/`.
+**Nothing** in Java. No test looks at the picture; the frames that reach it are in `tests/golden/`.
 Its native libraries are here for Windows and for Linux on Intel (Ogre 1.9), none for macOS, so its picture cannot be
 seen on the maintainer's Mac.
 
@@ -144,6 +144,9 @@ a second implementation written from the tables above agrees with Java: rotation
 3. The inner brow is moved in every frame, even when neither of its FAPs is set (`TwoDOF`,
    `A/autodesk/FapMapper.java:203`); the others only when they are. With the current frame, whose channels keep their
    values, there is no difference to see.
+4. The eyes go where they are told, also where no eye can go. For `15-regard` ("Look over there, on your left") the
+   Realizer turns both by 70° (FAP 23 and 24 at 121,500, in `tests/golden/`) and leaves them there: only the white is to
+   be seen. The port does the same; whether to limit it is the maintainer's decision (`../step-5-by-hand.md`).
 
 ## Open questions / unverified
 
