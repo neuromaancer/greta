@@ -58,7 +58,8 @@ Compatibility renderer writes such a colour to the screen unchanged (measured wi
 bones), and not the five old ones.
 
 **G8. Java's known bugs in `ogre-player.md`**: the nostril (1) is repaired, which changes nothing in the frames we have.
-The lower leg (2) stays as in Java, so that the bones can be compared; it can be repaired later in one line.
+The lower leg (2) stays as in Java, so that the bones can be compared; it can be repaired later in one line. The eyes (4)
+turn by 45° at most (decided on 2026-12-23, after the first look at the window).
 
 ## What goes over the connection
 

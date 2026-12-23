@@ -31,6 +31,10 @@ const STRETCH_NOSE: usize = 61;
 const LIP_UNIT: f64 = 0.0008;
 const EYE_UNIT: f64 = 1.0 / 100_000.0;
 
+/// An eyeball turns by 45 degrees at most, to the side and up or down together. Java has no limit and turns it by 70 in
+/// `15-regard`, where only the white is left to see (`ogre-player.md`, known bug 4; decided on 2026-12-23).
+const EYE_LIMIT: f64 = std::f64::consts::FRAC_PI_4;
+
 /// The value that moves a bone by the whole of a distance.
 const WHOLE: f64 = 1024.0;
 
@@ -48,6 +52,8 @@ struct Movable {
     moves: Vec<(usize, Vec3)>,
     /// FAP, axis and radians for one unit; the first is turned first.
     turns: Vec<(usize, Vec3, f64)>,
+    /// Radians that all its turns together may make.
+    at_most: f64,
 }
 
 impl Face {
@@ -76,11 +82,17 @@ impl Face {
                 (OPEN_JAW, Z * -1.0, LIP_UNIT),
                 (SHIFT_JAW, X * -1.0, LIP_UNIT),
             ],
+            at_most: f64::INFINITY,
         }];
         for (right, side, eye, outwards) in [(0, "L", "LeftEye", -1.0), (1, "R", "RightEye", 1.0)] {
             let mut bone = |name: &str, moves, turns| {
                 let bone = find(&format!("{name}{side}"))?;
-                bones.push(Movable { bone, moves, turns });
+                bones.push(Movable {
+                    bone,
+                    moves,
+                    turns,
+                    at_most: f64::INFINITY,
+                });
                 Ok::<(), String>(())
             };
             let lids = (at(&format!("UpperLid{side}"))? - at(&format!("LowerLid{side}"))?).length();
@@ -130,6 +142,7 @@ impl Face {
                     (PITCH_EYEBALL + right, Z * -1.0, EYE_UNIT),
                     (YAW_EYEBALL + right, X, EYE_UNIT),
                 ],
+                at_most: EYE_LIMIT,
             });
         }
         Ok(Face {
@@ -150,15 +163,20 @@ impl Figure {
         let set = |fap: usize| values.get(fap - 1).copied().flatten().map(f64::from);
         let value = |fap: usize| set(fap).unwrap_or(0.0);
         let mut bones: Vec<(u16, Place)> = Vec::with_capacity(self.face.bones.len() + 1);
-        for Movable { bone, moves, turns } in &self.face.bones {
+        for movable in &self.face.bones {
+            let Movable {
+                bone, moves, turns, ..
+            } = movable;
             let mut place = self.start[*bone];
             for (fap, way) in moves {
                 place.place = place.place + *way * value(*fap);
             }
-            for (fap, axis, unit) in turns {
-                place.turn = Quat::from_axis_angle(*axis, value(*fap) * unit) * place.turn;
-            }
-            place.turn = place.turn.normalized();
+            let turn = turns
+                .iter()
+                .fold(Quat::IDENTITY, |turn, (fap, axis, unit)| {
+                    Quat::from_axis_angle(*axis, value(*fap) * unit) * turn
+                });
+            place.turn = (held_back(turn, movable.at_most) * place.turn).normalized();
             bones.push((*bone as u16, place));
         }
         let mut nostrils = self.start[self.face.nostrils];
@@ -168,5 +186,17 @@ impl Figure {
         nostrils.size = nostrils.size + self.face.flare * flare;
         bones.push((self.face.nostrils as u16, nostrils));
         bones
+    }
+}
+
+/// The same way, but by `at_most` radians.
+fn held_back(turn: Quat, at_most: f64) -> Quat {
+    // In this order: for a turn of almost nothing, `angle` may be no number at all.
+    if turn.angle() > at_most {
+        let Quat { x, y, z, w } = turn;
+        // `q` and `-q` are the same turn; the one with a positive `w` goes the short way.
+        Quat::from_axis_angle(Vec3 { x, y, z } * w.signum(), at_most)
+    } else {
+        turn
     }
 }

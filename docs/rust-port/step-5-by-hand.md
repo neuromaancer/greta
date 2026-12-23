@@ -44,8 +44,8 @@ cargo run --release --manifest-path rust/Cargo.toml -p greta-avatar -- --charact
 
 ## 4. To decide
 
-- [ ] **The eyes in 15 (`lookleft`).** Java turns the eyeballs by 70°, further than an eye can go, so that only the
-  white is left, and leaves them there (`contracts/ogre-player.md`, known bug 4). The window shows what it is told. It
-  can be limited to what an eye can do, about 45°, in one line.
+- [x] **The eyes in 15 (`lookleft`).** Java turns the eyeballs by 70°, further than an eye can go, so that only the
+  white is left, and leaves them there (`contracts/ogre-player.md`, known bug 4). Decided on 2026-12-23: the window
+  turns them by 45° at most.
 - [ ] **The characters.** Where do they come from, and may they be passed on? Until that is known no `.glb` is
   committed, and everybody makes them with `convert`.

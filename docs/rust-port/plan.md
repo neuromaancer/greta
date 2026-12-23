@@ -552,7 +552,7 @@ Acceptance (`godot-renderer.md`, "Result", with the commands):
   now repaired.
 - The 16 reference tests pass with a window connected. CI builds and tests `greta-avatar` on the three systems, and runs
   the client in Godot on Linux.
-- **Left for the maintainer**: `step-5-by-hand.md`: how she looks, Windows, Linux with a screen (**unverified**), and
-  whether to limit the eyes, which Java turns by up to 70°.
+- The eyes, which Java turns by up to 70°, turn by 45° at most (the maintainer's decision, 2026-12-23).
+- **Left for the maintainer**: `step-5-by-hand.md`: how she looks, Windows, Linux with a screen (**unverified**).
 - **Open**: where the characters come from. Until that is known none is committed in the new form. Franck and the five
   old characters are not converted.

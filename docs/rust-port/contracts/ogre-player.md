@@ -146,7 +146,10 @@ a second implementation written from the tables above agrees with Java: rotation
    values, there is no difference to see.
 4. The eyes go where they are told, also where no eye can go. For `15-regard` ("Look over there, on your left") the
    Realizer turns both by 70° (FAP 23 and 24 at 121,500, in `tests/golden/`) and leaves them there: only the white is to
-   be seen. The port does the same; whether to limit it is the maintainer's decision (`../step-5-by-hand.md`).
+   be seen. **Not kept by the port** (the maintainer's decision, 2026-12-23): an eyeball turns by 45° at most, to the
+   side and up or down together, and still in the direction it is told (`figure/face.rs`, `EYE_LIMIT`). Up to 45° the
+   bones are Java's. What the core publishes is not changed: FAP 23 to 26 stay as Java sends them, and as
+   `tests/golden/` has them.
 
 ## Open questions / unverified
 
