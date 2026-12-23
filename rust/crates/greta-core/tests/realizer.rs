@@ -27,6 +27,7 @@ fn speech(id: &str, start: f64, seconds: f64, phonemes: f64) -> Signal {
         target: None,
         audio: Some(Spoken {
             wav: vec![7; (seconds * 32_000.0) as usize],
+            rate: 16_000,
             duration: seconds,
             marks: vec![("end".to_string(), seconds)],
             phonemes: vec![Phoneme {
@@ -240,7 +241,7 @@ fn two_speeches_send_two_audios_in_time_order() {
     let realized = Realizer::new(0.0, Libraries::default())
         .realize(&speeches, 0.0, 100.0)
         .unwrap();
-    let starts: Vec<f64> = realized.audio.iter().map(|(at, _)| *at).collect();
+    let starts: Vec<f64> = realized.audio.iter().map(|(at, ..)| *at).collect();
     assert_eq!(starts, [100.0, 100.0 + second_start]);
     assert!(second_start > 2.0);
 }

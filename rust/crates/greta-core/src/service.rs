@@ -346,11 +346,11 @@ impl Service {
         let mut published: Vec<Outgoing> = realized
             .audio
             .into_iter()
-            .map(|(start_s, wav)| {
+            .map(|(start_s, wav, rate)| {
                 let audio = Audio {
                     request_id: id.to_string(),
                     start_s,
-                    format: tts_format(),
+                    format: format(rate),
                     pcm: wav,
                 };
                 encode_audio(&self.topics, &audio, number)
@@ -387,15 +387,15 @@ fn wall_ms() -> u64 {
     now.map_or(0, |now| now.as_millis() as u64)
 }
 
-/// The format Greta gives the TTS's audio (contract `activemq-audio-sender.md`): 16 kHz, 16-bit, mono.
-fn tts_format() -> AudioFormat {
+/// The format Greta gives the TTS's audio (contract `activemq-audio-sender.md`): 16-bit, mono.
+fn format(rate: u32) -> AudioFormat {
     AudioFormat {
         encoding: "PCM_SIGNED".into(),
-        sample_rate: 16000.0,
+        sample_rate: rate.into(),
         sample_size_bits: 16,
         channels: 1,
         frame_size: 2,
-        frame_rate: 16000.0,
+        frame_rate: rate.into(),
         big_endian: false,
     }
 }

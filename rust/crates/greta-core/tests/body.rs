@@ -191,6 +191,7 @@ fn sentence() -> Signal {
         target: None,
         audio: Some(Spoken {
             wav: vec![0; 1280],
+            rate: 16_000,
             duration: 0.04,
             marks: Vec::new(),
             phonemes: Vec::new(),

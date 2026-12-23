@@ -1,25 +1,32 @@
-//! Speech through the TTS, as `AzureTTS.compute` does it (contract `azuretts.md`): the SSML Java sends to its worker,
-//! then the audio, its duration and the marker times from a [`Synthesizer`].
+//! Speech through the TTS, as `AzureTTS.compute` and `CereProcTTS.compute` do it (contracts `azuretts.md`,
+//! `cereproc.md`): the SSML of Java, then the audio, its duration, the marker times and the phonemes from a
+//! [`Synthesizer`].
 
 use greta_tts::protocol::Event;
-use greta_tts::ssml::{adapt, python_strip};
-use greta_tts::worker::Synthesizer;
+use greta_tts::worker::{Synthesis, Synthesizer};
 
 use crate::fml::{Speech, SpeechPart};
+use crate::phones::sounds;
 
 /// The voice of the test configurations: `AzureTTSFrame.DEFAULT_VOICE` (contract `azuretts.md`).
 pub const DEFAULT_VOICE: &str = "en-GB-AdaMultilingualNeural";
 
+/// Samples per second of what Azure says (contract `activemq-audio-sender.md`).
+const AZURE_RATE: u32 = 16_000;
+
 /// A speech once spoken.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spoken {
-    /// The WAV file, header included: Java plays and times it whole (known bug, `azuretts.md`).
+    /// Samples of 16 bits, one channel. Azure's are the WAV file, header included: Java plays and times it whole
+    /// (known bug, `azuretts.md`).
     pub wav: Vec<u8>,
-    /// Seconds: `Audio.getDuration()`, the whole milliseconds of `wav.len() / 32` (16 kHz, 16-bit, mono).
+    /// Samples per second.
+    pub rate: u32,
+    /// Seconds: `Audio.getDuration()`, the whole milliseconds of `wav`.
     pub duration: f64,
     /// Seconds from the speech's start, for each marker a bookmark set (`tm…` in order), then always `end`.
     pub marks: Vec<(String, f64)>,
-    /// Made from the visemes, in time order.
+    /// Made from the visemes or phones, in time order.
     pub phonemes: Vec<Phoneme>,
 }
 
@@ -30,6 +37,7 @@ impl Spoken {
         pad(&mut phonemes);
         Spoken {
             wav: Vec::new(),
+            rate: AZURE_RATE,
             duration: 0.0,
             marks: vec![("end".to_string(), 0.0)],
             phonemes,
@@ -178,28 +186,35 @@ fn push_mark(ssml: &mut String, name: &str) {
     ssml.push_str(&format!("<mark name=\"{name}\"/>"));
 }
 
-/// Speaks `speech` with `voice`: sends the SSML as the worker receives it (stripped, adapted to the voice), then
-/// times the markers as `AzureTTS.compute` does (`:266-271`, `:340-368`, `trimUnprocessedEventsBuffer` `:554-648`).
-/// Bookmark names are ignored: sorted by time, with one more at the audio's duration, the n-th bookmark sets the n-th
-/// marker of `[start, tm…, end]` after `start`; extra bookmarks are dropped; `end` is its own bookmark or else the
-/// latest time set (0 when none). An error of the TTS is returned as it is (Java logs "no audio for this speech").
+/// Speaks `speech` with `voice`: sends the SSML as `tts` wants it, then times the markers and makes the phonemes as
+/// `compute` of Java's module does for Azure ([`azure`]) or CereProc ([`cereproc`]). An error of the TTS is returned as
+/// it is (Java logs "no audio for this speech").
 pub fn speak(speech: &Speech, voice: &str, tts: &mut dyn Synthesizer) -> Result<Spoken, String> {
-    let ssml = adapt(python_strip(&ssml_of(speech)), voice);
-    let synthesis = tts.synthesize(&ssml, voice)?;
-    // `Audio.getDurationMillis()`: `(long)(bytes / ((16000 / 1000.0) * 2))`.
-    let duration = (synthesis.wav.len() as f64 / 32.0) as i64 as f64 / 1000.0;
+    let ssml = tts.request(&ssml_of(speech), voice);
+    let Synthesis { wav, events } = tts.synthesize(&ssml, voice)?;
+    let (rate, language) = match events.first() {
+        Some(Event::Voice { language, rate }) => (*rate, Some(language)),
+        _ => (AZURE_RATE, None),
+    };
+    // `Audio.getDurationMillis()`.
+    let duration = (wav.len() as f64 / (f64::from(rate) / 1000.0 * 2.0)) as i64 as f64 / 1000.0;
+    let (times, mut phonemes) = match language {
+        Some(language) => cereproc(language, &events),
+        None => azure(duration, &events)?,
+    };
+    pad(&mut phonemes);
+    Ok(Spoken {
+        wav,
+        rate,
+        duration,
+        marks: marks(speech, &times),
+        phonemes,
+    })
+}
 
-    let mut times: Vec<f64> = synthesis
-        .events
-        .iter()
-        .filter_map(|event| match event {
-            Event::Bookmark { offset_ms, .. } => Some(offset_ms / 1000.0),
-            Event::Viseme { .. } => None,
-        })
-        .collect();
-    times.push(duration);
-    times.sort_by(f64::total_cmp); // stable, as Java's List.sort
-
+/// The n-th time sets the n-th marker of `[start, tm…, end]` after `start`, whatever its mark was called; what is left
+/// over is dropped; `end` has its own or else the latest time set (0 when none).
+fn marks(speech: &Speech, times: &[f64]) -> Vec<(String, f64)> {
     let names: Vec<&str> = speech
         .parts
         .iter()
@@ -222,18 +237,26 @@ pub fn speak(speech: &Speech, voice: &str, tts: &mut dyn Synthesizer) -> Result<
         }
     }
     marks.push(("end".to_string(), end));
+    marks
+}
 
-    // Phonemes (`:371-396`, `trimUnprocessedEventsBuffer`): one per viseme, lasting until the next viseme in time
-    // order or the end of the audio; fewer than 3 get pauses of `0.1f` (`:410-418`). Java does not expect a viseme it
-    // has no phoneme for: its lips would stop with a null pointer.
-    let mut visemes: Vec<(f64, u32)> = synthesis
-        .events
-        .iter()
-        .filter_map(|event| match event {
-            Event::Viseme { offset_ms, id } => Some((offset_ms / 1000.0, *id)),
-            Event::Bookmark { .. } => None,
-        })
-        .collect();
+/// The times of the marks, and the phonemes, of Azure's events (`AzureTTS.java:266-271`, `:340-396`,
+/// `trimUnprocessedEventsBuffer` `:554-648`): the bookmarks sorted by time, with one more at the audio's duration; a
+/// phoneme for each viseme, lasting until the next one in time order or the end of the audio. Java does not expect a
+/// viseme it has no phoneme for: its lips would stop with a null pointer.
+fn azure(duration: f64, events: &[Event]) -> Result<(Vec<f64>, Vec<Phoneme>), String> {
+    let bookmarks = events.iter().filter_map(|event| match event {
+        Event::Bookmark { offset_ms, .. } => Some(offset_ms / 1000.0),
+        _ => None,
+    });
+    let mut times: Vec<f64> = bookmarks.chain([duration]).collect();
+    times.sort_by(f64::total_cmp); // stable, as Java's List.sort
+
+    let visemes = events.iter().filter_map(|event| match event {
+        Event::Viseme { offset_ms, id } => Some((offset_ms / 1000.0, *id)),
+        _ => None,
+    });
+    let mut visemes: Vec<(f64, u32)> = visemes.collect();
     visemes.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut phonemes = Vec::new();
     for (i, &(at, id)) in visemes.iter().enumerate() {
@@ -242,11 +265,27 @@ pub fn speak(speech: &Speech, voice: &str, tts: &mut dyn Synthesizer) -> Result<
             duration: visemes.get(i + 1).map_or(duration, |next| next.0) - at,
         });
     }
-    pad(&mut phonemes);
-    Ok(Spoken {
-        wav: synthesis.wav,
-        duration,
-        marks,
-        phonemes,
-    })
+    Ok((times, phonemes))
+}
+
+/// The same of CereProc's events (`CereProcTTS.java:473-583`), in their order: marks but for those of the engine
+/// itself, and nothing at the end of the audio; each phone in one or two phonemes, which share its time.
+fn cereproc(language: &str, events: &[Event]) -> (Vec<f64>, Vec<Phoneme>) {
+    let (mut times, mut phonemes) = (Vec::new(), Vec::new());
+    for event in events {
+        match event {
+            Event::Mark { start, name } => {
+                if !name.starts_with("cptk") && !name.starts_with("cprc") {
+                    times.push(*start);
+                }
+            }
+            Event::Phone { start, end, name } => {
+                let sounds = sounds(language, name);
+                let duration = (end - start) / sounds.len() as f64;
+                phonemes.extend(sounds.iter().map(|&sound| Phoneme { sound, duration }));
+            }
+            _ => {}
+        }
+    }
+    (times, phonemes)
 }

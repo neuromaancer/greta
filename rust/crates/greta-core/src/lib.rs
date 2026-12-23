@@ -14,6 +14,7 @@ pub mod lexicon;
 pub mod math;
 pub mod mode;
 pub mod options;
+mod phones;
 pub mod planner;
 pub mod prepare;
 pub mod realizer;

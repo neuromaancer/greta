@@ -66,8 +66,8 @@ pub struct Realized {
     pub absolute_start: f64,
     /// The latest keyframe time in seconds, kept across requests: the `end` feedback.
     pub last_keyframe: f64,
-    /// Each audio, in time order: when it starts and its WAV bytes.
-    pub audio: Vec<(f64, Vec<u8>)>,
+    /// Each audio, in time order: when it starts, its bytes, and how many samples of it make a second.
+    pub audio: Vec<(f64, Vec<u8>, u32)>,
     /// In time order.
     pub keyframes: Vec<Keyframe>,
     /// The names of faces and gazes that the face library does not have, each once: these faces do not move.
@@ -191,7 +191,7 @@ impl Realizer {
                     .find(|s| s.id == keyframe.signal)
                     .and_then(|s| s.audio.as_ref())
             {
-                audio.push((at, spoken.wav.clone()));
+                audio.push((at, spoken.wav.clone(), spoken.rate));
             }
         }
         let mut unknown: Vec<String> = Vec::new();

@@ -96,6 +96,7 @@ impl Request {
         {
             speech.audio = spoken.next().map(|(_, sounds)| Spoken {
                 wav: Vec::new(),
+                rate: 16_000,
                 duration: 0.0,
                 marks: Vec::new(),
                 phonemes: phonemes(sounds),

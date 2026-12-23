@@ -94,7 +94,7 @@ replayed as it is by Python and answered with `error` by Rust (none exists).
 replay and record wrap any synthesizer with the same store format.
 
 **Drops, for this step**: Azure synthesis itself. Without `GRETA_TTS_REPLAY` the Rust worker answers every request with
-an `error` line saying that no synthesizer is available yet (never silence); Greta keeps the Python worker unless told
+an `error` line saying that there is no synthesizer (never silence); Greta keeps the Python worker unless told
 otherwise (contract `azuretts.md`).
 
 ## Driven by the Rust core (step 8, 2026-12-22)

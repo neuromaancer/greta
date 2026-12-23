@@ -95,6 +95,17 @@ pub enum Event {
         /// Offset from the start of the audio, milliseconds.
         offset_ms: f64,
     },
+    /// `voice <language> <rate>`: CereProc speaks, not Azure. The first event; only phones and marks follow.
+    Voice {
+        /// Such as `fr-FR`; what the names of the phones mean depends on it.
+        language: String,
+        /// Samples per second of the audio, which has no header to say so.
+        rate: u32,
+    },
+    /// `phone <start> <end> <name>`, in seconds.
+    Phone { start: f64, end: f64, name: String },
+    /// `mark <start> <name>`, in seconds.
+    Mark { start: f64, name: String },
 }
 
 impl Event {
@@ -112,16 +123,39 @@ impl Event {
                 name: name.to_string(),
                 offset_ms: offset.parse().ok()?,
             })
+        } else if let Some(rest) = line.strip_prefix("voice ") {
+            let (language, rate) = rest.rsplit_once(' ')?;
+            Some(Event::Voice {
+                language: language.to_string(),
+                rate: rate.parse().ok()?,
+            })
+        } else if let Some(rest) = line.strip_prefix("phone ") {
+            let (start, rest) = rest.split_once(' ')?;
+            let (end, name) = rest.split_once(' ')?;
+            Some(Event::Phone {
+                start: start.parse().ok()?,
+                end: end.parse().ok()?,
+                name: name.to_string(),
+            })
+        } else if let Some(rest) = line.strip_prefix("mark ") {
+            let (start, name) = rest.split_once(' ')?;
+            Some(Event::Mark {
+                start: start.parse().ok()?,
+                name: name.to_string(),
+            })
         } else {
             None
         }
     }
 
-    /// The answer line, formatted like the Python worker (offsets with 2 decimals).
+    /// The answer line, formatted like the Python worker (offsets with 2 decimals); CereProc's with all of them.
     pub fn line(&self) -> String {
         match self {
             Event::Viseme { offset_ms, id } => format!("viseme {offset_ms:.2} {id}"),
             Event::Bookmark { name, offset_ms } => format!("bookmark {name} {offset_ms:.2}"),
+            Event::Voice { language, rate } => format!("voice {language} {rate}"),
+            Event::Phone { start, end, name } => format!("phone {start} {end} {name}"),
+            Event::Mark { start, name } => format!("mark {start} {name}"),
         }
     }
 }

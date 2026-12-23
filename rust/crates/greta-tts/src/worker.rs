@@ -10,15 +10,21 @@ use crate::ssml::{adapt, key, python_strip, text_of};
 /// Audio and events of one sentence.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Synthesis {
-    /// The WAV file, as given to Greta (header included).
+    /// The audio as Greta plays it: Azure's WAV file, header included; CereProc's samples alone.
     pub wav: Vec<u8>,
-    /// Visemes and bookmarks, in order.
+    /// Azure's visemes and bookmarks, or a voice of CereProc with its phones and marks, in order.
     pub events: Vec<Event>,
 }
 
-/// Turns adapted SSML into a [`Synthesis`]. Errors are the text of the worker's `error` line.
+/// Turns SSML into a [`Synthesis`]. Errors are the text of the worker's `error` line.
 pub trait Synthesizer {
-    /// Synthesizes `ssml` (already adapted) with `voice`.
+    /// What it wants to get for the SSML that Java makes of a speech: unless it says otherwise, what Azure's worker
+    /// makes of it.
+    fn request(&self, ssml: &str, voice: &str) -> String {
+        adapt(python_strip(ssml), voice)
+    }
+
+    /// Synthesizes `ssml`, a [`Synthesizer::request`], with `voice`.
     fn synthesize(&mut self, ssml: &str, voice: &str) -> Result<Synthesis, String>;
 }
 
@@ -128,8 +134,7 @@ pub fn store_from_env(value: Option<&std::ffi::OsStr>, repo: &Path) -> Option<Pa
 }
 
 /// The error line when no synthesizer is available.
-pub const NO_SYNTHESIZER: &str = "error no synthesizer in the Rust worker yet: set GRETA_TTS_REPLAY \
-     (Azure and CereProc come in later steps)";
+pub const NO_SYNTHESIZER: &str = "error no synthesizer in the Rust worker: set GRETA_TTS_REPLAY";
 
 #[cfg(test)]
 mod tests {
