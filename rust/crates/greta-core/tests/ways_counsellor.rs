@@ -10,6 +10,7 @@ use greta_core::character::Language;
 use greta_core::fml::{Body, parse, sentence};
 use greta_core::speech::ssml_of;
 use greta_core::ways::counsellor::{Answer, Counsellor, Settings};
+use greta_core::ways::net::Said;
 use greta_core::ways::script::{Did, Heard, Script, program};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::time::timeout;
@@ -270,6 +271,30 @@ async fn a_script_that_ends_is_started_again() {
     assert_eq!(open.script.next_due(), None);
     assert_eq!(open.next(60.0).await, Heard::Came);
     assert_eq!(open.line(60.0).await, "two");
+}
+
+/// The end of its output and that of its connection come by two ways, so the second may be told when the next one runs.
+#[tokio::test]
+async fn a_late_goodbye_does_not_end_the_next_script() {
+    let mut open = Open::fake().await;
+    assert_eq!(open.next(1.0).await, Heard::Came);
+    assert!(open.script.send(b"exit\n".to_vec(), 60.0));
+    let (mut left, mut over) = (None, None);
+    while left.is_none() || over.is_none() {
+        let did = timeout(PATIENCE, open.did.recv()).await;
+        match did.expect("it does nothing").unwrap() {
+            did @ Did::Port(Said::Left) => left = Some(did),
+            did @ Did::Output(None) => over = Some(did),
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(open.script.handle(over.unwrap(), 60.0), Heard::Ended);
+    assert!(open.script.send(b"two\n".to_vec(), 60.0));
+    assert_eq!(open.script.handle(left.unwrap(), 60.0), Heard::Nothing);
+    assert_eq!(open.next(60.0).await, Heard::Came);
+    assert_eq!(open.line(60.0).await, "two");
+    assert!(open.script.send(b"three\n".to_vec(), 60.0));
+    assert_eq!(open.line(60.0).await, "three");
 }
 
 /// What was asked of a script that ends before it connects is lost, or it would be started for it again and again.

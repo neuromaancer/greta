@@ -95,7 +95,10 @@ script). The bugs are fixed or kept as the table below proposes.
 - The end mark has a sound of its own, the pause of its boundary, like in Java.
 - `<`, `>`, `#!` and `!#` in a sentence are left out: the voice's document takes them for tags. So are control
   characters.
-- **Unverified**: the exchange with the script itself, which needs a key.
+- A script that ends by itself is told twice, by its output and by its connection, in either order. Until 2026-12-23 a
+  connection whose end came late, when the next script was running already, ended that one too, and the question was
+  lost: seen once, in CI on Linux. Test: `a_late_goodbye_does_not_end_the_next_script`. The same code runs DeepGram.py.
+- **Unverified**: the exchange with the script itself, which needs a key (`../step-9-by-hand.md`, 4).
 
 ## Known bugs, and what the port does (proposed)
 

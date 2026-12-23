@@ -73,6 +73,8 @@ pub struct Script {
     /// When it was last started.
     started: f64,
     connected: bool,
+    /// The script has ended, and the end of its connection is still to be told: perhaps when the next one runs.
+    leaving: bool,
     /// What it is asked before it has connected.
     waiting: Vec<Vec<u8>>,
 }
@@ -106,6 +108,7 @@ impl Script {
             tell,
             started: 0.0,
             connected: false,
+            leaving: false,
             waiting: Vec::new(),
         };
         script.start(0.0)?;
@@ -188,6 +191,9 @@ impl Script {
             }
             Did::Port(Said::Line(_)) => Heard::Nothing,
             Did::Port(Said::Left) => {
+                if std::mem::take(&mut self.leaving) {
+                    return Heard::Nothing;
+                }
                 self.connected = false;
                 // The scripts connect once: one that goes on would not hear anything any more.
                 if let Some(runs) = &mut self.running {
@@ -199,6 +205,7 @@ impl Script {
             Did::Output(None) => {
                 say(self.name, "the script has ended");
                 self.running = None;
+                self.leaving |= std::mem::take(&mut self.connected);
                 self.waiting.clear();
                 Heard::Ended
             }
