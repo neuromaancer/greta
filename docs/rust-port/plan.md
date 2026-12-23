@@ -176,11 +176,11 @@ config alias, checks JDK 8 and uv, refuses to start when port 61613 already list
 `tests/wait_greta.py` does, forwards logs, stops every child on exit. The shell scripts stay until the user
 retires them.
 
-**Renderer.** The Godot client never speaks STOMP. A small Rust bridge (in `greta-bus`) subscribes to the FAP,
-BAP, audio and feedback topics and serves them to Godot over a local WebSocket (Godot 4 has `WebSocketPeer` and
-`StreamPeerTCP`): JSON frames for FAP/BAP, binary chunks for audio, with the 40 ms frame number so Godot can
-buffer ~100 ms as `docs/choix-pont.md` measured. Godot 4.8 is the current stable release (godotengine.org
-download archive, checked 2026-12-20); the version is pinned when the renderer step starts.
+**Renderer** (changed 2026-12-23, `contracts/godot-renderer.md`). The Godot client never speaks STOMP. A program of its
+own, `greta-avatar`, subscribes to the FAP, BAP, audio and feedback topics, turns FAP and BAP into rotations, places and
+sizes of the character's bones, and serves these and the sound to Godot over TCP on the same computer
+(`StreamPeerTCP`), with the 40 ms frame number so Godot can buffer ~100 ms as `docs/choix-pont.md` measured. It also
+converts the characters from Ogre's formats to glTF. Godot 4.8 (checked 2026-12-23).
 
 ## 5. STOMP client: `async-stomp`
 
@@ -228,7 +228,7 @@ before every commit; reference tests whenever what runs changes.
 | 2 | **`greta-launcher`** for the test path | `run.sh`/`run.bat` on the test path (scripts kept) | CI starts Greta with the launcher on Windows and Linux; the 16 reference tests pass; a second instance is refused while 61613 listens; every child stops on exit |
 | 3 | **`greta-tts`**: trait, replay and record in the `tests/tts/` format, and a worker binary speaking the AzureTTS stdin/stdout protocol | the Python worker, in replay mode only | Replay unit tests: for every entry of `tests/tts/`, same WAV bytes and events as the files. Then CI runs Greta with the Rust worker in replay mode: 16 reference tests pass with goldens and tolerances untouched. Needs a Java change to make the worker command configurable (Q3) |
 | 4 | **`greta-tts-cereproc-sys`** + CereProc implementation (feature `cereproc`), record and replay | none in CI | Builds with and without the feature; locally with the SDK: synthesis of the test sentences, phone timings compared with the Java CereProc module on the same text. CI: replay only. No CereProc golden exists yet (Q7) |
-| 5 | **Godot renderer**: WebSocket bridge in `greta-bus`, GDScript client, glTF character (parallel track, independent of 6–7) | Thrift/Unity, when the user decides | Bridge unit tests on fixtures; Godot plays `tests/play.py` output on Windows, Linux, macOS (manual check, recorded); frame timing within the ~100 ms buffer |
+| 5 | **Godot renderer**: `greta-avatar` (converter, mapping, TCP bridge), GDScript client, glTF character (parallel track, independent of 6–7) | Thrift/Unity, when the user decides | Bridge unit tests on fixtures; Godot plays `tests/play.py` output on Windows, Linux, macOS (manual check, recorded); frame timing within the ~100 ms buffer |
 | 6 | **Behavior Planner** (FML → BML), with the FML/intentions and signal/BML parts it needs | Behavior Planner | First a **loopback check with Java only**: Java Planner → `BMLSender` → `BMLReceiver` → Java Realizer must pass the 16 reference tests, or the BML cut point loses information and we stop (Q11). Then the Rust Planner side by side (its BML vs the Java BML on the same requests), then Rust Planner → Java Realizer passes the 16 reference tests |
 | 7 | **Realizer and performers** (BML → keyframes → FAP/BAP/audio/feedback), with LipModel, body animation and the MPEG4 frame output, as one unit because no keyframe cut point exists | Behavior Realizer, keyframe performers, Lip Model, Lip Blender, Simple AU Performer, the parts of MPEG4 Animatable on the output path | Sub-steps unit-tested against fixtures recorded from Java (how to record keyframes without changing Java behaviour: Q12). Side by side on shadow topics, then the 16 reference tests with the Rust core producing every frame |
 | 8 | **Headless core in Rust end to end** on the `minimal-headless-activemq` path | the remaining Java on that path (the broker per Q4) | 16 reference tests on Windows and Linux in CI, plus macOS for the Rust side; the Java configs still pass, for comparison |
@@ -277,9 +277,9 @@ archiving unused modules (§3.3), which is independent of the port.
 5. **Godot assets**: where does the glTF character come from (the Unity project `isir/gretaUnity`, Ogre meshes?),
    under which license, and who owns the FAP/BAP → blendshape and bone mapping that Unity holds today?
    **2026-12-23: characters and mapping are in this repository** (`bin/Player/Data/media`, the Java Ogre Player); the
-   face is moved by bones, there are no blend shapes. **The licence of the characters is still open.** Draft contracts
-   `contracts/godot-renderer.md` and `contracts/ogre-player.md`; the first proposes changes to the "Renderer"
-   paragraph above (TCP instead of a WebSocket, the mapping in Rust), which holds until they are accepted.
+   face is moved by bones, there are no blend shapes. **The licence of the characters is still open**, so the converted
+   files are not committed. Contracts `godot-renderer.md` and `ogre-player.md` reviewed the same day; plan
+   `plans/2026-12-23-godot-renderer.md`.
 6. **MODIFF_VQ config**: stays on Java for the whole port, or does it have to move to the Rust core too?
    **Direction 2026-12-20 (delegated): it moves too**, after the core (step 9 of the new order); its Python models
    (MODIFF_VQ, Sam VAP) stay Python. **2026-12-23**: contracts reviewed,

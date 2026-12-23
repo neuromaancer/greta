@@ -1,6 +1,6 @@
 # Contract: the agent in Godot
 
-Status: draft (2026-12-23), for the maintainer's review. Everything under "Proposals" waits for a yes.
+Status: reviewed (2026-12-23, by the maintainer), G1 to G8 accepted. Task plan: `../plans/2026-12-23-godot-renderer.md`.
 Replaces: `ogre-player.md`, and Unity with its Thrift modules for whoever moves over. Plan: step 5 (Q5).
 
 ## Role
@@ -25,7 +25,9 @@ in Java (`ogre-player.md`). No Unity project and nobody's 3D work is needed. Wha
 | Bridge | subscribes; keeps the last value of every channel, as `mpeg4-animatable-bap.md` says; FAP and BAP → rotations, places and sizes of the bones; passes on sound | the same program, `greta-avatar` |
 | Client | loads the `.glb`, sets the bones, plays the sound, camera and light | `renderer/godot/`, GDScript |
 
-## Proposals
+## Decisions
+
+Proposed and accepted on 2026-12-23.
 
 **G1. The characters are converted on the user's computer, and the result is not committed.** One command, a folder that
 git ignores. The repository then holds no new copy of files whose licence is unknown.
@@ -57,16 +59,19 @@ The lower leg (2) stays as in Java, so that the bones can be compared; it can be
 
 ## What goes over the connection
 
-Each message: 4 bytes of length (little-endian), 1 byte of kind, the rest.
+The bridge listens on `127.0.0.1:9913`, Godot connects. Each message: the length of what follows (u32), its kind (u8),
+the rest. All numbers are little-endian.
 
 | Kind | Content |
 |---|---|
-| hello | JSON: version, character, path of the `.glb`, the names of the bones in the order used below |
-| pose | frame number; for each bone that moves: rotation, and place and size where they change; the agent's place |
-| sound | JSON with the request, the format and the start on Greta's clock (s), then the PCM |
-| stop | the request whose sound ends now (`stopped`) |
+| 1 hello | JSON `version` (1), `character`, `glb` (the whole path), `bones` (names, in the order used below). Everything before it is forgotten |
+| 2 pose | part (u8: 0 body, 1 face), frame (i32), count (u16), then for each bone its number (u16) and ten f32: rotation x y z w, place x y z, size x y z, relative to the bone's parent |
+| 3 sound | length of the JSON (u32), JSON `request`, `start` (s, Greta's clock), `rate`, `channels`; then the PCM, signed, 16 bits |
+| 4 stop | JSON `request`: its sound ends now (`stopped`) |
 
-A client that connects late gets hello and the current pose first. The time is Greta's: a frame's is its number × 40 ms.
+A pose holds every bone that its part can move, so none depends on the one before it. The agent's place is that of the
+bone `master`, the root. A client that connects late gets hello and the current pose of both parts first.
+The time is Greta's: a frame's is its number × 40 ms.
 Godot finds the difference to its own clock from the messages that came fastest, so the two need no common clock.
 
 ## Rules for what can go wrong
@@ -86,10 +91,9 @@ No reference picture exists, and Ogre does not run on this Mac.
 
 1. **Bones against Java, by number.** A probe compiles `AutodeskAgent`, `FapMapper` and `BapMapper` unchanged against
    stand-ins for the native classes, as `BodyProbe.java` and `FaceProbe.java` did for the core, and writes the bones for
-   the frames of `tests/golden/`. Rust must agree within 1e-5. **Unverified** until it is built: that these three
-   classes run without the native library.
-2. **The converter**: vertices, triangles, weights and rest pose of the `.glb` equal the Ogre files; Khronos' glTF
-   validator, if you allow its download, finds no error.
+   the frames of `tests/golden/`. Rust must agree within 1e-5. Tried on 2026-12-23: the classes run without the native
+   library (`ogre-player.md`, "Observed by").
+2. **The converter**: vertices, triangles, weights and rest pose of the `.glb` equal the Ogre files, and Godot loads it.
 3. **The connection**: a client in Rust plays the 16 FML and gets every frame, in order, and every sound whole.
 4. **Godot without a window** (`--headless`): the bones it holds equal the messages.
 5. **By eye**: Godot's pictures of the 16 FML, for you to judge. A photograph of the Java window on Windows, if you can
@@ -108,14 +112,14 @@ a to c need nothing new. d needs Godot.
 - Godot **4.8** (`4.8-stable`, 2026-12-10, the newest release on GitHub on 2026-12-23), MIT. For this Mac
   `Godot_v4.8-stable_macos.arm64.zip`, 66 MB, from `github.com/godotengine/godot/releases`. **Only with your yes.**
 - CI would download the Linux one (66 MB) for check 4. Also only with your yes.
-- No new crate for a to c, if G3 is accepted.
+- No new crate for a to c.
 
-## Questions for the maintainer
+## Open questions
 
-1. G1 to G8: accepted?
+1. ~~G1 to G8: accepted?~~ **Yes, 2026-12-23.**
 2. Do you know where the Autodesk characters come from, and under which terms? Until that is known, G1 keeps them where
    they are and adds none.
-3. May Godot 4.8 be downloaded, here and in CI?
+3. May Godot 4.8 be downloaded, here and in CI? Asked again when part d begins.
 
 ## Left out
 

@@ -1,6 +1,6 @@
 # Contract: Ogre Player (the agent's picture)
 
-Status: draft (2026-12-23)
+Status: reviewed (2026-12-23, by the maintainer)
 Source: `auxiliary/OgrePlayer/src/greta/auxiliary/player/ogre/` (`A/` below: its folder `agent/`; `AA`:
 `A/autodesk/AutodeskAgent.java`), jar `OgrePlayer.jar`; Modular module `Ogre Player`
 Used by supported configs: MODIFF_VQ. The Unity player of `minimal-visual` shows the same characters with a mapping of
@@ -61,11 +61,14 @@ A bone's rotation is `P⁻¹ · R · P · Q`: `P` the parent's rotation in the w
 bone's own then, `R` the joint's from the frame. So the angles are about the axes of the room, not of the bone.
 `R = Rz · Ry · Rx`, without the turns a joint does not have; the BAP value / 100,000 in radians.
 
+Where joints are multiplied into one, the product goes back into three BAP values: its angles X, Y, Z in radians
+(`getEulerAngleXYZ`) × 100,000, cut to whole numbers toward zero (`BAP.java:56`).
+
 | Bones | Joints | Remark |
 |---|---|---|
 | Hips | HumanoidRoot | its place moves the whole agent, value / 1000 in metres (`A/MPEG4Agent.java:128-130`) |
-| Spine, 1, 2, 3, 4, Neck, Neck1, Head | vl5, vl3, vl1, vt12, vt6, vc7, vc5, skullbase | the joints between two of them are multiplied into the upper one (`ConcatenateJoints.java`) |
-| SpineV, Spine1V, Spine2V | vl5, vl3, vl1, times −0.5 | they keep the volume of the waist |
+| Spine, 1, 2, 3, 4, Neck, Neck1, Head | vl5, vl3, vl1, vt12, vt6, vc7, vc5, skullbase | the joints between two of them are multiplied into the upper one, the lowest first (`ConcatenateJoints.java`); sacroiliac is left out |
+| SpineV, Spine1V, Spine2V | vl5, vl3, vl1, each of the three angles × −0.5 | they keep the volume of the waist |
 | Shoulder, Arm, ForeArm, Hand | sternoclavicular, shoulder with acromioclavicular, elbow, wrist | |
 | UpLeg, Leg, Foot, ToeBase | hip, knee, ankle, midtarsal | subtalar is left out |
 | fingers | thumb 1–3, index 0–3, middle 1–3, ring 1–3, pinky 0–3 | |
@@ -90,7 +93,7 @@ bone's parent:
 | LipCorner | stretch_o, raise_o | `mw` outwards, `mns` up |
 | LipUpper, LipLower | lower_t_lip_o or raise_b_lip_o, push, stretch_o | `mns`, `mns` forwards, `mw`/4 outwards |
 | Jaw | thrust | `mns` forwards |
-| Nostrils | stretch_nose, the larger one | grow by `ens`·32, ·4, ·2 |
+| Nostrils | stretch_nose, the larger of those that are set | size 1 + value · `ens` / 32, / 256, / 512 along X, Y, Z |
 
 Rotations: the eyes by value / 100,000 rad, yaw after pitch; the jaw by 0.0008 rad a unit, open and shift; the lip
 bones by 0.0008 rad a unit of the inner-lip FAPs.
@@ -102,7 +105,12 @@ middle of the brows, `head_pitch`, `head_yaw` and `head_roll` (the head moves by
 
 Camera of the MODIFF_VQ configuration: at (0.0106, 1.5946, 0.70), straight ahead, 30° high (`Camera.java:65`): a head
 and shoulders. Grey (0.5, 0.5, 0.5) behind. The wrinkles of the forehead are switched off (`bin/Greta.ini:62`).
-**Unverified**: the lights of the default environment.
+
+Lights of the default environment (`bin/Environments/Empty.xml`): from all sides (0.7, 0.6, 0.5); lamps at
+(−200, 200, 200) with 0.4, at (200, 1.5, 200) with 0.7, at (0, 500, −1500) with 0.2 and at (0, 1.5, 1) with 0.1. The
+skin takes half of the first and 0.8 of the lamps, and does not shine; both sides of a triangle are drawn
+(`Shaders/Basic/base.material`). The Java sets no way of drawing shadows. The glass of the eyes adds a grey of 0.14 and
+its shine, exponent 127 (the same file, `base/alpha/eye`; read from the script, not seen).
 
 ## Timing and threads
 
@@ -120,7 +128,12 @@ seen on the maintainer's Mac.
 
 What the files and the tables above give was tried on 2026-12-23 with a throwaway drawing program: frames of
 `05-geste-iconique`, `06-emotion-joie` and `07-emotion-tristesse` on Camille and Lena. The raised hand, the smile, the
-open mouth and the sad brows look right. Its numbers were not compared with Java's.
+open mouth and the sad brows look right.
+
+The same day `AutodeskAgent`, `BapMapper`, `FapMapper` and `MPEG4Agent` ran **unchanged** on macOS, with stand-ins for
+the native classes that they use. For Camille and Lena, four FML of `tests/golden/` and a sweep over every FAP and BAP,
+a second implementation written from the tables above agrees with Java: rotations within 7e-6, places and sizes within
+1.2e-7. What is left is the cut to whole BAP values.
 
 ## Known bugs
 
