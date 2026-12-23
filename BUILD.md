@@ -100,6 +100,18 @@ The Python programs of this configuration stay as they are; each option replaces
 - **What the user says**: `--deepgram` next to `--counsellor`, with the Python of its environment (`init_env.bat` in `bin/Common/Data/DeepASR/DeepGram` makes `greta_deepgram`; the script needs a key in `api_key.txt`): `GRETA_DEEPGRAM=<...>/envs/greta_deepgram/bin/python`. Start the microphone's server first, `mic_server.py` in `bin/Common/Data/microphone`; other machines of the network can reach it. It listens after `listen` on `greta.input.conversation`, until a sentence is finished or `stop listening`; with `--listen-automatically` at once, and again after each answer. **While it listens, the user's voice goes to DeepGram's service**; the output says when. `--deepgram=7000` is another port than 4040.
 - **Small movements of the eyes**: `--microsaccades`, so that she does not stare: every 300 to 499 ms, 1 to 4 degrees. Nothing waits for them, and nothing else in her face changes. They are off by default, as in Java, where each one delays the sentences of the counsellor a little more.
 
+## The agent's characters without Java (`greta-avatar`)
+
+`greta-avatar` makes from the files of the Ogre player what a window in Godot can show (step 5 of the Rust port, not
+finished):
+
+```bash
+cd rust && cargo run --release -p greta-avatar -- convert camille lena    # or --all: alice camille eddy emma jack john laura lena tom
+```
+
+It writes `renderer/characters/<name>.glb` (3 to 7 MB each). They stay on this computer: git ignores them, and whether
+the characters may be passed on is not known.
+
 ## AzureTTS
 
 Greta runs the Python worker `bin/Common/Data/AzureTTS/azuretts_server.py` with `uv run`, in that folder's own uv project (`pyproject.toml`, `uv.lock`, Python 3.11; separate from the client so the Azure SDK stays out of it). No conda, no `.bat`.

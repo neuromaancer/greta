@@ -1,5 +1,8 @@
 //! The agent's picture: Ogre's characters as glTF, FAP and BAP as bones of the character, bones and sound for a window
 //! in Godot. Contracts: `docs/rust-port/contracts/{godot-renderer,ogre-player}.md`.
 
+pub mod characters;
 pub mod figure;
+pub mod glb;
 pub mod ogre;
+pub mod options;

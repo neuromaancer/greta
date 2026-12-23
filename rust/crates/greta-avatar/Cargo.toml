@@ -8,3 +8,4 @@ license.workspace = true
 
 [dependencies]
 greta-core = { path = "../greta-core" }
+serde_json.workspace = true

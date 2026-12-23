@@ -382,6 +382,7 @@ name = "greta-avatar"
 version = "0.0.0"
 dependencies = [
  "greta-core",
+ "serde_json",
 ]
 
 [[package]]

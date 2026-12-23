@@ -136,3 +136,6 @@ cerevoice_sdk*/
 **/cereproc-sdk/
 *.voice
 *.lic
+
+# Characters made by greta-avatar convert: on this computer only, their licence is open
+renderer/characters/

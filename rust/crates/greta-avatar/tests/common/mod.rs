@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod bones;
+pub mod glb;
 
 use std::path::{Path, PathBuf};
 
