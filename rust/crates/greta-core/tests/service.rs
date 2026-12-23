@@ -13,9 +13,11 @@ use greta_bus::requests::Outgoing;
 use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
 use greta_core::face::lips::{LipModel, LipSettings};
-use greta_core::fml::Intention;
+use greta_core::fml::{self, Intention};
+use greta_core::mode::Mode;
 use greta_core::prepare::Preparer;
 use greta_core::service::Service;
+use greta_core::signals::Signal;
 use greta_tts::worker::{Replay, Synthesis, Synthesizer};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -73,6 +75,29 @@ impl Bench {
         let intentions = self.service.next_job().unwrap();
         let signals = self.preparer.prepare(intentions);
         self.service.prepared(signals, clock)
+    }
+
+    /// A request of the core's own, which waits for its turn.
+    fn submit(&mut self, name: &str, mode: Mode, document: &str) {
+        let intentions = fml::parse(&fml(document)).unwrap();
+        self.service.submit(name, mode, intentions);
+    }
+
+    /// The next one that waits, prepared and started.
+    fn prepare_next(&mut self) -> Vec<BusMessage> {
+        let intentions = self.service.next_job().unwrap();
+        self.prepare(intentions)
+    }
+
+    fn nod(&mut self) -> Vec<BusMessage> {
+        let now = &self.now;
+        let published = self.service.play_now("nod", &nod(), &|| now.get());
+        read(published)
+    }
+
+    fn silence(&mut self) -> Vec<BusMessage> {
+        let now = &self.now;
+        read(self.service.silence("hush", &|| now.get()))
     }
 
     fn poll_at(&mut self, now: f64) -> Vec<BusMessage> {
@@ -140,6 +165,13 @@ fn composed(id: &str, name: &str, attributes: &str) -> BusMessage {
 const APPEND: &str = r#"composition="append""#;
 const REPLACE: &str = r#"composition="replace""#;
 const HALT: &str = r#"composition="replace" reaction_type="HALT""#;
+
+/// The turn manager's shortest nod, of 1 s.
+fn nod() -> Vec<Signal> {
+    let file = common::repo().join("bin/Examples/DemoEN/backchannel/woz_nod_short.xml");
+    let xml = common::files::as_sent(&std::fs::read(file).unwrap());
+    fml::parse_with_bml(&xml).unwrap().heads
+}
 
 fn cancel(id: &str) -> BusMessage {
     BusMessage::Cancel {
@@ -897,4 +929,147 @@ fn halt_over_nothing_plays() {
         [("r1", FeedbackKind::Start), ("r1", FeedbackKind::End)]
     );
     assert!(frames("r1", &played).len() > 40);
+}
+
+/// A nod needs no voice, so nothing holds it up: neither the sentence that plays, nor the one that is made.
+#[test]
+fn a_nod_does_not_wait_for_a_sentence() {
+    let (mut bench, job) = busy();
+    assert_eq!(bench.nod(), []);
+    let played = bench.play_until(11.5);
+    assert!(kinds(&played).contains(&("nod-0", FeedbackKind::Start)));
+    assert!(!frames("nod-0", &played).is_empty());
+    // It stopped nothing, and it took nobody's turn.
+    assert!(!kinds(&played).contains(&("A", FeedbackKind::Stopped)));
+    assert_eq!(audio(&bench.prepare(job)[0]).request_id, "B");
+    assert_eq!(audio(&bench.prepare_next()[0]).request_id, "C");
+}
+
+#[test]
+fn own_requests_wait_in_order() {
+    let mut bench = Bench::new(tts());
+    bench.queue(&request("A", "01-salutation"));
+    bench.submit("own", Mode::Append, "02-phrase-neutre");
+    bench.queue(&composed("B", "01-salutation", APPEND));
+    bench.submit("own", Mode::Append, "02-phrase-neutre");
+    let mut ids = Vec::new();
+    let mut starts = Vec::new();
+    for _ in 0..4 {
+        let published = bench.prepare_next();
+        let audio = audio(&published[0]);
+        ids.push(audio.request_id.clone());
+        starts.push(audio.start_s);
+    }
+    assert_eq!(ids, ["A", "own-0", "B", "own-1"]);
+    assert!(starts.is_sorted(), "{starts:?}");
+    assert!(bench.service.next_job().is_none());
+}
+
+/// Whatever the core said of itself, a client's cancel stops it: what plays, what is made, and what waits.
+#[test]
+fn a_cancel_stops_them_too() {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("A", "11-phrase-longue"));
+    bench.nod();
+    bench.play_until(10.2);
+    bench.submit("made", Mode::Append, "02-phrase-neutre");
+    bench.submit("waits", Mode::Append, "02-phrase-neutre");
+    let job = bench.service.next_job().unwrap();
+    let answer = bench.queue(&cancel("A"));
+    assert_eq!(
+        kinds(&answer),
+        [
+            ("made-1", FeedbackKind::Dead),
+            ("waits-2", FeedbackKind::Dead),
+            ("A", FeedbackKind::Stopped),
+            ("nod-0", FeedbackKind::Stopped),
+        ]
+    );
+    assert_eq!(bench.prepare(job), []);
+    assert!(bench.service.next_job().is_none());
+}
+
+/// The receiver of Java remembers the ids of the clients, and the others do not go through it.
+#[test]
+fn own_requests_do_not_make_it_forget_a_client() {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("A", "11-phrase-longue"));
+    for _ in 0..200 {
+        bench.nod();
+    }
+    let answer = bench.queue(&cancel("A"));
+    assert!(!answer.is_empty());
+}
+
+#[test]
+fn she_speaks_while_a_sound_plays() {
+    let mut bench = Bench::new(tts());
+    assert!(!bench.service.speaks(10.0));
+    let spoken = |published: &[BusMessage]| {
+        let audio = audio(&published[0]);
+        let seconds = (audio.pcm.len() / 32) as f64 / 1000.0;
+        (audio.start_s, audio.start_s + seconds)
+    };
+    // The gesture of 04 goes on after its sentence, so the next one starts later than its sound ends.
+    let first = spoken(&bench.receive(&request("A", "04-geste-battement")));
+    let second = spoken(&bench.receive(&composed("B", "01-salutation", APPEND)));
+    assert!(first.1 + 0.1 < second.0, "{first:?}, {second:?}");
+    for (now, speaks) in [
+        (first.0 - 0.1, false),
+        (first.0 + 0.1, true),
+        (first.1 - 0.1, true),
+        (first.1 + 0.05, false),
+        (second.0 + 0.1, true),
+        (second.1 + 0.1, false),
+    ] {
+        assert_eq!(bench.service.speaks(now), speaks, "{now}");
+    }
+    // A nod is no speech, and does not end one.
+    bench.play_until(second.0 + 0.2);
+    bench.nod();
+    assert!(bench.service.speaks(bench.now.get()));
+    bench.silence();
+    assert!(!bench.service.speaks(bench.now.get()));
+}
+
+/// Silence stops what plays; a sentence that waits comes later, as when Java's counsellor goes on.
+#[test]
+fn a_silence_stops_the_sound_and_not_what_waits() {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("A", "11-phrase-longue"));
+    bench.submit("own", Mode::Append, "02-phrase-neutre");
+    bench.play_until(11.0);
+    let answer = bench.silence();
+    assert_eq!(kinds(&answer), [("A", FeedbackKind::Stopped)]);
+    let next = bench.prepare_next();
+    assert_eq!(audio(&next[0]).request_id, "own-0");
+    let after = audio(&next[0]).start_s - 11.0;
+    assert!((0.0..0.5).contains(&after), "{after}");
+}
+
+#[test]
+fn told_holds_what_was_published() {
+    let mut bench = Bench::new(tts());
+    let mut published = bench.receive(&request("A", "11-phrase-longue"));
+    published.extend(bench.receive(&BusMessage::Fml {
+        content_id: Some("bad".into()),
+        fml: "not xml".into(),
+    }));
+    published.extend(bench.play_until(11.0));
+    bench.submit("waits", Mode::Append, "02-phrase-neutre");
+    published.extend(bench.queue(&cancel("A")));
+    published.extend(bench.play_until(13.0));
+    let feedback = |messages: &[BusMessage]| -> Vec<Feedback> {
+        let feedback = messages.iter().filter_map(|message| match message {
+            BusMessage::Feedback(feedback) => Some(feedback.clone()),
+            _ => None,
+        });
+        feedback.collect()
+    };
+    let told = bench.service.told();
+    assert_eq!(told, feedback(&published));
+    let kinds: Vec<_> = told.iter().map(|f| f.kind.clone()).collect();
+    use FeedbackKind::{Dead, End, Start, Stopped};
+    assert_eq!(kinds, [Dead, Start, Dead, Stopped, Start, End]);
+    assert_eq!(bench.service.told(), []);
 }

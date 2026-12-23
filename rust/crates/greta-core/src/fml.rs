@@ -5,9 +5,10 @@
 
 use std::fmt;
 
-use roxmltree::{Document, Node};
+use roxmltree::Node;
 
 use crate::mode::Mode;
+use crate::signals::{Expressive, Modality, Signal};
 use crate::time::TimeRef;
 
 /// One intention given to the planner, in document order.
@@ -195,7 +196,7 @@ pub struct Root {
 
 /// Reads the root element of an FML document.
 pub fn root(xml: &str) -> Result<Root, FmlError> {
-    let document = Document::parse(xml).map_err(|e| FmlError::Xml(e.to_string()))?;
+    let document = roxmltree::Document::parse(xml).map_err(|e| FmlError::Xml(e.to_string()))?;
     let root = document.root_element();
     let ignored = root
         .attributes()
@@ -212,10 +213,77 @@ pub fn root(xml: &str) -> Result<Root, FmlError> {
     })
 }
 
+/// An FML document whose BML counts too, as the turn manager and the counsellor read theirs (contract
+/// `fml-with-bml.md`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Document {
+    pub intentions: Vec<Intention>,
+    /// The `<head>` elements of the BML.
+    pub heads: Vec<Signal>,
+}
+
+/// Reads an FML document whose BML may hold movements of the head beside, or rather instead of, a speech. Whatever
+/// else is in the BML is [`FmlError::Unsupported`]: the documents that come this way hold nothing else.
+pub fn parse_with_bml(xml: &str) -> Result<Document, FmlError> {
+    let intentions = parse(xml)?;
+    let document = roxmltree::Document::parse(xml).map_err(|e| FmlError::Xml(e.to_string()))?;
+    let mut heads = Vec::new();
+    let mut speaks = false;
+    for bml in elements(document.root_element()).filter(|node| named(*node, "bml")) {
+        for element in elements(bml) {
+            if named(element, "speech") {
+                speaks = true;
+            } else if named(element, "head") {
+                heads.push(read_head(element)?);
+            } else {
+                let name = element.tag_name().name();
+                return Err(FmlError::Unsupported(format!("<{name}> in the BML")));
+            }
+        }
+    }
+    if speaks && !heads.is_empty() {
+        let both = "a <head> beside a <speech> in the BML";
+        return Err(FmlError::Unsupported(both.to_string()));
+    }
+    Ok(Document { intentions, heads })
+}
+
+/// `BMLTranslator.java:805-848`, for a head between two times.
+fn read_head(head: Node) -> Result<Signal, FmlError> {
+    const READ: [&str; 4] = ["id", "lexeme", "start", "end"];
+    let refused = |why: String| FmlError::Unsupported(format!("<head> {why}"));
+    if let Some(other) = head.attributes().find(|a| !READ.contains(&a.name())) {
+        return Err(refused(format!("with {}", other.name())));
+    }
+    if let Some(child) = elements(head).next() {
+        return Err(refused(format!("with <{}>", child.tag_name().name())));
+    }
+    let [Some(id), Some(lexeme)] = ["id", "lexeme"].map(|name| non_empty(head, name)) else {
+        return Err(refused("without id or lexeme".to_string()));
+    };
+    let seconds = |name| match time(head, name)? {
+        TimeRef::Value(seconds) => Ok(Some(seconds)),
+        _ => Err(refused(format!("{id} whose {name} is not in seconds"))),
+    };
+    let (start, end) = (seconds("start")?, seconds("end")?);
+    Ok(Signal {
+        id: id.to_string(),
+        modality: Modality::Head,
+        lexeme: lexeme.to_string(),
+        start,
+        end,
+        ready: None,
+        relax: None,
+        expressive: Expressive::intensity(1.0),
+        target: None,
+        audio: None,
+    })
+}
+
 /// Reads an FML document into its intentions: for each `<speech>` of `<bml>`, the speech, its boundaries, then its
 /// pitch accents; then each function of `<fml>`. The root's name is not checked.
 pub fn parse(xml: &str) -> Result<Vec<Intention>, FmlError> {
-    let document = Document::parse(xml).map_err(|e| FmlError::Xml(e.to_string()))?;
+    let document = roxmltree::Document::parse(xml).map_err(|e| FmlError::Xml(e.to_string()))?;
     let mut intentions = Vec::new();
     for child in elements(document.root_element()) {
         if named(child, "bml") {

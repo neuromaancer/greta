@@ -156,16 +156,16 @@ impl Service {
   nothing, as in Java.
 - A cancel of a client stops these requests too, waiting or not.
 
-- [ ] **Step 1:** `WaysProbe`, from the program behind the measurements of `fml-with-bml.md`: Greta's Planner, Realizer
+- [x] **Step 1:** `WaysProbe`, from the program behind the measurements of `fml-with-bml.md`: Greta's Planner, Realizer
   and body performer, fed as `TurnManagementModel.load` does. Sessions: `nods` (the three files, 3 s apart);
-  `turnshift` (a sentence of 3 s, the document of `T:490-500` with `replace`, `HALT` after 1 s, another sentence with
+  `turnshift` (a sentence of 2 s, the document of `T:490-500` with `replace`, `HALT` after 1 s, another sentence with
   `append` after 1.5 s). Record keyframes, body frames, and when each request starts.
-- [ ] **Step 2:** Tests: `the_nods_are_javas` (heads, then body frames of `nods`); `a_turn_shift_is_javas` (body frames
+- [x] **Step 2:** Tests: `the_nods_are_javas` (heads, then body frames of `nods`); `a_turn_shift_is_javas` (body frames
   and the start of the appended sentence of `turnshift`); `what_the_bml_must_not_hold_is_refused`;
   `a_nod_does_not_wait_for_a_sentence` (a sentence is being prepared: `play_now` answers with frames due);
   `own_requests_wait_in_order` (client, own, client); `a_cancel_stops_them_too`; `she_speaks_while_a_sound_plays`
   (before it, in it, between two, after a `silence`); `told_holds_what_was_published`.
-- [ ] **Step 3:** Implement. Commit `feat(greta-core): nods and silence of the core's own`, push.
+- [x] **Step 3:** Implement. Commit `feat(greta-core): nods and silence of the core's own`, push.
 
 ### Task 3: The listening face
 

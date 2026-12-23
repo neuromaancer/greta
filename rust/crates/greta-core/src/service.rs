@@ -16,7 +16,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use greta_bus::client::{BusClient, BusError};
 use greta_bus::messages::{
-    Audio, AudioFormat, BusMessage, Topics, encode_audio, encode_bap, encode_fap, encode_feedback,
+    Audio, AudioFormat, BusMessage, Feedback, Topics, encode_audio, encode_bap, encode_fap,
+    encode_feedback,
 };
 use greta_bus::requests::Outgoing;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -27,10 +28,11 @@ use crate::callbacks::Callbacks;
 use crate::character::Character;
 use crate::face::Face;
 use crate::fml::{self, Intention};
-use crate::mode::Mode;
+use crate::mode::{Mode, Reaction};
 use crate::prepare::Preparer;
 use crate::realizer::{Realized, Realizer};
-use crate::signals::Signal;
+use crate::signals::{Expressive, Modality, Signal};
+use crate::speech::Spoken;
 
 /// How many requests a cancel can still name (`CancelableFMLReceiver.MAX_REMEMBERED_IDS`).
 const REMEMBERED: usize = 200;
@@ -39,6 +41,9 @@ const REMEMBERED: usize = 200;
 struct Request {
     id: String,
     mode: Mode,
+    /// Whether the core made it itself. A client cannot name it in a cancel, as in Java, where these requests do not
+    /// go through the receiver; but every cancel stops it.
+    own: bool,
 }
 
 /// The core's state across requests.
@@ -55,8 +60,14 @@ pub struct Service {
     face: Face,
     callbacks: Callbacks,
     requests: u64,
-    /// The ids of the last requests played, oldest first, over or not.
+    /// How many requests the core made itself.
+    own: u64,
+    /// The ids of the last requests of clients played, oldest first, over or not.
     played: VecDeque<String>,
+    /// From when to when a sound plays, for each one that no `replace` stopped.
+    sounds: Vec<(f64, f64)>,
+    /// The feedback published since [`Service::told`].
+    told: Vec<Feedback>,
 }
 
 impl Service {
@@ -76,7 +87,10 @@ impl Service {
             face,
             callbacks: Callbacks::default(),
             requests: 0,
+            own: 0,
             played: VecDeque::new(),
+            sounds: Vec::new(),
+            told: Vec::new(),
         })
     }
 
@@ -91,7 +105,12 @@ impl Service {
                 let id = id.map_or("FMLReceiver", String::as_str).to_string();
                 match root.and_then(|root| Ok((root.mode, read(&id, &root, fml)?))) {
                     Ok((mode, intentions)) => {
-                        self.waiting.push_back((Request { id, mode }, intentions));
+                        let request = Request {
+                            id,
+                            mode,
+                            own: false,
+                        };
+                        self.waiting.push_back((request, intentions));
                         Vec::new()
                     }
                     Err(why) => self.refuse(&id, &why, clock()),
@@ -100,6 +119,64 @@ impl Service {
             BusMessage::Cancel { request_id } => self.cancel(request_id, clock),
             // The core subscribes to nothing else.
             _ => Vec::new(),
+        }
+    }
+
+    /// A request of the core's own, called `<name>-<number>`, that waits for its turn like a client's.
+    pub fn submit(&mut self, name: &str, mode: Mode, intentions: Vec<Intention>) {
+        let request = self.own_request(name, mode);
+        self.waiting.push_back((request, intentions));
+    }
+
+    /// Plays signals that need no voice over what plays, at once: they do not wait for a sentence that is being made.
+    pub fn play_now(
+        &mut self,
+        name: &str,
+        signals: &[Signal],
+        clock: &dyn Fn() -> f64,
+    ) -> Vec<Outgoing> {
+        let request = self.own_request(name, Mode::Blend);
+        self.start(&request, signals, clock)
+    }
+
+    /// Stops what plays, holding the arms for a moment (`TurnManagementModel.triggerHaltInterruption`: an empty
+    /// speech that replaces with `HALT`). What waits comes later.
+    pub fn silence(&mut self, name: &str, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
+        let speech = Signal {
+            id: "s1".to_string(),
+            modality: Modality::Speech,
+            lexeme: String::new(),
+            start: Some(0.0),
+            end: Some(0.0),
+            ready: None,
+            relax: None,
+            expressive: Expressive::intensity(1.0),
+            target: None,
+            audio: Some(Spoken::nothing()),
+        };
+        let request = self.own_request(name, Mode::Replace(Reaction::Halt));
+        self.start(&request, &[speech], clock)
+    }
+
+    /// Whether one of her sentences sounds at `now`.
+    pub fn speaks(&self, now: f64) -> bool {
+        let mut sounds = self.sounds.iter();
+        sounds.any(|(start, end)| (*start..*end).contains(&now))
+    }
+
+    /// The feedback published since the last call. It is kept until then: call it regularly.
+    pub fn told(&mut self) -> Vec<Feedback> {
+        std::mem::take(&mut self.told)
+    }
+
+    /// Without `_` in its name, where the clients cut off the number that the frame messages add to an id.
+    fn own_request(&mut self, name: &str, mode: Mode) -> Request {
+        let id = format!("{}-{}", name.replace('_', "-"), self.own);
+        self.own += 1;
+        Request {
+            id,
+            mode,
+            own: true,
         }
     }
 
@@ -125,8 +202,20 @@ impl Service {
         let Some(request) = self.preparing.take() else {
             return Vec::new();
         };
-        signals
-            .and_then(|signals| self.play(&request, &signals, clock))
+        match signals {
+            Ok(signals) => self.start(&request, &signals, clock),
+            Err(why) => self.refuse(&request.id, &why, clock()),
+        }
+    }
+
+    /// Plays a request, or tells that the core cannot.
+    fn start(
+        &mut self,
+        request: &Request,
+        signals: &[Signal],
+        clock: &dyn Fn() -> f64,
+    ) -> Vec<Outgoing> {
+        self.play(request, signals, clock)
             .unwrap_or_else(|why| self.refuse(&request.id, &why, clock()))
     }
 
@@ -142,32 +231,35 @@ impl Service {
         let now = clock();
         let waiting = self.waiting.drain(..).map(|(request, _)| request);
         let unprepared = self.preparing.take().into_iter().chain(waiting);
-        let mut published: Vec<Outgoing> = unprepared
+        let dead: Vec<Feedback> = unprepared
             .filter_map(|request| self.callbacks.refuse(&request.id, now))
-            .map(|dead| encode_feedback(&self.topics, &dead))
             .collect();
+        let mut published = self.tell(dead);
         let realized = self.realizer.rest(clock());
         published.extend(self.perform(&format!("cancel-{id}"), realized, clock));
         published
     }
 
     /// Tells that a request cannot be played.
-    fn refuse(&self, id: &str, why: &str, now: f64) -> Vec<Outgoing> {
+    fn refuse(&mut self, id: &str, why: &str, now: f64) -> Vec<Outgoing> {
         eprintln!("greta-core: request {id} refused: {why}");
         let dead = self.callbacks.refuse(id, now);
-        dead.iter()
-            .map(|feedback| encode_feedback(&self.topics, feedback))
+        self.tell(dead)
+    }
+
+    /// The messages for `feedback`, which [`Service::told`] will name.
+    fn tell(&mut self, feedback: impl IntoIterator<Item = Feedback>) -> Vec<Outgoing> {
+        let before = self.told.len();
+        self.told.extend(feedback);
+        let new = self.told[before..].iter();
+        new.map(|feedback| encode_feedback(&self.topics, feedback))
             .collect()
     }
 
     /// The feedback, the body frames and the face frames due at `now`.
     pub fn poll(&mut self, now: f64) -> Vec<Outgoing> {
-        let mut published: Vec<Outgoing> = self
-            .callbacks
-            .poll(now)
-            .iter()
-            .map(|feedback| encode_feedback(&self.topics, feedback))
-            .collect();
+        let feedback = self.callbacks.poll(now);
+        let mut published = self.tell(feedback);
         let (clock_ms, wall_ms) = ((now * 1000.0) as u64, wall_ms());
         for (request, frame) in self.body.due(now) {
             let out = encode_bap(&self.topics, &request, &frame, clock_ms, wall_ms);
@@ -206,7 +298,9 @@ impl Service {
             let names = realized.unknown.join(", ");
             eprintln!("greta-core: request {id}: not in the face library: {names}");
         }
-        self.remember(id);
+        if !request.own {
+            self.remember(id);
+        }
         Ok(self.perform(id, realized, clock))
     }
 
@@ -232,6 +326,11 @@ impl Service {
         let request = format!("{id}_{number}");
         self.body.perform(&request, &realized);
         self.face.perform(&request, &realized);
+        if replaces {
+            self.sounds.clear();
+        }
+        self.sounds.retain(|(_, end)| *end > now);
+        self.sounds.extend(realized.sounds());
         let mut published: Vec<Outgoing> = realized
             .audio
             .into_iter()
@@ -252,7 +351,7 @@ impl Service {
             feedback.extend(self.callbacks.stop_all(clock()));
         }
         feedback.extend(self.callbacks.register(id, start, end, clock()));
-        published.extend(feedback.iter().map(|f| encode_feedback(&self.topics, f)));
+        published.extend(self.tell(feedback));
         published
     }
 }
@@ -317,6 +416,7 @@ pub async fn run(
         if let Some(intentions) = service.next_job() {
             jobs.send(intentions).map_err(|_| DIED)?;
         }
+        service.told(); // nobody asks yet
         for out in published {
             bus.send(out).await.map_err(|e| e.to_string())?;
         }

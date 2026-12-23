@@ -23,6 +23,30 @@ pub struct Spoken {
     pub phonemes: Vec<Phoneme>,
 }
 
+impl Spoken {
+    /// An empty speech: no sound, and the phonemes of a speech without visemes.
+    pub fn nothing() -> Spoken {
+        let mut phonemes = Vec::new();
+        pad(&mut phonemes);
+        Spoken {
+            wav: Vec::new(),
+            duration: 0.0,
+            marks: vec![("end".to_string(), 0.0)],
+            phonemes,
+        }
+    }
+}
+
+/// Fewer than 3 phonemes get pauses of `0.1f` (`AzureTTS.java:410-418`).
+fn pad(phonemes: &mut Vec<Phoneme>) {
+    while phonemes.len() < 3 {
+        phonemes.push(Phoneme {
+            sound: Sound::pause,
+            duration: f64::from(0.1f32),
+        });
+    }
+}
+
 macro_rules! sounds {
     ($($name:ident)*) => {
         /// Java's `Phoneme.PhonemeType`, in its order and spelling, which tells `e1` from `E1`.
@@ -209,12 +233,7 @@ pub fn speak(speech: &Speech, voice: &str, tts: &mut dyn Synthesizer) -> Result<
             duration: visemes.get(i + 1).map_or(duration, |next| next.0) - at,
         });
     }
-    while phonemes.len() < 3 {
-        phonemes.push(Phoneme {
-            sound: Sound::pause,
-            duration: f64::from(0.1f32),
-        });
-    }
+    pad(&mut phonemes);
     Ok(Spoken {
         wav: synthesis.wav,
         duration,

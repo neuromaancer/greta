@@ -156,7 +156,7 @@ public class BodyProbe {
             } else if (args[0].equals("data")) {
                 write(args[1], data(new SymbolicConverter(cm)));
             } else {
-                session(args[1], args[2], Integer.parseInt(args[3]), clock, environment, cm);
+                session(args[1], args[2], Integer.parseInt(args[3]), clock, environment, cm, new Bml());
             }
         }
         System.exit(0); // Greta's threads never stop
@@ -191,8 +191,30 @@ public class BodyProbe {
 
     // ---- requests ----
 
-    static void session(String list, String out, int every, Clock clock, Environment environment, CharacterManager cm)
-            throws Exception {
+    /** How the third field of a line becomes signals for the realizer. */
+    interface Way {
+        void play(String what, Realizer realizer, CharacterManager cm, ID id, Mode mode) throws Exception;
+    }
+
+    /** A BML file, or "rest". */
+    static class Bml implements Way {
+        public void play(String what, Realizer realizer, CharacterManager cm, ID id, Mode mode) throws Exception {
+            List<Signal> signals;
+            if (what.equals("rest")) {
+                signals = restPose();
+            } else {
+                XMLParser parser = XML.createParser();
+                parser.setValidating(false);
+                XMLTree bml = parser.parseBuffer(
+                        new String(Files.readAllBytes(Paths.get(what)), StandardCharsets.UTF_8));
+                signals = BMLTranslator.BMLToSignals(bml, cm);
+            }
+            realizer.performSignals(signals, id, mode);
+        }
+    }
+
+    static void session(String list, String out, int every, Clock clock, Environment environment, CharacterManager cm,
+            Way way) throws Exception {
         MPEG4Animatable agent = new MPEG4Animatable(cm);
         environment.addNode(agent);
         AnimationKeyframePerformer body = new AnimationKeyframePerformer(cm);
@@ -244,22 +266,12 @@ public class BodyProbe {
             advance(request.clock, clock, body);
             previous = request.clock;
             Mode mode = mode(request.mode);
-            List<Signal> signals;
-            if (fields[2].equals("rest")) {
-                signals = restPose();
-            } else {
-                XMLParser parser = XML.createParser();
-                parser.setValidating(false);
-                XMLTree bml = parser.parseBuffer(
-                        new String(Files.readAllBytes(Paths.get(fields[2])), StandardCharsets.UTF_8));
-                signals = BMLTranslator.BMLToSignals(bml, cm);
-            }
             ID id = IDProvider.createID("probe");
             byId.put(id, request);
             current[0] = request;
             realizer.start = Double.NaN;
             try {
-                realizer.performSignals(signals, id, mode);
+                way.play(fields[2], realizer, cm, id, mode);
                 request.start = realizer.start;
                 check(!Double.isNaN(request.start), request.name + ": no start");
                 end = Math.max(end, realizer.end);

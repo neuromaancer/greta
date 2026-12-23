@@ -6,8 +6,11 @@ mod files;
 use std::fs;
 use std::path::PathBuf;
 
-use greta_core::fml::{Body, BoundaryKind, FmlError, Intention, SpeechPart, parse, root};
+use greta_core::fml::{
+    Body, BoundaryKind, FmlError, Intention, SpeechPart, parse, parse_with_bml, root,
+};
 use greta_core::mode::{Mode, Reaction};
+use greta_core::signals::Modality;
 use greta_core::time::TimeRef;
 
 fn test_fml(file: &str) -> Vec<Intention> {
@@ -562,4 +565,77 @@ fn the_root_gives_the_mode() {
     for plain in ["REPLAN", "NONE", "x", ""] {
         assert_eq!(replace(plain), Mode::Replace(Reaction::None), "{plain}");
     }
+}
+
+/// A document whose BML holds `bml`.
+fn with_bml(bml: &str) -> String {
+    format!("<fml-apml><bml>{bml}</bml><fml/></fml-apml>")
+}
+
+/// The turn manager's nods: signals, where a client's `<head>` does nothing.
+#[test]
+fn the_heads_of_the_bml_are_signals() {
+    let heads = r#"<head id="a" lexeme="NOD" start="0" end="0.3"/>
+        <HEAD id="b" lexeme="SHAKE" start="0.3" end="0.7"/>"#;
+    let document = parse_with_bml(&with_bml(heads)).unwrap();
+    assert!(document.intentions.is_empty());
+    let read: Vec<_> = document
+        .heads
+        .iter()
+        .map(|head| {
+            assert_eq!(head.modality, Modality::Head);
+            assert_eq!(head.expressive.intensity, 1.0);
+            (head.id.as_str(), head.lexeme.as_str(), head.start, head.end)
+        })
+        .collect();
+    let nod = ("a", "NOD", Some(0.0), Some(0.3));
+    assert_eq!(read, [nod, ("b", "SHAKE", Some(0.3), Some(0.7))]);
+    assert_eq!(parse(&with_bml(heads)), Ok(Vec::new()));
+}
+
+/// Never ignored in silence.
+#[test]
+fn what_the_bml_must_not_hold_is_refused() {
+    let nod = r#"<head id="a" lexeme="NOD" start="0" end="1"/>"#;
+    let speech = r#"<speech id="s1">Hello.</speech>"#;
+    let refused = |bml: &str| match parse_with_bml(&with_bml(bml)) {
+        Err(FmlError::Unsupported(why)) => why,
+        other => panic!("{bml}: {other:?}"),
+    };
+    for (bml, named) in [
+        (r#"<head lexeme="NOD" start="0" end="1"/>"#, "id"),
+        (r#"<head id="a" start="0" end="1"/>"#, "lexeme"),
+        (r#"<head id="a" lexeme="" start="0" end="1"/>"#, "lexeme"),
+        (r#"<head id="a" lexeme="NOD" end="1"/>"#, "start"),
+        (r#"<head id="a" lexeme="NOD" start="0"/>"#, "end"),
+        (
+            r#"<head id="a" lexeme="NOD" start="s1:tm1" end="1"/>"#,
+            "start",
+        ),
+        (
+            r#"<head id="a" lexeme="NOD" start="0" end="s1:end+1"/>"#,
+            "end",
+        ),
+        (
+            r#"<head id="a" lexeme="NOD" start="0" end="1" amount="1"/>"#,
+            "amount",
+        ),
+        (
+            r#"<head id="a" lexeme="NOD" start="0" end="1"><description/></head>"#,
+            "description",
+        ),
+        (r#"<gesture id="g"/>"#, "gesture"),
+        (&format!("{nod}{speech}"), "speech"),
+        (&format!("{speech}{nod}"), "speech"),
+    ] {
+        let why = refused(bml);
+        assert!(why.contains(named), "{bml}: {why}");
+    }
+    // As for `parse`.
+    let broken = parse_with_bml("<fml-apml>");
+    assert!(matches!(broken, Err(FmlError::Xml(_))), "{broken:?}");
+    assert_eq!(
+        parse_with_bml(&with_bml(speech)).unwrap().intentions,
+        parse(&with_bml(speech)).unwrap()
+    );
 }

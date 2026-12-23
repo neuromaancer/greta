@@ -36,22 +36,28 @@ pub struct Request {
 
 /// The requests of a session, in the order Java got them.
 pub fn session(name: &str) -> Vec<Request> {
-    let keyframes = blocks(&read(&format!("body/{name}.kf")));
-    let frames = blocks(&read(&format!("body/{name}.bap")));
-    assert_eq!(keyframes.len(), frames.len(), "{name}");
     let own = std::fs::read_to_string(path(&format!("body/{name}.bml")));
     let own = own.map(|text| blocks(&text)).unwrap_or_default();
+    session_with(&format!("body/{name}"), |request| {
+        match own.iter().find(|(header, _)| header[0] == request) {
+            Some((_, lines)) => lines.join("\n"),
+            None if request == "rest" => String::new(),
+            None => recorded(request),
+        }
+    })
+}
+
+/// The requests of the session in `<file>.kf` and `<file>.bap`; `bml_of` finds the BML of each, `""` if it has none.
+pub fn session_with(file: &str, bml_of: impl Fn(&str) -> String) -> Vec<Request> {
+    let keyframes = blocks(&read(&format!("{file}.kf")));
+    let frames = blocks(&read(&format!("{file}.bap")));
+    assert_eq!(keyframes.len(), frames.len(), "{file}");
     keyframes
         .iter()
         .zip(&frames)
         .map(|((header, keyframes), (same, frames))| {
-            assert_eq!(header, same, "{name}");
+            assert_eq!(header, same, "{file}");
             let ([request, clock, start], mode) = request_line(header);
-            let bml = match own.iter().find(|(header, _)| header[0] == *request) {
-                Some((_, lines)) => lines.join("\n"),
-                None if request == "rest" => String::new(),
-                None => recorded(request),
-            };
             let throws = keyframes.iter().any(|l| l.starts_with("throws "));
             let clock = number(clock);
             let mut request = Request {
@@ -59,7 +65,7 @@ pub fn session(name: &str) -> Vec<Request> {
                 clock,
                 start: if throws { clock } else { number(start) },
                 mode,
-                signals: signals(&bml),
+                signals: signals(&bml_of(request)),
                 throws,
                 extent: None,
                 keyframes: Vec::new(),

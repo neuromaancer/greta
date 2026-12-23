@@ -74,6 +74,17 @@ pub struct Realized {
     pub unknown: Vec<String>,
 }
 
+impl Realized {
+    /// From when to when each audio plays, seconds on the core's clock.
+    pub fn sounds(&self) -> impl Iterator<Item = (f64, f64)> {
+        let audio = self.keyframes.iter().filter(|k| k.class == "AudioKeyFrame");
+        audio.map(|keyframe| {
+            let start = self.absolute_start + keyframe.offset;
+            (start, start + keyframe.duration.unwrap_or(0.0))
+        })
+    }
+}
+
 /// The realizer's state across requests.
 #[derive(Debug, Clone)]
 pub struct Realizer {

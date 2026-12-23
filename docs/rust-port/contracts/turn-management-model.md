@@ -45,6 +45,12 @@ the model waits for it before it goes on (`P:1220-1221`). `nothing` is sent when
 **`turnShift` only counts while the agent speaks** (`T:482-486`): a sentence whose sound is playing. Then it does what
 a client's `replace` with `HALT` does (`cancel-and-composition.md`).
 
+The body stops as well, because the TTS answers the empty speech with something: `AzureTTS` with three pauses of 0.1 s
+(`AzureTTS.java:410-418`), CereProc with the end of the sentence that it interrupts (`CereProcTTS.java`, read, not run).
+With a speech that has no phonemes and no sound, the body performer does nothing
+(`AnimationKeyframePerformer.java:152-155`) and she would go on waving (observed 2026-12-23,
+`rust/crates/greta-core/tests/fixtures/ways/`). The port plays the three pauses.
+
 **The choice of a file** (`T:294-384`): one random draw. In French, by how often the word was said in the training
 data; otherwise all alike:
 

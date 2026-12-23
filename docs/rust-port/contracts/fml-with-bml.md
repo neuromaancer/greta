@@ -71,8 +71,9 @@ requests of two threads run side by side, and the first one ready is the first o
 
 ## Observed by
 
-Nothing in `tests/golden`: the tests send FML by the receiver. To be recorded: the nods and one verbal backchannel, by
-Greta's own classes.
+Nothing in `tests/golden`: the tests send FML by the receiver. Recorded from Greta's own classes, 2026-12-23
+(`rust/crates/greta-core/tests/fixtures/ways/`): the three nods, what the planner hands on for each of the 15 documents
+of the turn manager, and a turn shift.
 
 ## Known bugs, and what the port does (proposed)
 
@@ -96,3 +97,16 @@ refused with a message, as in step 8, never ignored in silence.
 
 - Do documents sent **by clients** get this way in too? The port could then play a `<head>` from `greta.input.FML`,
   which Java ignores. Proposed: no, unchanged.
+
+## Rust core: result
+
+`fml::parse_with_bml` and the core's own requests (`Service::{submit,play_now,silence}`), 2026-12-23, macOS:
+
+- The nods give Java's body frames, each value within ± 1, one over the other included. The 15 documents hold the same
+  heads as in Java, and each speech once.
+- A nod does not wait for a sentence that is being made, as in Java, where each request has a thread of its own.
+- An `end` comes when everything that plays is over: the one of a nod over a sentence comes with the one of the
+  sentence, as in Java (`behavior-realizer-callbacks.md`).
+- The ids have `-` for `_`, and a number: `woz-nod-short-0`. The frame messages add `_<number>` to an id, and a client
+  cuts it off.
+- A cancel of a client stops these requests too, but cannot name one: in Java they do not go through the receiver.
