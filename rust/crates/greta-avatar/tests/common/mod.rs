@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod bones;
+
 use std::path::{Path, PathBuf};
 
 pub const NINE: [&str; 9] = [
