@@ -10,9 +10,9 @@ Greta can now run **without Java and without Unity**. A core written in Rust pla
 
 ```mermaid
 flowchart LR
-    client["Your program<br/>(FML)"] --> core["<b>greta-core</b><br/>Rust: behavior, voice,<br/>face and body frames"]
-    core --> avatar["<b>greta-avatar</b><br/>Rust: frames to bones"]
-    avatar --> window["<b>Godot window</b><br/>the agent, moving<br/>and speaking"]
+    client["Your program"] -- FML --> core["greta-core"]
+    core -- "voice, face, body" --> avatar["greta-avatar"]
+    avatar -- bones --> window["Godot window"]
 ```
 
 This is an alternative, not a replacement: the Java Greta is still here and starts as before.
@@ -44,10 +44,14 @@ rust/target/release/greta-avatar convert camille
 Then start each of these in its own terminal; `godot` stands for the program you downloaded:
 
 ```bash
-GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core   # speaks the recorded test sentences: no key needed
-rust/target/release/greta-avatar                            # Camille, for the window
-godot --path renderer/godot                                 # the window; the key B shows the whole body
-uv run python tests/play.py                                 # gives her something to say
+# the core, with the recorded test sentences: no key needed
+GRETA_TTS_REPLAY=tests/tts rust/target/release/greta-core
+# the bridge to the window, for Camille
+rust/target/release/greta-avatar
+# the window; the key B shows the whole body
+godot --path renderer/godot
+# something for her to say
+uv run python tests/play.py
 ```
 
 Run only one Greta at a time, Java or Rust. Real speech, Windows commands, all options, the differences from Java and what has not been tried yet (such as the window on Windows, and CereProc with its real library) are in **[rust/README.md](rust/README.md)**.
