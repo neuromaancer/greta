@@ -80,6 +80,22 @@ Nothing in `tests/golden`. **On `greta-core`** (2026-12-22, LENA, a made-up voic
 sent as a client: three sentences and the end mark play one after the other, each beginning when the one before ends;
 `start` and `end` come for the end mark alone.
 
+## Rust core: result (2026-12-23)
+
+`ways/counsellor.rs` makes the requests and reads the lines, `ways/script.rs` starts the script and talks with it,
+`fml::sentence` says a sentence (`tests/ways_counsellor.rs`, `tests/program.rs`, with `examples/fake_script.rs` for the
+script). The bugs are fixed or kept as the table below proposes.
+
+- `GRETA_COUNSELLOR` names the Python; the core starts `python -u MICounselorIncrementalDA.py <port>`. A request waits
+  until the script has connected. One that has ended is started again by the next request, 5 s after its last start at
+  the earliest; one that ends before it connects loses what it was asked, or it would be started for it for ever.
+- `start`, `stop` and `send <text>` come on the topic `greta.input.conversation`. A request that is dropped, because an
+  answer is being written, is told on the output.
+- The end mark has a sound of its own, the pause of its boundary, like in Java.
+- `<`, `>`, `#!` and `!#` in a sentence are left out: the voice's document takes them for tags. So are control
+  characters.
+- **Unverified**: the exchange with the script itself, which needs a key.
+
 ## Known bugs, and what the port does (proposed)
 
 | # | Bug (read in the code) | The port |

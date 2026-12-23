@@ -13,6 +13,8 @@ pub struct Topics {
     pub fml: String,
     /// Cancel requests to the Cancelable FML Receiver.
     pub cancel: String,
+    /// What the user asks for in a conversation; `greta-core` alone listens to it.
+    pub conversation: String,
     /// Face frames of the FAP Sender.
     pub fap: String,
     /// Body frames of the BAP Sender.
@@ -30,6 +32,7 @@ impl Default for Topics {
         Topics {
             fml: "greta.input.FML".into(),
             cancel: "greta.input.cancel".into(),
+            conversation: "greta.input.conversation".into(),
             fap: "semaine.data.synthesis.lowlevel.video.FAP".into(),
             bap: "BAP".into(),
             audio: "audio".into(),
@@ -41,13 +44,14 @@ impl Default for Topics {
 
 impl Topics {
     /// Topics for a Rust module running next to its Java counterpart: it receives the same requests (`fml`,
-    /// `cancel`) and sends everything else under `greta.shadow.`, where no consumer of Greta listens.
+    /// `cancel`, `conversation`) and sends everything else under `greta.shadow.`, where no consumer of Greta listens.
     pub fn shadow() -> Self {
         let topics = Topics::default();
         let shadow = |name: String| format!("greta.shadow.{name}");
         Topics {
             fml: topics.fml,
             cancel: topics.cancel,
+            conversation: topics.conversation,
             fap: shadow(topics.fap),
             bap: shadow(topics.bap),
             audio: shadow(topics.audio),
@@ -180,6 +184,11 @@ pub enum BusMessage {
         /// Body, trimmed; the `content-id` header when the body is empty.
         request_id: String,
     },
+    /// A command of the conversation, such as `start` or `send <text>`.
+    Conversation {
+        /// The body.
+        text: String,
+    },
     /// Face frames.
     Fap {
         /// Request id (`content-id` up to its first `_`).
@@ -262,6 +271,10 @@ pub fn decode(
         }
         Ok(BusMessage::Cancel {
             request_id: request_id.to_string(),
+        })
+    } else if name == topics.conversation {
+        Ok(BusMessage::Conversation {
+            text: text(body)?.to_string(),
         })
     } else if name == topics.fap || name == topics.bap {
         let request_id = request_id_of(header(headers, "content-id")?).to_string();
@@ -462,6 +475,7 @@ fn command_fields(body: &str) -> Result<Vec<(&str, i64)>, MessageError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::requests::conversation_request;
 
     fn h(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs
@@ -681,6 +695,23 @@ mod tests {
             BusMessage::Cancel {
                 request_id: "fx11".into()
             }
+        );
+    }
+
+    #[test]
+    fn a_command_of_the_conversation_is_text() {
+        let topics = Topics::default();
+        assert_eq!(topics.conversation, "greta.input.conversation");
+        assert_eq!(Topics::shadow().conversation, topics.conversation);
+        let sent = conversation_request(&topics, "send Ça va ?");
+        assert_eq!(sent.destination, "/topic/greta.input.conversation");
+        let read = decode(&topics, &sent.destination, &sent.headers, &sent.body);
+        let text = "send Ça va ?".to_string();
+        assert_eq!(read, Ok(BusMessage::Conversation { text }));
+        let broken = decode(&topics, &sent.destination, &[], b"\xe9");
+        assert!(
+            matches!(broken, Err(MessageError::Invalid(_))),
+            "{broken:?}"
         );
     }
 

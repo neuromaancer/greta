@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use greta_bus::broker::Listen;
 
 use crate::character::Language;
+use crate::ways::counsellor::Settings;
 use crate::ways::modiff::UNITS;
 
 /// Camille, as `Configurations/Minimal/deterministic.ini` sets her.
@@ -31,8 +32,15 @@ The ways in, each off unless it is asked for:
                       where such a model waits for it, once for each of them (default: localhost:5963)
   --turn-manager[=5961,5960]
                       nods, \"oui\" and turn shifts: the model Sam VAP connects to these two ports
-      --language EN|FR
-                      how the word is chosen (default: the language of the character's voice)";
+  --counsellor[=4000]
+                      the answers of the counsellor. The core starts its script, with the Python that the variable
+                      GRETA_COUNSELLOR names. What the user says goes to a language model.
+      --theme Drinking|Smoking|Sport
+      --user-type Resistant|Hesitant|Open
+      --condition Baseline|RL
+      --system-prompt <text>
+                      the settings of Java's window (default: the first ones)
+  --language EN|FR    of the turn manager and the counsellor (default: that of the character's voice)";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
@@ -51,6 +59,7 @@ pub struct Asked {
     pub modiff_vq: Option<ModiffVq>,
     pub openface: Option<OpenFace>,
     pub turn_manager: Option<TurnManager>,
+    pub counsellor: Option<Counsellor>,
     /// Else that of the character.
     pub language: Option<Language>,
 }
@@ -89,6 +98,14 @@ pub struct TurnManager {
     pub speaks: u16,
 }
 
+/// The answers of the counsellor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Counsellor {
+    /// The port that its script connects to; 0 for any free one.
+    pub port: u16,
+    pub settings: Settings,
+}
+
 impl Options {
     /// The options in `args`, without the program's name.
     pub fn read(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
@@ -104,6 +121,7 @@ impl Options {
         let (mut shadow, mut host, mut listen) = (false, None, None);
         let (mut modiff_vq, mut units) = (None, None);
         let (mut openface, mut pass_on) = (None, Vec::new());
+        let (mut counsellor, mut settings, mut set) = (None, Settings::default(), None);
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or(format!("{arg} needs a value"));
             let bad = |text: &str| format!("bad {arg} {text:?}");
@@ -127,6 +145,22 @@ impl Options {
                         "FR" => Language::Fr,
                         _ => return Err(bad(&text)),
                     });
+                }
+                "--theme" | "--user-type" | "--condition" | "--system-prompt" => {
+                    let text = value()?;
+                    let (setting, known) = match arg.as_str() {
+                        "--theme" => (&mut settings.theme, &Settings::THEMES[..]),
+                        "--user-type" => (&mut settings.user_type, &Settings::USER_TYPES[..]),
+                        "--condition" => (&mut settings.condition, &Settings::CONDITIONS[..]),
+                        _ => (&mut settings.system_prompt, &[][..]),
+                    };
+                    let chosen = known.iter().find(|one| one.eq_ignore_ascii_case(&text));
+                    *setting = match chosen {
+                        Some(one) => one.to_string(),
+                        None if known.is_empty() => text,
+                        None => return Err(format!("{}: one of {}", bad(&text), known.join(", "))),
+                    };
+                    set = Some(arg);
                 }
                 "--units" => units = Some(read_units(&value()?)?),
                 "--pass-on" => {
@@ -153,6 +187,10 @@ impl Options {
                             let (words, speaks) = ports.ok_or_else(bad)?;
                             options.ways.turn_manager = Some(TurnManager { words, speaks });
                         }
+                        "--counsellor" => {
+                            let port: u16 = place.unwrap_or("4000").parse().map_err(|_| bad())?;
+                            counsellor = Some(port);
+                        }
                         _ => return Err(format!("unknown argument {arg:?}")),
                     }
                 }
@@ -172,14 +210,21 @@ impl Options {
             (None, Some(_)) => return Err("--units goes with --modiff-vq".into()),
             (None, None) => None,
         };
+        options.ways.counsellor = match (counsellor, set) {
+            (Some(port), _) => Some(Counsellor { port, settings }),
+            (None, Some(set)) => return Err(format!("{set} goes with --counsellor")),
+            (None, None) => None,
+        };
         let asked = &options.ways;
-        if asked.language.is_some() && asked.turn_manager.is_none() {
-            return Err("--language goes with --turn-manager".into());
+        let talks = asked.turn_manager.is_some() || asked.counsellor.is_some();
+        if asked.language.is_some() && !talks {
+            return Err("--language goes with --turn-manager or --counsellor".into());
         }
         for (way, asked) in [
             ("--modiff-vq", asked.modiff_vq.is_some()),
             ("--openface", asked.openface.is_some()),
             ("--turn-manager", asked.turn_manager.is_some()),
+            ("--counsellor", asked.counsellor.is_some()),
         ] {
             if shadow && asked {
                 return Err(format!("{way} does not go with --shadow"));
@@ -320,6 +365,40 @@ mod tests {
     }
 
     #[test]
+    fn the_counsellor_has_its_settings() {
+        let counsellor = |args: &[&str]| read(args).unwrap().ways.counsellor.unwrap();
+        let settings = |condition: &str, user_type: &str, theme: &str, prompt: &str| Settings {
+            condition: condition.into(),
+            user_type: user_type.into(),
+            theme: theme.into(),
+            system_prompt: prompt.into(),
+        };
+        let javas = Counsellor {
+            port: 4000,
+            settings: settings("Baseline", "Resistant", "Drinking", ""),
+        };
+        assert_eq!(counsellor(&["--counsellor"]), javas);
+        let args = [
+            "--theme",
+            "sport",
+            "--counsellor=0",
+            "--condition",
+            "RL",
+            "--user-type",
+            "Open",
+            "--system-prompt",
+            "Be kind",
+        ];
+        let other = Counsellor {
+            port: 0,
+            settings: settings("RL", "Open", "Sport", "Be kind"),
+        };
+        assert_eq!(counsellor(&args), other);
+        let french = read(&["--counsellor", "--language", "FR"]).unwrap().ways;
+        assert_eq!(french.language, Some(Language::Fr));
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         for (args, why) in [
             (&["--port", "x"][..], "\"x\""),
@@ -346,7 +425,29 @@ mod tests {
             (&["--turn-manager=1"], "\"--turn-manager=1\""),
             (&["--turn-manager=1,2,3"], "\"--turn-manager=1,2,3\""),
             (&["--turn-manager", "--language", "DE"], "\"DE\""),
-            (&["--language", "FR"], "--language goes with --turn-manager"),
+            (
+                &["--language", "FR"],
+                "--language goes with --turn-manager or --counsellor",
+            ),
+            (&["--counsellor=x"], "\"--counsellor=x\""),
+            (
+                &["--counsellor", "--theme", "Tea"],
+                "\"Tea\": one of Drinking, Smoking, Sport",
+            ),
+            (&["--theme", "Sport"], "--theme goes with --counsellor"),
+            (
+                &["--user-type", "Open"],
+                "--user-type goes with --counsellor",
+            ),
+            (&["--condition", "RL"], "--condition goes with --counsellor"),
+            (
+                &["--system-prompt", "x"],
+                "--system-prompt goes with --counsellor",
+            ),
+            (
+                &["--shadow", "--counsellor"],
+                "--counsellor does not go with --shadow",
+            ),
             (
                 &["--shadow", "--turn-manager"],
                 "--turn-manager does not go with --shadow",

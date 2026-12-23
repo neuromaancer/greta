@@ -21,6 +21,16 @@ pub fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
+/// `examples/fake_script.rs`, which `cargo test` builds, unless it is told to run a single file of tests.
+pub fn fake_script() -> PathBuf {
+    let programs = PathBuf::from(env!("CARGO_BIN_EXE_greta-core"));
+    let name = format!("examples/fake_script{}", std::env::consts::EXE_SUFFIX);
+    let path = programs.with_file_name(name);
+    let hint = "cargo build -p greta-core --example fake_script";
+    assert!(path.is_file(), "no {}: {hint}", path.display());
+    path
+}
+
 /// Read once for all the tests of a program.
 pub fn camille() -> Character {
     static CAMILLE: LazyLock<Character> = LazyLock::new(|| {

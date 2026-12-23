@@ -6,10 +6,14 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
-use common::{fml, repo};
+use common::made_up::MadeUp;
+use common::{VOICE, camille, fake_script, fml, repo};
 use greta_bus::client::BusClient;
 use greta_bus::messages::{BusMessage, FeedbackKind, Topics};
-use greta_bus::requests::{RequestId, fml_request};
+use greta_bus::requests::{RequestId, conversation_request, fml_request};
+use greta_core::draw::RandomDraw;
+use greta_core::fml::{Intention, parse, sentence};
+use greta_core::planner::plan;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::{Child, ChildStdout, Command};
@@ -26,6 +30,7 @@ fn program(environment: &[(&str, &str)]) -> Command {
         .arg(repo())
         .env_remove("GRETA_TTS_WORKER")
         .env_remove("GRETA_TTS_REPLAY")
+        .env_remove("GRETA_COUNSELLOR")
         .envs(environment.iter().copied())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -71,6 +76,22 @@ impl Core {
         };
         let said = timeout(PATIENCE, said).await;
         said.unwrap_or_else(|_| panic!("it never said {line:?}"));
+    }
+}
+
+impl Core {
+    /// Reads on until it says something that begins like this.
+    async fn begins(&mut self, start: &str) {
+        let said = async {
+            while let Some(said) = self.output.next_line().await.unwrap() {
+                if said.starts_with(start) {
+                    return;
+                }
+            }
+            panic!("it ended without {start:?}");
+        };
+        let said = timeout(PATIENCE, said).await;
+        said.unwrap_or_else(|_| panic!("it never said {start:?}"));
     }
 }
 
@@ -288,6 +309,202 @@ async fn openface_reaches_a_model() {
     core.says("greta-core: OpenFace: connected").await;
 }
 
+/// A folder with what a script answers and a voice that can say it; deleted afterwards.
+struct Answers(PathBuf);
+
+impl Answers {
+    /// `answers` as the script prints them, with `--` between two; `spoken` are the sentences in them.
+    fn new(name: &str, answers: &str, spoken: &[&str]) -> Answers {
+        let name = format!("{name}-{}", std::process::id());
+        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("answers.txt"), answers).unwrap();
+        let end = std::fs::read_to_string(repo().join("bin/fml_endSentence.xml")).unwrap();
+        let mut voice = MadeUp::default();
+        for text in spoken {
+            say(sentence(text), &mut voice);
+        }
+        say(parse(&end).unwrap(), &mut voice);
+        voice.write(&folder).unwrap();
+        Answers(folder)
+    }
+
+    async fn start(&self, options: &[&str]) -> Core {
+        let answers = self.0.join("answers.txt");
+        let environment = [
+            ("GRETA_TTS_REPLAY", self.0.to_str().unwrap()),
+            ("GRETA_COUNSELLOR", fake_script().to_str().unwrap()),
+            ("FAKE_SCRIPT", answers.to_str().unwrap()),
+        ]
+        .map(|(name, value)| (name, value.to_string()));
+        let environment = environment
+            .each_ref()
+            .map(|(name, value)| (*name, value.as_str()));
+        start_with(&environment, options).await
+    }
+}
+
+impl Drop for Answers {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn say(intentions: Vec<Intention>, voice: &mut MadeUp) {
+    plan(
+        intentions,
+        &camille(),
+        VOICE,
+        voice,
+        &mut RandomDraw::new(0),
+    )
+    .unwrap();
+}
+
+/// The second sentence is the longest: in Java, the third could overtake it.
+#[tokio::test]
+async fn an_answer_is_spoken_in_order() {
+    let sentences = [
+        "Bonjour, je suis là.",
+        "Dites-moi ce qui vous amène aujourd'hui & ce que vous en pensez vous-même.",
+        "Oui ?",
+    ];
+    let [first, second, third] = sentences;
+    let answers = format!("START:{first}\n{second}\n[MICounselorIncrementalDA] x\n{third}\nSTOP\n");
+    let answers = Answers::new("in-order", &answers, &sentences);
+    let mut core = answers.start(&["--counsellor=0"]).await;
+    let topics = Topics::default();
+    let all = [topics.feedback.clone(), topics.audio.clone()];
+    let mut client = BusClient::connect(&core.address, topics.clone(), &all)
+        .await
+        .unwrap();
+    let start = conversation_request(&topics, "start");
+    client.send(start).await.unwrap();
+
+    let (mut sounds, mut told) = (Vec::new(), Vec::new());
+    while !matches!(told.last(), Some((_, FeedbackKind::End))) {
+        let message = timeout(PATIENCE, client.next()).await.expect("no end");
+        match message.expect("closed").unwrap() {
+            BusMessage::Audio(audio) => sounds.push(audio),
+            BusMessage::Feedback(f) => told.push((f.request_id, f.kind)),
+            other => panic!("{other:?}"),
+        }
+    }
+    let end = "fml-endSentence-3".to_string();
+    let expected = [(end.clone(), FeedbackKind::Start), (end, FeedbackKind::End)];
+    assert_eq!(told, expected);
+    let ids: Vec<&str> = sounds.iter().map(|sound| &*sound.request_id).collect();
+    let sentence = |n: usize| format!("fml-mistral-midSentence-{n}");
+    // The end has a sound too: a pause of its own.
+    let end = "fml-endSentence-3".to_string();
+    assert_eq!(ids, [sentence(0), sentence(1), sentence(2), end]);
+    for (sound, text) in sounds.iter().zip(sentences) {
+        let recordings = std::fs::read_dir(&answers.0).unwrap();
+        let mut recordings = recordings.map(|file| file.unwrap().path());
+        let recording = recordings.find(|file| std::fs::read(file).unwrap() == sound.pcm);
+        let ssml = recording.expect("no such sound").with_extension("ssml");
+        let ssml = std::fs::read_to_string(ssml).unwrap();
+        let word = text.split(' ').next().unwrap();
+        assert!(ssml.contains(word), "{text}: {ssml}");
+    }
+    for two in sounds.windows(2) {
+        let (end, next) = (two[0].start_s + two[0].duration_s(), two[1].start_s);
+        // A sound lasts whole milliseconds, as in Java.
+        assert!(
+            next > end - 0.001,
+            "{next} s, but the one before ends at {end} s"
+        );
+    }
+    core.says("greta-core: counsellor: [MICounselorIncrementalDA] x")
+        .await;
+}
+
+/// Also while the one before is still being said.
+#[tokio::test]
+async fn the_first_sentence_of_an_answer_replaces_the_rest() {
+    let long = "Je vais vous raconter une longue histoire que vous n'avez pas envie d'entendre.";
+    let answers = format!("START:{long}\nSTOP\n--\nSTART:Pardon.\nSTOP\n");
+    let answers = Answers::new("replaces", &answers, &[long, "Pardon."]);
+    let core = answers.start(&["--counsellor=0"]).await;
+    let topics = Topics::default();
+    let audio = [topics.audio.clone()];
+    let mut client = BusClient::connect(&core.address, topics.clone(), &audio)
+        .await
+        .unwrap();
+    let mut sounds = Vec::new();
+    for (command, id) in [("start", "midSentence-0"), ("send Stop !", "midSentence-2")] {
+        let command = conversation_request(&topics, command);
+        client.send(command).await.unwrap();
+        loop {
+            let message = timeout(PATIENCE, client.next()).await.expect("no sound");
+            let Some(Ok(BusMessage::Audio(audio))) = message else {
+                panic!("{message:?}");
+            };
+            if audio.request_id.ends_with(id) {
+                sounds.push(audio);
+                break;
+            }
+        }
+    }
+    let end = sounds[0].start_s + sounds[0].duration_s();
+    assert!(
+        sounds[1].start_s < end,
+        "{} s, after {end} s",
+        sounds[1].start_s
+    );
+}
+
+/// What the user says goes to the script; a second question must wait for the answer to the first.
+#[tokio::test]
+async fn a_command_that_cannot_be_done_is_told() {
+    let answers = Answers::new("commands", "Oui.\n--\nNon.\nSTOP\n", &["Oui.", "Non."]);
+    let mut core = answers.start(&["--counsellor=0"]).await;
+    let topics = Topics::default();
+    let mut client = BusClient::connect(&core.address, topics.clone(), &[])
+        .await
+        .unwrap();
+    for (text, said) in [
+        ("hello", "conversation: not one of"),
+        ("listen", "conversation: DeepGram is off"),
+        ("send ", "counsellor: nothing was said"),
+        ("send Ça va ?", "counsellor: asked \"Ça va ?\""),
+        ("start", "counsellor: still answering"),
+        ("stop", "counsellor: asked to stop"),
+    ] {
+        let command = conversation_request(&topics, text);
+        client.send(command).await.unwrap();
+        core.begins(&format!("greta-core: {said}")).await;
+    }
+}
+
+/// In the middle of an answer: in Java, no question is taken any more.
+#[tokio::test]
+async fn a_script_that_ends_is_started_again() {
+    let answers = Answers::new("again", "exit\n", &[]);
+    let mut core = answers.start(&["--counsellor=0"]).await;
+    let topics = Topics::default();
+    let mut client = BusClient::connect(&core.address, topics.clone(), &[])
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        let start = conversation_request(&topics, "start");
+        client.send(start).await.unwrap();
+        for said in ["asked to start", "the script has ended"] {
+            core.begins(&format!("greta-core: counsellor: {said}"))
+                .await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn without_its_variable_the_core_does_not_start() {
+    let mut alone = program(&[RECORDED]);
+    alone.args(["--port", "0", "--counsellor=0"]);
+    let (code, error) = ended(alone).await;
+    assert_eq!(code, Some(1), "{error}");
+    assert!(error.contains("GRETA_COUNSELLOR"), "{error}");
+}
+
 #[tokio::test]
 async fn a_taken_port_of_a_way_in_is_told() {
     let core = start_with(&[RECORDED], &["--modiff-vq=0"]).await;
@@ -407,6 +624,40 @@ mod signals {
             let core = start(&[("GRETA_TTS_WORKER", files.0.to_str().unwrap())]).await;
             assert_ends(core.child, name, &files).await;
         }
+    }
+
+    /// Also when it waits for something else, and does not see that the connection has ended.
+    #[tokio::test]
+    async fn a_script_ends_with_the_core() {
+        let answers = Answers::new("ends", "busy\n", &[]);
+        let mut core = answers.start(&["--counsellor=0"]).await;
+        let mut error = BufReader::new(core.child.stderr.take().unwrap()).lines();
+        let topics = Topics::default();
+        let mut client = BusClient::connect(&core.address, topics.clone(), &[])
+            .await
+            .unwrap();
+        let start = conversation_request(&topics, "start");
+        client.send(start).await.unwrap();
+        let script = async {
+            let mut number = String::new();
+            while let Some(line) = error.next_line().await.unwrap() {
+                let line = line.strip_prefix("fake_script: ").unwrap_or_default();
+                if let Some((script, _)) = line.split_once(" for ") {
+                    number = script.to_string();
+                } else if line.starts_with("got ") {
+                    return number;
+                }
+            }
+            panic!("no script");
+        };
+        let script = timeout(PATIENCE, script).await.expect("no script");
+        assert!(signal("-0", &script).await);
+        assert!(signal("-TERM", &core.child.id().unwrap().to_string()).await);
+        let status = timeout(PATIENCE, core.child.wait())
+            .await
+            .expect("it goes on");
+        assert_eq!(status.unwrap().code(), Some(0));
+        assert!(!signal("-0", &script).await, "the script lives");
     }
 
     /// The first start of the Python worker can take minutes.

@@ -528,6 +528,61 @@ fn accent_until(accent: &Intention, speech: &str) -> Result<String, FmlError> {
     Ok(marker.unwrap_or("end").to_string())
 }
 
+/// What the document of `LLMFrame.TextToFML` says (`:138-182`), without the document: a marker before each word (cut at
+/// each space) and one after the last, and one boundary over all of it. What a voice could take for a tag, or not read,
+/// is left out: Java loses a sentence with `<` or `&`.
+pub fn sentence(text: &str) -> Vec<Intention> {
+    let unread = |c: char| matches!(c, '<' | '>') || c.is_control() && c != '\t';
+    // Java's own signs for brackets (`Speech.java:405`).
+    let text = text
+        .replace(unread, " ")
+        .replace("#!", " ")
+        .replace("!#", " ");
+    let kind = BoundaryKind::LL;
+    let mark = |marker: usize| SpeechPart::Mark(format!("tm{marker}"));
+    // Right after the first marker, where it starts.
+    let boundary = SpeechPart::Boundary {
+        id: "b1".into(),
+        duration: kind.default_duration(),
+    };
+    let mut parts = vec![SpeechPart::Text(" ".into()), mark(1), boundary];
+    let mut marker = 1;
+    for word in text.trim_end_matches(' ').split(' ') {
+        add_text(&mut parts, &format!("{word} "));
+        marker += 1;
+        parts.push(mark(marker));
+    }
+    add_text(&mut parts, " ");
+    let at = |marker: usize| TimeRef::Sync {
+        target: format!("s1:tm{marker}"),
+        offset: 0.0,
+    };
+    let intention = |id: &str, name: &str, kind: &str, start, end, body| Intention {
+        id: id.into(),
+        name: name.into(),
+        kind: kind.into(),
+        start,
+        end,
+        importance: 0.5,
+        target: None,
+        body,
+    };
+    let speech = Speech {
+        id: "s1".into(),
+        language: "english".into(),
+        parts,
+    };
+    let over = Body::Boundary {
+        kind,
+        speech: "s1".into(),
+    };
+    let (start, end) = (TimeRef::Value(0.0), TimeRef::Unset);
+    vec![
+        intention("s1", "speech", "speech", start, end, Body::Speech(speech)),
+        intention("b1", "boundary", kind.as_str(), at(1), at(marker), over),
+    ]
+}
+
 /// `Speech.addSpeechElement` for a string: joined with `" "` to a text right before it, then whitespace collapsed.
 fn add_text(parts: &mut Vec<SpeechPart>, text: &str) {
     if let Some(SpeechPart::Text(previous)) = parts.last_mut() {

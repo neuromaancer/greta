@@ -88,6 +88,15 @@ The Python programs of this configuration stay as they are; each option replaces
 - **A listening face**: `greta-core --modiff-vq --character Common/Data/characters/Lena.ini`, then the model, which connects to port 5561: `python RealTimePipeVQ.py` in `bin/Common/Data/MODIFFVQ`, in the environment of `env/greta_modiff_vqvae.yml`. `--units 1,2,4` takes only these action units, like the boxes of the window; `--modiff-vq=7000` another port (the model: `--greta_out_port 7000`).
 - **What the camera sees**: `--openface` reads OpenFace at `localhost:5000` (`--openface=<host:port>` for another place; on macOS the system itself holds port 5000) and passes it on to the model at `localhost:5963`. MODIFF_VQ and Sam VAP both want that port: start one of them on another one (`RealTimePipeVQ.py --greta_in_port 5964`) and name both, `--openface --pass-on localhost:5963 --pass-on localhost:5964`. OpenFace and the models can start in any order. Start the core before OpenFace if OpenFace names its columns only once.
 - **Nods, "oui" and turn shifts**: `--turn-manager`, then Sam VAP: `RealTimeGreta.py` in `bin/Common/Data/TurnManagement`, with the options of `run_RealTimeGreta.bat` and a checkpoint, which is not in the repository. Start the core first: the model tries once, at the ports 5961 and 5960 of the machine's own name (`--turn-manager=<5961>,<5960>` for others, which `RealTimeGreta.py` has no option for). The core refuses other machines, so if Windows asks whether they may reach it, the answer can be no. The words are the French ones, as in Java, drawn by how often people said them if the character's `CEREPROC_LANG` is French or with `--language FR`, else all alike.
+- **The counsellor's answers**: `--counsellor`, with the Python of the script's environment (`init_env.bat` in `bin/Common/Data/LLM/MICounselorRL` makes `greta_mistral`; the script needs a key in `api_key.txt`): `GRETA_COUNSELLOR=<...>/envs/greta_mistral/bin/python greta-core --counsellor`, on Windows `...\envs\greta_mistral\python.exe`. The core starts the script itself, and again when it is needed after it has ended. `--theme`, `--user-type`, `--condition` and `--system-prompt` are the boxes of the window, `--language` the language, `--counsellor=7000` another port than 4000. **What the user says goes to the language model's service, and the script writes it into its `logs/`.** The buttons of the window are texts on the topic `greta.input.conversation`: `start`, `stop`, `send <what the user says>`. From Python (`uv run python`):
+
+  ```python
+  import stomp
+  bus = stomp.Connection([("localhost", 61613)])
+  bus.connect(wait=True)
+  bus.send("/topic/greta.input.conversation", "start")
+  bus.disconnect()
+  ```
 
 ## AzureTTS
 

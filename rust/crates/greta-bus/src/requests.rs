@@ -113,6 +113,15 @@ pub fn cancel_request(topics: &Topics, id: &RequestId) -> Outgoing {
     }
 }
 
+/// A command of the conversation, such as `start`, for `greta-core`.
+pub fn conversation_request(topics: &Topics, command: &str) -> Outgoing {
+    Outgoing {
+        destination: format!("/topic/{}", topics.conversation),
+        headers: Vec::new(),
+        body: command.as_bytes().to_vec(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

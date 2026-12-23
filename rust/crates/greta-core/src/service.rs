@@ -407,10 +407,15 @@ pub async fn run(
     const DIED: &str = "the planning has stopped by itself";
     let (jobs, mut prepared) = start(preparer)?;
     loop {
-        let due = service.next_due();
+        let due = [service.next_due(), ways.next_due()];
+        let due = due.into_iter().flatten().reduce(f64::min);
         let published = tokio::select! {
             message = bus.next() => match message {
                 None => return Err("the broker closed the connection".into()),
+                Some(Ok(BusMessage::Conversation { text })) => {
+                    ways.command(&text, clock);
+                    Vec::new()
+                }
                 Some(Ok(message)) => service.handle(&message, clock),
                 Some(Err(BusError::Message(why))) => {
                     eprintln!("greta-core: message skipped: {why}");
@@ -420,7 +425,10 @@ pub async fn run(
             },
             signals = prepared.recv() => service.prepared(signals.ok_or(DIED)?, clock),
             event = ways.next() => ways.handle(event, service, clock),
-            () = tokio::time::sleep(wait(due, clock())) => service.poll(clock()),
+            () = tokio::time::sleep(wait(due, clock())) => {
+                ways.poll(clock());
+                service.poll(clock())
+            }
         };
         if let Some(intentions) = service.next_job() {
             jobs.send(intentions).map_err(|_| DIED)?;

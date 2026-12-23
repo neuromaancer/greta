@@ -335,37 +335,44 @@ impl RandomDraw { pub fn apart(&self, way: &str) -> RandomDraw; }   // from the 
 pub struct Talk { pub requests: Sender<Vec<u8>>, pub lines: Receiver<Option<String>> }  // `None`: it has ended
 pub struct Running;                                        // ends it, and what it started, when dropped
 pub fn spawn(program: &Program) -> Result<(Running, Talk), String>;
-// ways/script.rs
+// ways/script.rs: for both scripts, with the port (it was split over the ways in when the plan was written)
 /// The Python that `variable` names, with `script` under `bin/Common/Data` and its port (decision 2).
 pub fn program(variable: &str, value: Option<&OsStr>, script: &str, port: u16, repo: &Path) -> Result<Program, String>;
+pub enum Did { Port(Said), Output(Option<String>) }        // what `tell` gets; `None`: its output has ended
+pub enum Heard { Nothing, Came, Line(String), Ended }      // what that means; `Ended`: what it was asked is lost
 pub struct Script;                                         // decision 12; ends the program when dropped
 impl Script {
-    /// Starts nothing yet. `tell` gets each line of its output, and `Left` when it has ended.
-    pub fn new(program: Program, tell: impl Fn(Said) + Send + 'static) -> Script;
-    /// Starts it unless it runs. The time to call again, if its last start is less than 5 s ago.
-    pub fn start(&mut self, now: f64) -> Result<Option<f64>, String>;
+    /// Opens the port and starts the program, at the time 0.
+    pub async fn open(name: &'static str, port: u16, program: impl FnOnce(u16) -> Result<Program, String>,
+                      tell: impl Fn(Did) + Send + Sync + 'static) -> Result<Script, String>;
+    /// Waits until it has connected, and starts it if it does not run. False: it cannot be started.
+    pub fn send(&mut self, line: Vec<u8>, now: f64) -> bool;
+    pub fn handle(&mut self, did: Did, now: f64) -> Heard;
+    pub fn next_due(&self) -> Option<f64>;                 // the next start, 5 s after the last one
+    pub fn poll(&mut self, now: f64) -> bool;
 }
 // ways/counsellor.rs
-pub struct Settings { pub language: Language, pub condition: String, pub user_type: String,
-                      pub theme: String, pub system_prompt: String }
+pub struct Settings { pub condition: String, pub user_type: String, pub theme: String, pub system_prompt: String }
 pub enum Answer { Sentence { first: bool, text: String }, End, Log(String), Nothing }
 impl Counsellor {
-    pub fn new(settings: Settings) -> Counsellor;
-    /// The line for the script; `None` while an answer is being written, and for an empty text.
-    pub fn ask(&mut self, text: &str) -> Option<Vec<u8>>;
+    pub fn new(language: Language, settings: Settings) -> Counsellor;
+    /// The line for the script, or why there is none: an answer is being written, or the text is empty.
+    pub fn ask(&mut self, text: &str) -> Result<Vec<u8>, &'static str>;
+    pub fn start(&mut self) -> Result<Vec<u8>, &'static str>;
     pub fn stop(&mut self) -> Vec<u8>;
     pub fn read(&mut self, line: &str) -> Answer;
     pub fn ended(&mut self);
 }
+// fml.rs
 /// The intentions of a sentence, with no XML on the way.
 pub fn sentence(text: &str) -> Vec<Intention>;
 // greta-bus: `Topics::conversation`, and
 BusMessage::Conversation { text: String }
 // ways/mod.rs: `run` hands the text of the topic to `command`, and wakes up for what is due in the service or here
 impl Ways {
-    pub fn command(&mut self, text: &str, service: &mut Service, clock: &dyn Fn() -> f64) -> Vec<Outgoing>;
+    pub fn command(&mut self, text: &str, clock: &dyn Fn() -> f64);
     pub fn next_due(&self) -> Option<f64>;
-    pub fn poll(&mut self, service: &mut Service, clock: &dyn Fn() -> f64) -> Vec<Outgoing>;
+    pub fn poll(&mut self, now: f64);
 }
 ```
 - A first sentence is submitted with `replace`, the others and `bin/fml_endSentence.xml` with `append`, in the order of
@@ -375,21 +382,21 @@ impl Ways {
 - `fake_script` looks at the name of the script among its arguments and plays that part: it connects, writes what it
   gets to its error output, and answers with the lines of the file that `FAKE_SCRIPT` names.
 
-- [ ] **Step 1:** Move the child process, nothing else; the tests of `greta-tts` stay as they are. Commit
+- [x] **Step 1:** Move the child process, nothing else; the tests of `greta-tts` stay as they are. Commit
   `refactor(greta-tts): the child process on its own`.
-- [ ] **Step 2:** Tests without a script: `the_request_is_javas` (the line of the contract; `cœur` → `c?ur`; a line
+- [x] **Step 2:** Tests without a script: `the_request_is_javas` (the line of the contract; `cœur` → `c?ur`; a line
   break); `a_sentence_is_as_its_document` (`sentence` equals `parse` of what `TextToFML` builds: two spaces, a space at
   the end, one word); `any_text_is_spoken` (`&`, `<b>`, quotes, `é`, `œ`: in the SSML, escaped as step 8 does);
   `only_a_line_of_its_own_ends_an_answer` (`STOP` and `STOP ` do, `il a dit STOP.` is said);
   `diagnostics_are_not_spoken` (the prefixes of the contract); `a_second_question_is_dropped` (as Java);
   `the_answer_ends_with_the_script`.
-- [ ] **Step 3:** Tests of the script with `fake_script`: `accents_survive` (UTF-8 on every system);
+- [x] **Step 3:** Tests of the script with `fake_script`: `accents_survive` (UTF-8 on every system);
   `a_script_that_ends_is_started_again` (by the next request, not before 5 s after its last start; the test gives the
   clock); `a_request_waits_for_the_script`; `it_ends_with_the_core` (Unix: the PID is gone);
   `without_its_variable_the_core_does_not_start`.
-- [ ] **Step 4:** `tests/program.rs`: `an_answer_is_spoken_in_order` (`start` on the topic; three sentences, the second
+- [x] **Step 4:** `tests/program.rs`: `an_answer_is_spoken_in_order` (`start` on the topic; three sentences, the second
   the longest; the sounds in order without overlap; `start` and `end` for `fml-endSentence-<n>` alone).
-- [ ] **Step 5:** Implement. `BUILD.md`: the options, the variable, and how to send `start` from Python. Commit
+- [x] **Step 5:** Implement. `BUILD.md`: the options, the variable, and how to send `start` from Python. Commit
   `feat(greta-core): the counsellor's answers without Java`, push.
 
 ### Task 8: Listening to the user
