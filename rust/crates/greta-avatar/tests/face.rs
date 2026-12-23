@@ -68,3 +68,37 @@ fn face_and_body_share_no_bone() {
         }
     }
 }
+
+/// FAP 61 and 62, the left and the right nostril.
+fn nostrils(figure: &Figure, left: Option<i32>, right: Option<i32>) -> Place {
+    let mut values = vec![None; 69];
+    (values[60], values[61]) = (left, right);
+    let at = handle(figure, "Nostrils");
+    let face = figure.face(&values);
+    face.iter()
+        .find(|(bone, _)| usize::from(*bone) == at)
+        .unwrap()
+        .1
+}
+
+#[test]
+fn the_right_nostril_alone_moves_the_nose() {
+    let figure = figure("camille");
+    for value in [700, -450] {
+        let left = nostrils(&figure, Some(value), None);
+        assert_ne!(left.size, nostrils(&figure, None, None).size);
+        assert_eq!(nostrils(&figure, None, Some(value)), left);
+    }
+}
+
+/// The larger of those that are set; one that is not set is not a 0.
+#[test]
+fn a_negative_nostril_counts() {
+    let figure = figure("camille");
+    let left = nostrils(&figure, Some(-300), None);
+    assert!(left.size.x < 1.0, "{left:?}");
+    assert_eq!(nostrils(&figure, Some(-300), Some(-600)), left);
+    assert_eq!(nostrils(&figure, Some(-600), Some(-300)), left);
+    let both = nostrils(&figure, Some(-300), Some(0));
+    assert_eq!(both, nostrils(&figure, None, None));
+}

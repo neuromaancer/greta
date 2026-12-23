@@ -162,12 +162,9 @@ impl Figure {
             bones.push((*bone as u16, place));
         }
         let mut nostrils = self.start[self.face.nostrils];
-        // Java asks for the right one alone and then does nothing with it (known bug 1).
-        let flare = match (set(STRETCH_NOSE), set(STRETCH_NOSE + 1)) {
-            (Some(left), Some(right)) => left.max(right),
-            (Some(left), None) => left,
-            (None, _) => 0.0,
-        };
+        // The larger of those that are set. Java leaves the nose still when it is the right one alone.
+        let flare = set(STRETCH_NOSE).into_iter().chain(set(STRETCH_NOSE + 1));
+        let flare = flare.reduce(f64::max).unwrap_or(0.0);
         nostrils.size = nostrils.size + self.face.flare * flare;
         bones.push((self.face.nostrils as u16, nostrils));
         bones
