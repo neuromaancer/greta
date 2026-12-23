@@ -5,11 +5,18 @@ mod common;
 use std::ffi::OsStr;
 use std::time::Duration;
 
-use common::{camille, fake_script, repo};
+use common::made_up::MadeUp;
+use common::{VOICE, camille, fake_script, repo};
 use greta_core::character::{Character, Language};
 use greta_core::draw::RandomDraw;
-use greta_core::fml::{Body, first_sentence, parse, sentence};
+use greta_core::fml::{Body, Intention, first_sentence, meaning, parse, sentence};
+use greta_core::gesture::schedule;
+use greta_core::mode::Mode;
+use greta_core::planner::plan;
+use greta_core::realizer::Realizer;
+use greta_core::signals::{Modality, Signal};
 use greta_core::speech::ssml_of;
+use greta_core::time::TimeRef;
 use greta_core::ways::acts::{ACTS, Meant};
 use greta_core::ways::counsellor::{Answer, Counsellor, Settings};
 use greta_core::ways::net::Said;
@@ -125,7 +132,7 @@ const SUGGEST: Meant = ("performative", "suggest");
 const GREET: Meant = ("performative", "greet");
 
 /// One whose sentences have a meaning.
-fn meaning() -> Counsellor {
+fn with_acts() -> Counsellor {
     let draw = RandomDraw::new(1);
     Counsellor::new(Language::Fr, Settings::default(), Some(draw))
 }
@@ -171,7 +178,7 @@ fn every_meaning_is_in_the_lexicon() {
 
 #[test]
 fn a_sentence_has_the_act_of_its_turn() {
-    let mut counsellor = meaning();
+    let mut counsellor = with_acts();
     assert_eq!(counsellor.read("ACT:Give Solution"), Answer::Nothing);
     for line in ["START:Un.", "Deux ?", "Trois."] {
         assert_eq!(meant(&mut counsellor, line), Some(SUGGEST), "{line:?}");
@@ -182,7 +189,7 @@ fn a_sentence_has_the_act_of_its_turn() {
 #[test]
 fn a_question_proposes() {
     for act in [None, Some("ACT:Reflection"), Some("ACT:Baseline")] {
-        let mut counsellor = meaning();
+        let mut counsellor = with_acts();
         if let Some(act) = act {
             assert_eq!(counsellor.read(act), Answer::Nothing);
         }
@@ -195,7 +202,7 @@ fn a_question_proposes() {
 /// People move their hands in 16 to 30% of what they say (Holler, Kendrick, Levinson 2017).
 #[test]
 fn one_statement_in_three_moves() {
-    let mut counsellor = meaning();
+    let mut counsellor = with_acts();
     let meant = (0..3000).filter_map(|_| meant(&mut counsellor, "Oui."));
     let meant: Vec<Meant> = meant.collect();
     assert!((900..=1100).contains(&meant.len()), "{}", meant.len());
@@ -205,7 +212,7 @@ fn one_statement_in_three_moves() {
 /// Not with each sentence of a greeting, and not again for the goodbye that the script adds to an answer that closes.
 #[test]
 fn she_waves_once() {
-    let mut counsellor = meaning();
+    let mut counsellor = with_acts();
     counsellor.read("ACT:Greeting or Closing");
     assert_eq!(meant(&mut counsellor, "Bonjour."), Some(GREET));
     assert_eq!(meant(&mut counsellor, "Et vous ?"), Some(PROPOSE));
@@ -220,7 +227,7 @@ fn she_waves_once() {
 /// The goodbye after an answer with another act.
 #[test]
 fn the_next_act_replaces_the_one_before() {
-    let mut counsellor = meaning();
+    let mut counsellor = with_acts();
     counsellor.read("ACT:Give Solution");
     assert_eq!(meant(&mut counsellor, "START:Un."), Some(SUGGEST));
     counsellor.read("ACT:Greeting or Closing");
@@ -230,7 +237,7 @@ fn the_next_act_replaces_the_one_before() {
 
 #[test]
 fn an_act_ends_with_its_answer() {
-    let mut counsellor = meaning();
+    let mut counsellor = with_acts();
     counsellor.read("ACT:Give Solution");
     counsellor.read("STOP");
     assert_eq!(meant(&mut counsellor, "START:Et vous ?"), Some(PROPOSE));
@@ -242,7 +249,7 @@ fn an_act_ends_with_its_answer() {
 
 #[test]
 fn an_unknown_act_is_told_and_not_spoken() {
-    let mut counsellor = meaning();
+    let mut counsellor = with_acts();
     counsellor.read("ACT:Give Solution");
     let told = Answer::Log("no such dialogue act: \"Dance\"".into());
     assert_eq!(counsellor.read("ACT:Dance"), told);
@@ -306,6 +313,127 @@ fn the_first_sentence_begins_at_once() {
     );
     // What the planner moves her head for is still there.
     assert_eq!(first[1..], sentence(text)[1..]);
+}
+
+/// The two ways in which a text becomes a sentence.
+const SENTENCES: [fn(&str) -> Vec<Intention>; 2] = [first_sentence, sentence];
+
+/// Ten words.
+const LONG: &str = "Vous pourriez commencer par un soir par semaine et voir.";
+
+fn at(marker: usize, offset: f64) -> TimeRef {
+    let target = format!("s1:tm{marker}");
+    TimeRef::Sync { target, offset }
+}
+
+/// The hands need half a second to come up, and go down before the last word; a face or a nod begins with the first.
+#[test]
+fn a_meaning_is_one_more_intention() {
+    let joy = ("emotion", "small_joy");
+    for make in SENTENCES {
+        for (text, meant, from, to, importance) in [
+            (LONG, SUGGEST, at(1, 0.5), at(8, 0.0), 0.0),
+            (LONG, joy, at(1, 0.0), at(11, 0.0), 0.0),
+            ("Je suis là.", SUGGEST, at(1, 0.5), at(3, 0.0), 0.0),
+            ("Je suis là.", joy, at(1, 0.0), at(4, 0.0), 0.0),
+            ("Oui.", SUGGEST, at(1, 0.5), at(2, 0.0), 0.0),
+            ("Oui.", joy, at(1, 0.0), at(2, 0.0), 0.0),
+            ("Oui.", GREET, at(1, 0.5), at(2, 0.0), 1.0),
+        ] {
+            let all = meaning(make(text), meant);
+            let (last, before) = all.split_last().unwrap();
+            assert_eq!(before, make(text), "{text}");
+            let expected = Intention {
+                id: "i1".into(),
+                name: meant.0.into(),
+                kind: meant.1.into(),
+                start: from,
+                end: to,
+                importance,
+                target: None,
+                body: Body::Basic,
+            };
+            assert_eq!(*last, expected, "{text}");
+        }
+    }
+}
+
+fn planned(sentence: Vec<Intention>, character: &Character, seed: u64) -> Vec<Signal> {
+    let mut draw = RandomDraw::new(seed);
+    let voice = &mut MadeUp::default();
+    plan(sentence, character, VOICE, voice, &mut draw).unwrap()
+}
+
+#[test]
+fn the_hands_come_up_in_time_and_go_down_early() {
+    let camille = camille();
+    let mut gestures = 0;
+    for make in SENTENCES {
+        for seed in 0..100 {
+            let signals = planned(meaning(make(LONG), SUGGEST), &camille, seed);
+            let spoken = signals.iter().find_map(|signal| signal.audio.as_ref());
+            let marks = &spoken.unwrap().marks;
+            let last_word = marks.iter().find(|mark| mark.0 == "tm10").unwrap().1;
+            for signal in &signals {
+                if signal.modality != Modality::Gesture {
+                    continue;
+                }
+                let times = schedule(signal, &camille.libraries.gestuary)
+                    .unwrap()
+                    .unwrap();
+                assert!(times.start > 0.0, "seed {seed}: {times:?}");
+                assert!(times.relax <= last_word, "seed {seed}: {times:?}");
+                gestures += 1;
+            }
+        }
+    }
+    assert!(gestures > 0);
+}
+
+/// Some sets of the lexicon name gestures and faces that she does not have.
+#[test]
+fn every_act_can_be_seen() {
+    let camille = camille();
+    let libraries = &camille.libraries;
+    for meant in meanings() {
+        let (mut seen, mut hands) = (false, false);
+        for seed in 0..100 {
+            let signals = planned(meaning(sentence(LONG), meant), &camille, seed);
+            for signal in signals.iter().filter(|signal| signal.id.starts_with("i1")) {
+                match signal.modality {
+                    Modality::Gesture => {
+                        hands |= schedule(signal, &libraries.gestuary).unwrap().is_some();
+                    }
+                    Modality::Face => seen |= libraries.faces.get(&signal.lexeme).is_some(),
+                    Modality::Head => seen = true,
+                    _ => {}
+                }
+            }
+        }
+        assert!(seen || hands, "{meant:?}");
+        assert_eq!(hands, meant.0 == "performative", "{meant:?}");
+    }
+}
+
+#[test]
+fn the_shortest_sentences_are_spoken() {
+    let camille = camille();
+    let libraries = &camille.libraries;
+    for (text, meant) in ["Oui.", "Oui ?", "...", "a  b"]
+        .iter()
+        .flat_map(|text| meanings().into_iter().map(move |meant| (text, meant)))
+    {
+        for make in SENTENCES {
+            for seed in 0..20 {
+                let signals = planned(meaning(make(text), meant), &camille, seed);
+                let sounds = signals.iter().filter(|signal| signal.audio.is_some());
+                assert_eq!(sounds.count(), 1, "{text:?} {meant:?}");
+                let mut realizer = Realizer::new(0.0, libraries.clone());
+                let realized = realizer.compose(&signals, Mode::Append, 0.0, 0.0);
+                assert!(realized.is_ok(), "{text:?} {meant:?}: {realized:?}");
+            }
+        }
+    }
 }
 
 /// What a language model writes must not break the voice's document, in which Java takes `<` for a tag.

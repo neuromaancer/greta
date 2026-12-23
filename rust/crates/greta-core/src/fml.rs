@@ -595,6 +595,44 @@ pub fn first_sentence(text: &str) -> Vec<Intention> {
     intentions
 }
 
+/// A [`sentence`], or a [`first_sentence`], that is for something: with one more intention of the lexicon, by its name and
+/// its type.
+///
+/// A performative moves the hands. They need about half a second to come up, and would jump if it began with the first
+/// word; they go down before the last word, as people's mostly do before a question ends (Holler, Kendrick, Levinson
+/// 2017), and after seven words at the latest. The others move the face and the head, which people do from the first word
+/// on.
+pub fn meaning(mut sentence: Vec<Intention>, (name, kind): (&str, &str)) -> Vec<Intention> {
+    let boundary = sentence.iter().find(|one| one.name == "boundary");
+    let last = boundary.and_then(|boundary| match &boundary.end {
+        TimeRef::Sync { target, .. } => target.strip_prefix("s1:tm")?.parse::<usize>().ok(),
+        _ => None,
+    });
+    let Some(last) = last else {
+        return sentence;
+    };
+    let (after, until) = match name {
+        "performative" => (0.5, last.saturating_sub(1).clamp(2, 8)),
+        _ => (0.0, last),
+    };
+    let at = |marker: usize, offset: f64| TimeRef::Sync {
+        target: format!("s1:tm{marker}"),
+        offset,
+    };
+    sentence.push(Intention {
+        id: "i1".into(),
+        name: name.into(),
+        kind: kind.into(),
+        start: at(1, after),
+        end: at(until, 0.0),
+        // How many movements the planner takes at once: the fewest, but all of a greeting's.
+        importance: f64::from(u8::from(kind == "greet")),
+        target: None,
+        body: Body::Basic,
+    });
+    sentence
+}
+
 /// `Speech.addSpeechElement` for a string: joined with `" "` to a text right before it, then whitespace collapsed.
 fn add_text(parts: &mut Vec<SpeechPart>, text: &str) {
     if let Some(SpeechPart::Text(previous)) = parts.last_mut() {
