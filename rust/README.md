@@ -169,6 +169,14 @@ come back. For Lena, as in that configuration: `--character Common/Data/characte
 | `--deepgram[=4040]` | with `--counsellor`: hears what the user says | the core starts the script itself, with the Python that `GRETA_DEEPGRAM` names (environment `greta_deepgram`, made by `init_env.bat` in `bin/Common/Data/DeepASR/DeepGram`; key in `api_key.txt`). Start `mic_server.py` in `bin/Common/Data/microphone` first |
 | `--microsaccades` | small movements of the eyes, 1 to 4 degrees every 300 to 499 ms | – |
 
+- The environment variable `GRETA_LLM` chooses the counsellor's language model, for Java's Greta too: `mistral` (the
+  default), `local` (an Ollama server on this computer) or `groq`, which is free for a small number of requests. For
+  Groq, put a key into `bin/Common/Data/LLM/Groq/api_key.txt`. In December 2026 its free limit was 100 requests a day
+  and 8000 tokens a minute for each model, which is at most 100 turns a day, about 20 s apart: enough to try things, not
+  for a study. Beyond it her answer waits, up to a minute.
+- `local` and `groq` need OpenAI's library. The version in `requirements.txt`, 1.35.13, does not go together with httpx
+  0.28 or later, which a new environment gets: `pip install "httpx<0.28"` there (**unverified**: read in the sources of
+  both, not run).
 - MODIFF_VQ and Sam VAP both want OpenFace's data on port 5963. To run both, start the first with
   `python RealTimePipeVQ.py --greta_in_port 5964` and give the core
   `--openface --pass-on localhost:5963 --pass-on localhost:5964`.
@@ -203,7 +211,8 @@ come back. For Lena, as in that configuration: `--character Common/Data/characte
   uv run python rust/crates/greta-core/scripts/watch_core.py --ask start --seconds 60
   ```
 
-**Privacy.** With `--counsellor`, what the user says goes to the service of the language model; with `--deepgram`, the
+**Privacy.** With `--counsellor`, what the user says goes to the service of the language model (with
+`GRETA_LLM=groq` to the USA, with `GRETA_LLM=local` nowhere); with `--deepgram`, the
 user's voice goes to DeepGram while it listens. The programs also write files that git does not ignore: the counsellor
 its conversations (`bin/Common/Data/LLM/MICounselorRL/logs/`), `RealTimeGreta.py` the user's voice (`--record_dir`;
 `--record_csv_only` keeps no sound), `RealTimePipeVQ.py` its action units. Do not commit them.

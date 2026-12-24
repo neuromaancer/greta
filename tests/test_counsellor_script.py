@@ -6,6 +6,7 @@ service, whose words wait for files that the test makes, and the policy that cho
 from __future__ import annotations
 
 import json
+import os
 import queue
 import shutil
 import socket
@@ -24,7 +25,19 @@ REAL = ["MICounselorIncrementalDA.py", "client_behavior_inference.py", "therapis
 INTENT = "Changing unhealthy behavior in the future"
 STAND_INS = {
     "api_key.txt": "none",
-    "openai.py": "OpenAI = None\n",
+    "openai.py": '''
+import json
+from types import SimpleNamespace as Some
+from mistralai.client import Stream, words
+class OpenAI:
+    def __init__(self, base_url, api_key): self.service, self.chat = [base_url, api_key], Some(completions=self)
+    def create(self, model, messages, stream=False, extra_body=None):
+        with open("requests", "a") as file: file.write(json.dumps(self.service + [model, extra_body]) + "\\n")
+        said = Some(content="".join(words(messages))) if not stream else None
+        return Some(choices=[Some(message=said)]) if said else Pieces(words(messages))
+class Pieces(Stream):
+    def __iter__(self): return (event.data for event in super().__iter__())
+''',
     "tqdm.py": "tqdm = None\n",
     "deep_translator.py": "GoogleTranslator = None\n",
     "pandas.py": '''
@@ -75,10 +88,15 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+def without_a_choice() -> dict[str, str]:
+    """The environment, but not the language model that whoever runs the tests has chosen."""
+    return {name: value for name, value in os.environ.items() if name != "GRETA_LLM"}
+
+
 class Script:
     """The running script: what the core sends to it and hears from it."""
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, **environment: str):
         self.folder = folder
         for name in REAL:
             if (FOLDER / name).exists():
@@ -99,7 +117,7 @@ class Script:
             server.settimeout(20)
             self.process = subprocess.Popen(
                 [sys.executable, "-u", main, str(server.getsockname()[1])], cwd=folder, stdout=subprocess.PIPE,
-                stderr=(folder / "errors.txt").open("w"), encoding="utf-8")
+                stderr=(folder / "errors.txt").open("w"), encoding="utf-8", env=without_a_choice() | environment)
             self.core = server.accept()[0]
         self.lines: queue.Queue[str] = queue.Queue()
         threading.Thread(target=lambda: [self.lines.put(line.rstrip("\n")) for line in self.process.stdout],
@@ -130,6 +148,10 @@ class Script:
                 return texts[0]
             time.sleep(0.01)
         pytest.fail("no log")
+
+    def requests(self) -> list[list]:
+        """What went to a service with OpenAI's kind of requests: its address, the key, the model, what else."""
+        return [json.loads(line) for line in (self.folder / "requests").read_text("utf-8").splitlines()]
 
     def stop(self) -> None:
         self.core.close()
@@ -174,3 +196,44 @@ def test_the_policy_gets_the_intent_as_soon_as_it_is_clear(script):
     log = script.log()
     assert f"User: [{INTENT}]I will drink less.\n" in log
     assert "Agent: [Reflection]" in log
+
+
+@pytest.mark.parametrize("condition", ["Baseline", "RL"])
+def test_groq_has_one_model_for_her_answer_and_one_for_the_intent(tmp_path, condition):
+    # Its free limit counts for each model alone, and one turn with a single model is already more than a minute's share.
+    (tmp_path / "Groq").mkdir()
+    (tmp_path / "Groq" / "api_key.txt").write_text("a key\n", encoding="utf-8")
+    (tmp_path / "MICounselorRL").mkdir()
+    script = Script(tmp_path / "MICounselorRL", GRETA_LLM="groq")
+    try:
+        script.goes_on("rest of the intent")
+        script.goes_on("rest of the answer")
+        script.ask(condition)
+        assert [script.says(), script.says(), script.says()] == ["START:I see.", " And now?", "STOP"]
+        assert f"User: [{INTENT}]I will drink less.\n" in script.log()
+        service = ["https://api.groq.com/openai/v1", "a key"]
+        little_thinking = {"reasoning_effort": "low", "include_reasoning": False}
+        assert sorted(script.requests()) == [service + ["openai/gpt-oss-120b", little_thinking],
+                                             service + ["openai/gpt-oss-20b", little_thinking]]
+    finally:
+        script.stop()
+
+
+def test_a_local_server_answers_when_it_is_chosen(tmp_path):
+    script = Script(tmp_path, GRETA_LLM="local")
+    try:
+        script.goes_on("rest of the intent")
+        script.goes_on("rest of the answer")
+        script.ask("Baseline")
+        assert [script.says(), script.says(), script.says()] == ["START:I see.", " And now?", "STOP"]
+        script.log()
+        assert script.requests() == [["http://localhost:11434/v1", "ollama", "mistral-nemo", None]] * 2
+    finally:
+        script.stop()
+
+
+def test_an_unknown_language_model_is_refused_with_the_names_that_there_are(script):
+    ended = subprocess.run([sys.executable, "-c", "import utils_mistral_online"], cwd=script.folder, encoding="utf-8",
+                           capture_output=True, env=without_a_choice() | {"GRETA_LLM": "grok"}, timeout=20)
+    assert ended.returncode != 0
+    assert "GRETA_LLM is 'grok': it can be mistral, local, groq" in ended.stderr
