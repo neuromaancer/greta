@@ -6,7 +6,6 @@ import pickle
 import argparse
 import json
 import struct
-from openai import OpenAI
 import sys
 import io
 
@@ -14,7 +13,6 @@ import io
 # are output as single bytes matching Java's ISO-8859-1 reader.
 #sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='latin-1', errors='replace', line_buffering=True)
 
-from utils_mistral_online import LOCAL_MODE, LOCAL_BASE_URL, LOCAL_MODEL, ONLINE_MODEL
 from therapist_behavior_inference import get_therapist_intent
 from client_behavior_inference import get_client_intent
 from RL_client import RL_client
@@ -300,16 +298,7 @@ beside_the_answer = ThreadPoolExecutor(max_workers=1)
 messages = None
 messages_online = None
 n_change = 0
-if LOCAL_MODE:
-    model = LOCAL_MODEL
-    client_online = OpenAI(base_url=LOCAL_BASE_URL, api_key="ollama")
-else:
-    from mistralai.client import Mistral
-    api_key_file = os.path.join(os.path.dirname(__file__), 'api_key.txt')
-    with open(api_key_file, 'r', encoding='utf-8-sig') as f:
-        MISTRAL_API_KEY = f.read().strip()
-    model = ONLINE_MODEL
-    client_online = Mistral(api_key=MISTRAL_API_KEY)
+client_online = new_client()
 start_turns = False
 RL = RL_client()
 n_turn=0
@@ -405,11 +394,7 @@ def get_name(question,language):
 
     prompt =  open(os.path.join(os.path.dirname(__file__), "prompts/" + language + "_get_name.txt"), "r").read()
     msgs = [{"role": "user", "content": prompt+question}]
-    if LOCAL_MODE:
-        chat_response = client_online.chat.completions.create(model=model, messages=msgs)
-    else:
-        chat_response = client_online.chat.complete(model=model, messages=msgs)
-    return chat_response.choices[0].message.content
+    return whole_answer(client_online, msgs)
 
 
  
@@ -514,19 +499,13 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
         """Run the streaming loop.  Returns (answer_so_far, curr_sent_remainder).
         Raises on any stream-level failure."""
         nonlocal answer, curr_sent, FIRST_SENTENCE, start
-        if LOCAL_MODE:
-            response = client_inst.chat.completions.create(model=model, messages=prompt, stream=True)
-        else:
-            response = client_inst.chat.stream(model=model, messages=prompt)
+        pieces = answer_in_pieces(client_inst, prompt)
         try:
             current_silence = [0, 0, 0, 0]
             serv_da.send_message([da, str(therapist_da), current_silence])
-            for event in response:
-                chunk = event.data if not LOCAL_MODE else event
-                if chunk.choices[0].delta.content is None:
-                    pass
-                elif chunk.choices[0].delta.content in [".", "?", "!", ";", " ?", " .", ". "]:
-                    curr_sent += chunk.choices[0].delta.content
+            for piece in pieces:
+                if piece in [".", "?", "!", ";", " ?", " .", ". "]:
+                    curr_sent += piece
                     if answer != "":
                         answer = clean_answer(answer)
                         response_time = time.perf_counter() - start
@@ -557,16 +536,11 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
 
                     curr_sent = ""
                 else:
-                    curr_sent += chunk.choices[0].delta.content
+                    curr_sent += piece
                     curr_sent = clean_answer(curr_sent)
         finally:
-            # Drain any remaining data so httpx connection pool stays clean
             try:
-                if hasattr(response, 'close'):
-                    response.close()
-                else:
-                    for _ in response:
-                        pass
+                pieces.close()
             except Exception:
                 pass
 
@@ -586,10 +560,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
         except Exception as e:
             print(f"[MICounselorIncrementalDA] stream attempt {_attempt+1} failed: {e.__class__.__name__}: {e}")
             try:
-                if LOCAL_MODE:
-                    client_online = OpenAI(base_url=LOCAL_BASE_URL, api_key="ollama")
-                else:
-                    client_online = Mistral(api_key=MISTRAL_API_KEY)
+                client_online = new_client()
             except Exception:
                 pass
             time.sleep(0.5)
@@ -597,13 +568,8 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
     if not stream_ok:
         print("Laisser moi un instant")
         try:
-            if LOCAL_MODE:
-                client_online = OpenAI(base_url=LOCAL_BASE_URL, api_key="ollama")
-                response_full = client_online.chat.completions.create(model=model, messages=prompt)
-            else:
-                client_online = Mistral(api_key=MISTRAL_API_KEY)
-                response_full = client_online.chat.complete(model=model, messages=prompt)
-            full_answer = response_full.choices[0].message.content
+            client_online = new_client()
+            full_answer = whole_answer(client_online, prompt)
             if full_answer is None:
                 full_answer = ""
             full_answer = clean_answer(full_answer)

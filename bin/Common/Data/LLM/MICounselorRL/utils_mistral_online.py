@@ -6,6 +6,7 @@ import pandas as pd
 import openai
 from tqdm import tqdm
 import codecs
+from contextlib import closing
 
 # ============================================================
 # LOCAL_MODE: set to True to use a local Ollama server,
@@ -18,8 +19,7 @@ LOCAL_MODEL = "mistral-nemo"
 ONLINE_MODEL = "ministral-8b-2512"
 
 if LOCAL_MODE:
-    from openai import OpenAI as _ClientClass
-    MISTRAL_API_KEY = "ollama"
+    from openai import OpenAI
     model = LOCAL_MODEL
 else:
     from mistralai.client import Mistral
@@ -27,6 +27,33 @@ else:
     with open(api_key_file, 'r', encoding='utf-8-sig') as f:
         MISTRAL_API_KEY = f.read().strip()
     model = ONLINE_MODEL
+
+def new_client():
+    """The language model's service."""
+    if LOCAL_MODE:
+        return OpenAI(base_url=LOCAL_BASE_URL, api_key="ollama")
+    return Mistral(api_key=MISTRAL_API_KEY, server_url="https://api.mistral.ai")
+
+def whole_answer(client, messages):
+    if LOCAL_MODE:
+        response = client.chat.completions.create(model=model, messages=messages)
+    else:
+        response = client.chat.complete(model=model, messages=messages)
+    return response.choices[0].message.content
+
+def answer_in_pieces(client, messages):
+    """The request goes out at once. Closing the generator that comes back ends it."""
+    if LOCAL_MODE:
+        response = client.chat.completions.create(model=model, messages=messages, stream=True)
+    else:
+        response = client.chat.stream(model=model, messages=messages)
+    def pieces():
+        with response:
+            for event in response:
+                chunk = event if LOCAL_MODE else event.data
+                if chunk.choices and chunk.choices[0].delta.content:
+                    yield chunk.choices[0].delta.content
+    return pieces()
 
 def read_prompt_csv(role):
   if role == 'therapist':
@@ -47,20 +74,7 @@ def read_prompt_csv(role):
   return intent_detail_list
 
 def get_completion_from_messages_local(messages, temperature=0.7):
-    if LOCAL_MODE:
-        client = _ClientClass(base_url=LOCAL_BASE_URL, api_key="ollama")
-        response = client.chat.completions.create(
-            model=model,
-            messages=messages,
-        )
-    else:
-        client = Mistral(api_key=MISTRAL_API_KEY, server_url="https://api.mistral.ai")
-        response = client.chat.complete(
-            model=model,
-            messages=messages,
-        )
-
-    answer = response.choices[0].message.content
+    answer = whole_answer(new_client(), messages)
     answer = answer.replace('\n', ' ')
     answer = answer.replace('[', ' ')
     answer = answer.replace(']', ' ')
@@ -69,17 +83,9 @@ def get_completion_from_messages_local(messages, temperature=0.7):
 
 def stream_from_messages_local(messages):
     """The same answer piece by piece. Closing this generator ends the request."""
-    if LOCAL_MODE:
-        client = _ClientClass(base_url=LOCAL_BASE_URL, api_key="ollama")
-        response = client.chat.completions.create(model=model, messages=messages, stream=True)
-    else:
-        client = Mistral(api_key=MISTRAL_API_KEY, server_url="https://api.mistral.ai")
-        response = client.chat.stream(model=model, messages=messages)
-    with response:
-        for event in response:
-            chunk = event if LOCAL_MODE else event.data
-            if chunk.choices and chunk.choices[0].delta.content:
-                yield chunk.choices[0].delta.content.replace('\n', ' ').replace('[', ' ').replace(']', ' ')
+    with closing(answer_in_pieces(new_client(), messages)) as pieces:
+        for piece in pieces:
+            yield piece.replace('\n', ' ').replace('[', ' ').replace(']', ' ')
 
 def create_message_client(intent_detail_list, utterance, context,language="EN"):
 
