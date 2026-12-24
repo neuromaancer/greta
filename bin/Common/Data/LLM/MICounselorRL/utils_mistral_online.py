@@ -67,6 +67,20 @@ def get_completion_from_messages_local(messages, temperature=0.7):
 
     return answer
 
+def stream_from_messages_local(messages):
+    """The same answer piece by piece. Closing this generator ends the request."""
+    if LOCAL_MODE:
+        client = _ClientClass(base_url=LOCAL_BASE_URL, api_key="ollama")
+        response = client.chat.completions.create(model=model, messages=messages, stream=True)
+    else:
+        client = Mistral(api_key=MISTRAL_API_KEY, server_url="https://api.mistral.ai")
+        response = client.chat.stream(model=model, messages=messages)
+    with response:
+        for event in response:
+            chunk = event if LOCAL_MODE else event.data
+            if chunk.choices and chunk.choices[0].delta.content:
+                yield chunk.choices[0].delta.content.replace('\n', ' ').replace('[', ' ').replace(']', ' ')
+
 def create_message_client(intent_detail_list, utterance, context,language="EN"):
 
 

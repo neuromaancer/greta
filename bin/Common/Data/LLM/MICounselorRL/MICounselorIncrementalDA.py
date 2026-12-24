@@ -443,7 +443,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
                     context += "Therapist:"
                 context+= msg["content"]
 
-    da = get_client_intent(question, context, language)
+    da = get_client_intent(question, context, language, stop_when_clear=condition=="RL")
 
     serv2.send_message([question,context])
     pause_for(serv2)

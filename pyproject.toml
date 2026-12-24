@@ -20,4 +20,4 @@ members = ["clients/python"]
 testpaths = ["clients/python/tests", "tests/test_check_stage1.py", "tests/test_check_stage2.py",
              "tests/test_check_stage3.py", "tests/test_check_stage4.py", "tests/test_measure_timing.py",
              "tests/test_probe_broker.py", "tests/test_dialogue_acts.py",
-             "tests/test_listener_pause.py"]
+             "tests/test_listener_pause.py", "tests/test_clear_intent.py", "tests/test_counsellor_script.py"]
