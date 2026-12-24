@@ -24,6 +24,7 @@ import unicodedata
 import re
 
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from deep_translator import GoogleTranslator
 from utils_mistral_online import *
 TIMEOUT = 5
@@ -295,6 +296,7 @@ class DA_Server:
         self.close_server()
 
 
+beside_the_answer = ThreadPoolExecutor(max_workers=1)
 messages = None
 messages_online = None
 n_change = 0
@@ -443,14 +445,23 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
                     context += "Therapist:"
                 context+= msg["content"]
 
-    da = get_client_intent(question, context, language, stop_when_clear=condition=="RL")
+    # The policy chooses her act by the patient's intent, so she waits for it. Without the policy nothing that she says
+    # depends on it: it is asked for when her first sentence is out.
+    da = get_client_intent(question, context, language, stop_when_clear=True) if condition=="RL" else ""
+    later_da = None
+
+    def ask_for_intent(context=context):  # the context as it is here, without this question
+        nonlocal later_da
+        def find():
+            found = get_client_intent(question, context, language)
+            if serv_da.client_socket is not None:
+                serv_da.send_message([found, str(therapist_da), [0, 0, 0, 0]])
+            return found
+        if condition!="RL" and later_da is None:
+            later_da = beside_the_answer.submit(find)
 
     serv2.send_message([question,context])
     pause_for(serv2)
-    if "Chang" in da or "Modif" in da:
-        change =True
-    else:
-        change = False
     if start_turns :
         start_turns=False
         name_user = get_name(question,language)
@@ -534,6 +545,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
                         except:
                             print("START:" + curr_sent)
                         FIRST_SENTENCE = False
+                        ask_for_intent()
                     else:
                         curr_sent = clean_answer(curr_sent)
                         curr_sent = strip_end_markers(curr_sent)
@@ -609,6 +621,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
             safe_fallback = "Desole, je rencontre un probleme technique. Pouvez-vous repeter ?"
             serv.send_message([safe_fallback, context])
             answer += safe_fallback
+    ask_for_intent()  # if there was no first sentence
     time.sleep(min_response_time )
     if curr_sent != "":
         #da = get_therapist_intent(curr_sent,context)
@@ -648,7 +661,10 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
     #en = GoogleTranslator(source='fr', target='en').translate(text=answer)
     en=answer
     RL.update_therapist_text(en)
-    
+
+    if later_da is not None:
+        da = later_da.result()
+    change = "Chang" in da or "Modif" in da
     therapist_da_str = str(therapist_da) if condition == "RL" else "other"
     serv_da.send_message([da, therapist_da_str, [0, 0, 0, 0]])
 

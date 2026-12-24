@@ -241,7 +241,8 @@ CereProc's and Azure's.
 
 Changed outside `rust/` and `renderer/`, and good for both: `AzureTTS.java` starts the program that `GRETA_TTS_WORKER`
 names, if it is set; `CallbackSender.java` no longer answers a request without length, such as a laugh, with `dead` when
-the clock has just passed it; the Python client takes `dead` as the end of a request.
+the clock has just passed it; the Python client takes `dead` as the end of a request; the counsellor's script asks
+for the patient's intent only after her first sentence, unless the condition is `RL`, whose policy needs it before.
 
 ## Not verified
 

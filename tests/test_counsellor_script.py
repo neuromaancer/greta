@@ -5,9 +5,11 @@ service, whose words wait for files that the test makes, and the policy that cho
 """
 from __future__ import annotations
 
+import json
 import queue
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -140,6 +142,28 @@ def script(tmp_path):
     running = Script(tmp_path)
     yield running
     running.stop()
+
+
+def test_without_the_policy_her_first_sentence_does_not_wait_for_the_intent(script):
+    script.ask("Baseline")
+    assert script.says() == "START:I see."
+    script.goes_on("rest of the intent")
+    script.goes_on("rest of the answer")
+    assert [script.says(), script.says()] == [" And now?", "STOP"]
+    assert f"User: [{INTENT}]I will drink less.\n" in script.log()
+
+
+def test_without_the_policy_a_listener_hears_the_intent_while_she_answers(script):
+    with socket.create_connection(("localhost", script.ports[50202]), timeout=8) as listener:
+        script.ask("Baseline")
+        assert script.says() == "START:I see."
+        script.goes_on("rest of the intent")
+        with listener.makefile("rb") as heard:
+            for _ in range(5):
+                message = json.loads(heard.read(struct.unpack("!I", heard.read(4))[0]))
+                if message[0]:
+                    break
+        assert message == [INTENT, "Baseline", [0, 0, 0, 0]]
 
 
 def test_the_policy_gets_the_intent_as_soon_as_it_is_clear(script):
