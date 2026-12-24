@@ -1,7 +1,7 @@
 import os
 from mistralai.client import Mistral
 
-MODEL = "open-mistral-nemo"
+MODEL = "ministral-8b-2512"
 
 # Key: api_key.txt next to this script (see api_key.example.txt), else the MISTRAL_API_KEY environment variable.
 api_key_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "api_key.txt")

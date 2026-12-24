@@ -15,7 +15,7 @@ LOCAL_MODE = False
 
 LOCAL_BASE_URL = "http://localhost:11434/v1"
 LOCAL_MODEL = "mistral-nemo"
-ONLINE_MODEL = "open-mistral-nemo"
+ONLINE_MODEL = "ministral-8b-2512"
 
 if LOCAL_MODE:
     from openai import OpenAI as _ClientClass

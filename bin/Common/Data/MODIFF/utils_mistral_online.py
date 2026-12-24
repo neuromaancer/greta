@@ -14,7 +14,7 @@ with open(api_key_file, 'r', encoding='utf-8-sig') as f:
     MISTRAL_API_KEY = f.read().strip()
 
 
-model = "open-mistral-nemo"
+model = "ministral-8b-2512"
 
 def read_prompt_csv(role):
   if role == 'therapist':
