@@ -79,6 +79,40 @@ fn a_second_question_is_dropped() {
     assert!(counsellor.ask("cinq").is_err());
 }
 
+/// Two answers are on their way then, and only the second one counts.
+#[test]
+fn an_answer_can_be_interrupted() {
+    let mut counsellor = counsellor(Language::Fr, "");
+    counsellor.ask("un").unwrap();
+    counsellor.read("START:Déjà dit.");
+    let line = counsellor.interrupt("Déjà dit.", false);
+    assert_eq!(line.unwrap(), b"INTERRUPTED#SEP#D\xe9j\xe0 dit.\n");
+    assert!(counsellor.ask("deux").is_ok());
+    assert!(counsellor.ask("trois").is_err());
+    for late in ["Trop tard.", "START:Trop tard.", "STOP"] {
+        assert_eq!(counsellor.read(late), Answer::Nothing, "{late}");
+    }
+    assert_eq!(counsellor.read("START:Oui."), said(true, "Oui."));
+    assert_eq!(counsellor.read("STOP"), Answer::End);
+    // Nothing is written any more. What was not said is told, and nothing if all was.
+    assert_eq!(counsellor.interrupt("Oui.", false), None);
+    let line = counsellor.interrupt("", true);
+    assert_eq!(line.unwrap(), b"INTERRUPTED#SEP#\n");
+}
+
+#[test]
+fn the_script_can_end_while_an_interrupted_answer_is_written() {
+    let mut counsellor = counsellor(Language::Fr, "");
+    counsellor.ask("un").unwrap();
+    counsellor.interrupt("", true).unwrap();
+    assert!(!counsellor.ended(), "nobody waits for it");
+    counsellor.ask("deux").unwrap();
+    counsellor.interrupt("", true).unwrap();
+    counsellor.ask("trois").unwrap();
+    assert!(counsellor.ended());
+    assert_eq!(counsellor.read("START:Oui."), said(true, "Oui."));
+}
+
 #[test]
 fn the_answer_ends_with_the_script() {
     let mut counsellor = counsellor(Language::Fr, "");

@@ -87,6 +87,10 @@ struct Answers {
     aside: RandomDraw,
     /// What comes after an answer: `start` and `end` of a request that says nothing.
     end: Vec<Intention>,
+    /// Whether the user can interrupt an answer.
+    interruptible: bool,
+    /// The last answer, as far as it was written: the requests of its sentences, each with its text, and that of its end.
+    said: Vec<(String, String)>,
 }
 
 /// DeepGram.
@@ -372,6 +376,8 @@ impl Answers {
             early: asked.early,
             aside,
             end,
+            interruptible: asked.interruptible,
+            said: Vec::new(),
         })
     }
 
@@ -389,11 +395,12 @@ impl Answers {
                         sentence = fml::meaning(sentence, meant, word);
                     }
                     const NAME: &str = "fml_mistral_midSentence";
-                    if first && self.early {
-                        service.submit_early(NAME, sentence);
-                    } else {
-                        service.submit(NAME, mode, sentence);
-                    }
+                    let id = match first {
+                        true if self.early => service.submit_early(NAME, sentence),
+                        false if self.interruptible => service.submit_unit(NAME, sentence),
+                        _ => service.submit(NAME, mode, sentence),
+                    };
+                    self.said.push((id, text));
                 }
                 // What she still says keeps her eyes.
                 Answer::Thinks if service.speaks(now) => {}
@@ -409,8 +416,29 @@ impl Answers {
         }
     }
 
-    fn end(&self, service: &mut Service) {
-        service.submit("fml_endSentence", Mode::Append, self.end.clone());
+    fn end(&mut self, service: &mut Service) {
+        const NAME: &str = "fml_endSentence";
+        let id = match self.interruptible {
+            true => service.submit_unit(NAME, self.end.clone()),
+            false => service.submit(NAME, Mode::Append, self.end.clone()),
+        };
+        self.said.push((id, String::new()));
+    }
+
+    /// The user does not wait for the rest of an answer: she leaves out the sentences that she has not begun. What the
+    /// script is to know of it.
+    fn interrupt(&mut self, service: &mut Service) -> Option<Vec<u8>> {
+        let mut heard = Vec::new();
+        let mut left_out = false;
+        for (id, text) in &self.said {
+            if service.has_begun(id) {
+                heard.push(text.trim());
+            } else {
+                service.take_back(id);
+                left_out |= !text.is_empty();
+            }
+        }
+        self.counsellor.interrupt(heard.join(" ").trim(), left_out)
     }
 
     /// The script has ended. An answer that it was writing ends here, since others wait for its end.
@@ -422,6 +450,11 @@ impl Answers {
 
     /// `start`, `stop`, or `send` with what the user said; whether an end of an answer will come.
     fn command(&mut self, command: &str, text: &str, service: &mut Service, now: f64) -> bool {
+        let says_nothing = command == "send" && text.trim().is_empty();
+        let interrupted = match self.interruptible && !says_nothing {
+            true => self.interrupt(service),
+            false => None,
+        };
         let (request, asked) = match command {
             "start" => (self.counsellor.start(), "asked to start".to_string()),
             "stop" => (Ok(self.counsellor.stop()), "asked to stop".to_string()),
@@ -434,8 +467,13 @@ impl Answers {
                 return false;
             }
         };
+        self.said.clear();
+        if interrupted.is_some() {
+            say(COUNSELLOR, "interrupted");
+        }
         say(COUNSELLOR, &asked);
-        if !self.script.send(line, now) {
+        let lines = [interrupted.unwrap_or_default(), line].concat();
+        if !self.script.send(lines, now) {
             self.ended(service);
         }
         true
@@ -495,7 +533,9 @@ impl Manager {
         match self.turns.word(word) {
             Turn::Nothing => {}
             Turn::Nod { name, heads } => return service.play_now(&name, &heads, clock),
-            Turn::Say { name, intentions } => service.submit(&name, Mode::Blend, intentions),
+            Turn::Say { name, intentions } => {
+                service.submit(&name, Mode::Blend, intentions);
+            }
             Turn::Silence if service.speaks(clock()) => {
                 return service.silence("TurnManagementModel-HALT", clock);
             }

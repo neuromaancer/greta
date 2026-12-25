@@ -50,11 +50,12 @@ class read_csv:
 class RL_client:
     def set_type(self, type): pass
     def update_therapist_text(self, text): pass
+    def correct_therapist_text(self, text): pass
     def step(self, question, da): return "Reflection" if da == {INTENT!r} else "Unknown"
 ''',
     "mistralai/__init__.py": "",
     "mistralai/client.py": '''
-import os, time
+import json, os, time
 from types import SimpleNamespace as Some
 def wait_for(name):
     while not os.path.exists(name): time.sleep(0.005)
@@ -76,7 +77,9 @@ class Stream:
     def close(self): self.words = iter(())
 class Mistral:
     def __init__(self, api_key, server_url=None): self.chat = self
-    def stream(self, model, messages): return Stream(words(messages))
+    def stream(self, model, messages):
+        with open("prompts asked", "a") as file: file.write(json.dumps(messages) + "\\n")
+        return Stream(words(messages))
     def complete(self, model, messages): return Some(choices=[Some(message=Some(content="".join(words(messages))))])
 ''',
 }
@@ -127,6 +130,9 @@ class Script:
         fields = ["Online", "EN", condition, "Open", "Drinking", "I will drink less.", ""]
         self.core.sendall(("#SEP#".join(fields) + "\n").encode("iso-8859-1"))
 
+    def interrupt(self, heard: str) -> None:
+        self.core.sendall(f"INTERRUPTED#SEP#{heard}\n".encode("iso-8859-1"))
+
     def says(self, seconds: float = 8.0) -> str:
         """The next line that is not empty."""
         while True:
@@ -148,6 +154,12 @@ class Script:
                 return texts[0]
             time.sleep(0.01)
         pytest.fail("no log")
+
+    def last_prompt(self) -> list[tuple[str, str]]:
+        """Who said what in the last request for an answer, after the instructions."""
+        lines = (self.folder / "prompts asked").read_text("utf-8").splitlines()
+        answers = [prompt for prompt in map(json.loads, lines) if prompt[0]["content"].startswith("[INST]")]
+        return [(message["role"], message["content"]) for message in answers[-1][1:]]
 
     def requests(self) -> list[list]:
         """What went to a service with OpenAI's kind of requests: its address, the key, the model, what else."""
@@ -196,6 +208,35 @@ def test_the_policy_gets_the_intent_as_soon_as_it_is_clear(script):
     log = script.log()
     assert f"User: [{INTENT}]I will drink less.\n" in log
     assert "Agent: [Reflection]" in log
+
+
+def test_an_interrupted_answer_is_written_no_further(script):
+    script.goes_on("rest of the intent")
+    script.ask("Baseline")
+    assert script.says() == "START:I see."
+    script.interrupt("I see.")
+    time.sleep(0.2)  # it reads this while it waits for the next word
+    script.goes_on("rest of the answer")
+    assert script.says() == "STOP"
+    script.ask("Baseline")
+    assert [script.says(), script.says(), script.says()] == ["START:I see.", " And now?", "STOP"]
+    user = ("user", "I will drink less.")
+    assert script.last_prompt() == [user, ("assistant", "I see."), user]
+    assert "\nInterrupted, heard: I see.\n" in script.log()
+
+
+@pytest.mark.parametrize("heard", ["I see.", ""])
+def test_it_remembers_only_what_was_heard_of_an_answer(script, heard):
+    script.goes_on("rest of the intent")
+    script.goes_on("rest of the answer")
+    script.interrupt("")  # as when it was started again: there is nothing to forget
+    script.ask("Baseline")
+    assert [script.says(), script.says(), script.says()] == ["START:I see.", " And now?", "STOP"]
+    script.interrupt(heard)
+    script.ask("Baseline")
+    assert script.says() == "START:I see."
+    user = ("user", "I will drink less.")
+    assert script.last_prompt() == [user, *([("assistant", heard)] if heard else []), user]
 
 
 @pytest.mark.parametrize("condition", ["Baseline", "RL"])

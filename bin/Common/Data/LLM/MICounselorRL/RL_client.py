@@ -113,6 +113,10 @@ class RL_client:
         error = True
         essai = 0
         self.env.user.therapist_text = [text for i in range(self.n_parra)]
+    def correct_therapist_text(self,text):
+        """Of the last text, the patient has heard only this."""
+        self.env.user.therapist_text = [self.translate_text(text) for i in range(self.n_parra)]
+
     def step(self,patient_text,da,lang='EN'):
 
 

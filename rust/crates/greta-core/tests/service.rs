@@ -1135,9 +1135,9 @@ fn her_hands_rise_before_the_voice() {
             true => bench.service.submit_early(ANSWER, suggestion()),
             false => {
                 let mode = Mode::Replace(Reaction::None);
-                bench.service.submit(ANSWER, mode, suggestion());
+                bench.service.submit(ANSWER, mode, suggestion())
             }
-        }
+        };
         let intentions = bench.begin_next();
         let before = bench.play_until(10.6);
         let mut after = bench.prepare(intentions);
@@ -1628,4 +1628,75 @@ fn a_unit_can_be_blended_in() {
     assert!(told(&began).iter().all(|(id, _)| *id == "nod"), "{began:?}");
     let soon = bench.play_until(11.3);
     assert!(shown(&soon).contains(&"nod"));
+}
+
+/// As the sentences of an answer that the user can interrupt.
+#[test]
+fn the_cores_own_units_are_taken_back_without_a_word() {
+    let mut bench = Bench::new(tts());
+    let ids = [(); 4].map(|()| {
+        let intentions = fml::parse(&fml("01-salutation")).unwrap();
+        bench.service.submit_unit("own", intentions)
+    });
+    let first = bench.prepare_next();
+    assert_eq!(audio(&first[0]).request_id, ids[0]);
+    assert_eq!(bench.prepare_next(), []);
+    // The third one is being prepared, and the fourth one waits for that.
+    let third = bench.service.next_job().unwrap();
+    let begun = ids.each_ref().map(|id| bench.service.has_begun(id));
+    assert_eq!(begun, [true, false, false, false]);
+    for id in &ids[1..] {
+        bench.service.take_back(id);
+    }
+    assert_eq!(bench.prepare(third), []);
+    assert_eq!(bench.service.next_job(), None);
+    let told = [FeedbackKind::Start, FeedbackKind::End].map(|kind| (ids[0].as_str(), kind));
+    assert_eq!(kinds(&bench.play_to_the_end()), told);
+}
+
+#[test]
+fn the_cores_own_units_follow_each_other() {
+    let mut bench = Bench::new(tts());
+    for _ in 0..2 {
+        let intentions = fml::parse(&fml("01-salutation")).unwrap();
+        bench.service.submit_unit("own", intentions);
+    }
+    let mut published = bench.prepare_next();
+    published.extend(bench.prepare_next());
+    published.extend(bench.play_to_the_end());
+    let sounds = published.iter().filter_map(|message| match message {
+        BusMessage::Audio(audio) => Some((audio.request_id.as_str(), audio.start_s)),
+        _ => None,
+    });
+    let sounds: Vec<(&str, f64)> = sounds.collect();
+    assert_eq!(sounds.len(), 2);
+    assert_eq!((sounds[0].0, sounds[1].0), ("own-0", "own-1"));
+    let end = time_of("own-0", FeedbackKind::End, &published);
+    assert!((sounds[1].1 - end).abs() < 0.1, "{sounds:?}, {end}");
+    assert!(bench.service.has_begun("own-1"));
+}
+
+/// It takes a while to prepare. What enters the line meanwhile was said by somebody who knows of it.
+#[test]
+fn a_request_replaces_the_units_that_were_there_before_it() {
+    let mut bench = Bench::new(tts());
+    bench.receive(&request("r1", "01-salutation"));
+    for id in ["before", "after"] {
+        bench.receive(&propose(id, "01-salutation", ""));
+    }
+    bench.queue(&play("before"));
+    bench.queue(&composed("r2", "01-salutation", REPLACE));
+    bench.queue(&play("after"));
+    let mut published = bench.prepare_next();
+    published.extend(bench.play_to_the_end());
+    let told = |id: &str| -> Vec<FeedbackKind> {
+        let all = published.iter().filter_map(|message| match message {
+            BusMessage::Feedback(it) if it.request_id == id => Some(it.kind.clone()),
+            _ => None,
+        });
+        all.collect()
+    };
+    assert_eq!(told("before"), [FeedbackKind::Revoked]);
+    assert_eq!(told("r2"), [FeedbackKind::Start, FeedbackKind::End]);
+    assert_eq!(told("after"), [FeedbackKind::Start, FeedbackKind::End]);
 }

@@ -123,12 +123,15 @@ impl Ear {
         }
         match feedback.kind {
             FeedbackKind::Start => self.answers(),
-            // `dead` is for an end that was interrupted before it began. Java does not know it.
-            FeedbackKind::End | FeedbackKind::Stopped | FeedbackKind::Dead => {
+            // `dead` and `revoked` are for an end that was interrupted before it began. Java does not know them.
+            FeedbackKind::End
+            | FeedbackKind::Stopped
+            | FeedbackKind::Dead
+            | FeedbackKind::Revoked => {
                 self.speaking = false;
                 self.by_itself()
             }
-            FeedbackKind::Ready | FeedbackKind::Revoked | FeedbackKind::Other(_) => Do::Nothing,
+            FeedbackKind::Ready | FeedbackKind::Other(_) => Do::Nothing,
         }
     }
 

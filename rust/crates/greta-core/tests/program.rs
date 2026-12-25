@@ -698,6 +698,67 @@ async fn the_first_sentence_of_an_answer_replaces_the_rest() {
     );
 }
 
+/// While the script still writes the answer, and when it is through but she is not.
+#[tokio::test]
+async fn an_answer_is_interrupted() {
+    const LONG: &str = "Je vais vous raconter une longue histoire que vous connaissez peut-être.";
+    let options = ["--counsellor=0", "--interruptible"];
+    let spoken = [LONG, "La voici.", "Trop tard.", "Pardon."];
+    // To the first question, to the interruption, and to the second question.
+    for (name, answers) in [
+        (
+            "writing",
+            format!("START:{LONG}\nLa voici.\n--\nTrop tard.\nSTOP\n--\nSTART:Pardon.\nSTOP\n"),
+        ),
+        (
+            "written",
+            format!("START:{LONG}\nLa voici.\nSTOP\n--\n--\nSTART:Pardon.\nSTOP\n"),
+        ),
+    ] {
+        let answers = Answers::new(name, &answers, &spoken);
+        let mut core = answers.start(&options).await;
+        let mut error = BufReader::new(core.child.stderr.take().unwrap()).lines();
+        let topics = Topics::default();
+        let all = [&topics.feedback, &topics.audio].map(String::clone);
+        let mut client = BusClient::connect(&core.address, topics.clone(), &all)
+            .await
+            .unwrap();
+        let ask = conversation_request(&topics, "send Racontez.");
+        client.send(ask).await.unwrap();
+        let (mut sounds, mut told) = (Vec::new(), Vec::new());
+        while told.last() != Some(&FeedbackKind::End) {
+            let message = timeout(PATIENCE, client.next()).await.expect("no end");
+            match message.expect("closed").unwrap() {
+                BusMessage::Audio(audio) => {
+                    sounds.push(audio);
+                    if sounds.len() == 1 {
+                        let stop = conversation_request(&topics, "send Stop !");
+                        client.send(stop).await.unwrap();
+                    }
+                }
+                BusMessage::Feedback(feedback) => {
+                    assert!(feedback.request_id.starts_with("fml-endSentence"));
+                    told.push(feedback.kind);
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        // One end, that of the second answer; the pause at the end is a sound too.
+        assert_eq!(told, [FeedbackKind::Start, FeedbackKind::End], "{name}");
+        let said: Vec<String> = sounds.iter().map(|it| answers.ssml_of(it)).collect();
+        assert_eq!(said.len(), 3, "{name}: {said:?}");
+        assert!(said[0].contains("histoire") && said[1].contains("Pardon"));
+        core.child.start_kill().unwrap();
+        let mut got = Vec::new();
+        while let Some(line) = error.next_line().await.unwrap() {
+            got.extend(line.split_once("DA got ").map(|(_, got)| got.to_string()));
+        }
+        assert_eq!(got.len(), 3, "{name}: {got:?}");
+        assert_eq!(got[1], format!("INTERRUPTED#SEP#{LONG}"));
+        assert!(got[2].contains("#SEP#Stop !#SEP#"), "{got:?}");
+    }
+}
+
 /// What the user says goes to the script; a second question must wait for the answer to the first.
 #[tokio::test]
 async fn a_command_that_cannot_be_done_is_told() {

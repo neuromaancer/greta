@@ -126,7 +126,7 @@ a reaction of the user may change, or an answer kept ready to interrupt with. Ja
 - `play` puts it in the line, ready or not. The line keeps the order of the `play`s: a unit that is not ready holds up those behind it.
 - `revoke` takes it back, also while it is being made. It joins what plays 0.4 s before its turn; a `revoke` after that changes nothing.
 - A unit with `composition="replace"` that is ready interrupts at once, and takes the place of those before it in the line. A
-  request that replaces takes the whole line away. Both leave the units that were not played yet.
+  request that replaces takes away those that stood in the line when it came. Both leave the units that were not played yet.
 - A cancel takes everything away, as before, units too.
 - What cannot be played is `dead` instead of `ready`.
 
@@ -224,6 +224,12 @@ come back. For Lena, as in that configuration: `--character Common/Data/characte
   option in none. The first movement came 0.87 s after the question instead of 1.89 s (medians), the voice after 1.87 s
   either way. **In an experiment, use the same setting for every condition**: with `--condition Baseline` there is no
   act, so her eyes stay where they are.
+- `--interruptible` lets the user interrupt an answer, for now in text (`send`, below). She finishes her sentence, unless
+  the new answer is there before, and leaves out those that she has not begun; the script stops writing them. The language
+  model then remembers only the sentences that she had begun, and the log of the conversation says which they were
+  (`Interrupted, heard: …`). Without the option, what the user sends is dropped while the script still writes, and after that she says
+  all her sentences until the new answer comes. DeepGram does not interrupt her: the microphone would hear her own voice, so it is off
+  while she answers.
 - The buttons of the Java windows are texts on the topic `greta.input.conversation`: `start`, `stop`,
   `send <what the user says>`, `listen`, `stop listening`. `--listen-automatically` listens at once, and again after each
   answer. To send one, and to see in numbers what comes on the topics:
@@ -259,6 +265,8 @@ Known bugs of Java that are visible in the frames are kept, and a comment in the
   speech and a boundary, and nothing in it moves her hands. Without the option it is the same here.
 - **With `--begin-early`, her eyes, hands and face begin an answer before its voice.** In Java, and here without the
   option, nothing moves until the whole first sentence has a voice.
+- **With `--interruptible`, the user can interrupt an answer.** In Java, and here without the option, a second question is
+  dropped while the first one is being answered.
 - **The broker** (`crates/greta-bus/src/broker/`) does for STOMP 1.1 and 1.2 clients what ActiveMQ did, but listens on this
   computer only, refuses to start on a busy port, ends the connection after every `ERROR`, cuts off a client for which
   more than 64 MiB wait, does not send heart-beats, and refuses queues, wildcards, transactions and `ack` other than
@@ -272,7 +280,8 @@ CereProc's and Azure's.
 Changed outside `rust/` and `renderer/`, and good for both: `AzureTTS.java` starts the program that `GRETA_TTS_WORKER`
 names, if it is set; `CallbackSender.java` no longer answers a request without length, such as a laugh, with `dead` when
 the clock has just passed it; the Python client takes `dead` as the end of a request; the counsellor's script asks
-for the patient's intent only after her first sentence, unless the condition is `RL`, whose policy needs it before.
+for the patient's intent only after her first sentence, unless the condition is `RL`, whose policy needs it before; and it
+reads on while it writes an answer, so that a line `INTERRUPTED#SEP#<what was heard>`, which Java never sends, can end it.
 
 ## Not verified
 
@@ -283,6 +292,7 @@ for the patient's intent only after her first sentence, unless the condition is 
 - `--dialogue-acts` and `--begin-early` with the counsellor's real script. They were seen in the window with a program
   that stands in for it, one sentence for each act; the times of the script were those of a local model (Qwen2.5 3B), not
   of the service that it uses. Whether people find her more natural with `--begin-early` was not tested.
+- `--interruptible` with a real service and a real voice.
 - The window on Windows, and on Linux with a screen. It was seen on macOS; the CI runs it on Linux without one.
 - The frame-by-frame comparison with a running Java Greta on Windows and Linux. It was done on macOS; the reference tests
   run on all three.

@@ -14,6 +14,8 @@ struct Unit<T> {
     mode: Mode,
     /// `None` until it is made.
     made: Option<T>,
+    /// How many had entered the line before it.
+    before: u64,
 }
 
 /// The units that are not said yet.
@@ -22,6 +24,8 @@ pub struct Units<T> {
     proposed: Vec<Unit<T>>,
     /// The others, in their order.
     line: VecDeque<Unit<T>>,
+    /// How many have entered the line until now.
+    entered: u64,
 }
 
 /// A unit whose turn has come.
@@ -39,6 +43,7 @@ impl<T> Default for Units<T> {
         Units {
             proposed: Vec::new(),
             line: VecDeque::new(),
+            entered: 0,
         }
     }
 }
@@ -55,6 +60,7 @@ impl<T> Units<T> {
             id: id.to_string(),
             mode,
             made: None,
+            before: 0,
         });
     }
 
@@ -70,9 +76,17 @@ impl<T> Units<T> {
     pub fn play(&mut self, id: &str) -> bool {
         let at = self.proposed.iter().position(|unit| unit.id == id);
         if let Some(at) = at {
-            self.line.push_back(self.proposed.remove(at));
+            let mut unit = self.proposed.remove(at);
+            unit.before = self.entered;
+            self.entered += 1;
+            self.line.push_back(unit);
         }
         at.is_some()
+    }
+
+    /// How many have entered the line until now, for [`Units::revoke_line`].
+    pub fn entered(&self) -> u64 {
+        self.entered
     }
 
     /// Takes a unit away. False if there is none of this id, or no longer.
@@ -83,16 +97,16 @@ impl<T> Units<T> {
         there
     }
 
-    /// Takes away those in the line, and tells which.
-    pub fn revoke_line(&mut self) -> Vec<String> {
-        self.line.drain(..).map(|unit| unit.id).collect()
+    /// Takes away those of the first `entered` ones that are still in the line, and tells which.
+    pub fn revoke_line(&mut self, entered: u64) -> Vec<String> {
+        let behind = self.line.partition_point(|unit| unit.before < entered);
+        self.line.drain(..behind).map(|unit| unit.id).collect()
     }
 
     /// Takes all away, and tells which: those in the line first.
     pub fn revoke_all(&mut self) -> Vec<String> {
-        let mut revoked = self.revoke_line();
-        revoked.extend(self.proposed.drain(..).map(|unit| unit.id));
-        revoked
+        let all = self.line.drain(..).chain(self.proposed.drain(..));
+        all.map(|unit| unit.id).collect()
     }
 
     /// The next unit to say; `over`: whether what is being said comes to its end. A `replace` does not wait for that, nor
@@ -110,7 +124,7 @@ impl<T> Units<T> {
         } else {
             made(|mode| mode == Mode::Blend).or_else(|| self.next_appended().filter(|_| over))?
         };
-        let Unit { id, mode, made } = self.line.remove(at)?;
+        let Unit { id, mode, made, .. } = self.line.remove(at)?;
         Some(Turn {
             id,
             mode,
@@ -233,6 +247,22 @@ mod tests {
         assert_eq!(turns(&mut units, true), alone(&["r", "c"]));
     }
 
+    /// What comes into the line later is not meant by who wanted the others away.
+    #[test]
+    fn the_line_can_be_revoked_as_it_was_before() {
+        let mut units = line(&[("a", Mode::Append), ("b", Mode::Append)]);
+        assert_eq!(turns(&mut units, true).len(), 2);
+        for id in ["c", "d", "e"] {
+            units.propose(id, Mode::Append);
+        }
+        units.play("d");
+        let before = units.entered();
+        units.play("c");
+        assert_eq!(units.revoke_line(before), ["d"]);
+        assert_eq!(units.revoke_line(before), [""; 0]);
+        assert!(units.has("c") && units.has("e"));
+    }
+
     #[test]
     fn all_can_be_revoked_or_the_line_alone() {
         let units = || {
@@ -241,7 +271,7 @@ mod tests {
             units
         };
         let mut some = units();
-        assert_eq!(some.revoke_line(), ["a", "b"]);
+        assert_eq!(some.revoke_line(some.entered()), ["a", "b"]);
         assert!(some.has("c"));
         let mut all = units();
         assert_eq!(all.revoke_all(), ["a", "b", "c"]);
