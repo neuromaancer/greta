@@ -12,7 +12,7 @@ Research with Greta may want, separately or together:
 - an answer that changes after the user reacts, while Greta is speaking.
 
 Can one abstraction cover these? The Rust port should become a framework in which an experiment changes one part and keeps the others,
-without a change to `greta-core` for each study.
+without a change to `greta-core` for each study. It is developed in this repository, and depends on no program outside it.
 
 ## Proposal
 
@@ -69,8 +69,9 @@ the part that experiments vary, so it belongs outside `greta-core`, in the clien
   (`greta_core::ways::script::Script`) use it.
 - `greta-core` has request ids, a queue, `composition="append"`, and `start`, `end`, `stopped` and `dead`.
 - `greta-core` has units: `propose`, `play` and `revoke`, with the events `ready` and `revoked`. The Python client has a method for each.
-- greta-lab does by hand what units do: Greta has no way to take a sentence back, so its Python code keeps a queue, sends one FML at a time,
-  empties the queue when the user interrupts, and gives the text generator only the sentences that Greta started.
+- `greta-core` has a whole conversation: DeepGram hears the user, the counsellor's script asks a language model, and she says the answer
+  sentence by sentence. These sentences are still requests, not units: while she answers, she does not listen, and what a client sends is
+  refused ("still answering").
 - Several `greta-core` run side by side, one port each. Eight that spoke at once: 139 MB and 6.9 % of one processor core in all, 32
   of 32 requests ended, no message of another core (Windows 11, recorded voice, no window, one run).
 
@@ -86,9 +87,9 @@ the part that experiments vary, so it belongs outside `greta-core`, in the clien
 ## How the prototype works
 
 - A unit is made in the same queue as the requests, one at a time and in the order in which it came. It then waits as a finished plan.
-- It joins the motion 0.4 s before its turn. An appended request changes nothing until four frames before its start, so joining late gives the
-  same picture.
-  This is what lets `revoke` leave no trace. In these last 0.4 s it can no longer be revoked: its sound is on its way.
+- It joins the motion 0.4 s before its turn. An appended request changes nothing until four frames before its start, so joining late
+  gives the same picture. This is what lets `revoke` leave no trace. In these last 0.4 s it can no longer be revoked: its sound is on its
+  way.
 - A revoked unit has used its random draws. With a seed, a run with the same messages in the same order gives the same behaviour; without
   the revoked unit, the sentences after it may get other gestures.
 
@@ -107,18 +108,17 @@ Each is useful alone, and can be judged before the next.
 
 1. **Done as a prototype.** One character: `propose`, `play` and `revoke` in `greta-core`. Test: while the first of three sentences plays,
    revoke the other two and play a new one; the first is not disturbed, and the revoked ones are never heard.
-2. A pool of voices behind the same `Synthesizer` interface. The planning stays in order, so a seed still gives the same behaviour.
-3. Several candidates from text generators, chosen by the client.
-4. Several characters: `agent`, a common clock, and a rule for who speaks.
-
-A first use, beside these: let greta-lab replace its queue by units. That tests the contract with a real conversation before more is built
-on it.
+2. The counsellor says units. When the user speaks while she answers, the sentences that have not begun are revoked, and the user gets a new
+   answer. That tests the contract in a real conversation, inside this repository, before more is built on it.
+3. A pool of voices behind the same `Synthesizer` interface. The planning stays in order, so a seed still gives the same behaviour.
+4. Several candidates from text generators, chosen by the director.
+5. Several characters: `agent`, a common clock, and a rule for who speaks.
 
 ## Open questions
 
-- Is the director a part of greta-lab, which already has the text generators and the interruptions (Pipecat), or a program of its own?
+- Is the director a program of its own, or also a part of `greta-core` that can be exchanged, as the ways into a conversation are?
 - What is the smallest unit: a sentence, a clause, or what stands between two `<tm>`?
-- When a sentence is stopped, does the text generator get what was heard, or what was meant? greta-lab keeps what was started.
+- When a sentence is stopped, does the text generator get what was heard, or what was meant?
 - Do the characters of one scene share one broker with `agent` in each message, or keep one broker each?
 
 ## References
