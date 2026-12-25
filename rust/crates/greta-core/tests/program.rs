@@ -329,6 +329,46 @@ async fn a_word_of_the_turn_manager_makes_her_nod() {
     }
 }
 
+/// The sentences are made at the same time, but planned and said in the order in which they came.
+#[tokio::test]
+async fn several_voices_say_what_one_says() {
+    let names = [
+        "01-salutation",
+        "12-deux-phrases",
+        "01-salutation",
+        "16-hochement",
+    ];
+    let mut said: Vec<Vec<(String, Vec<u8>)>> = Vec::new();
+    for voices in ["1", "3"] {
+        let environment = [RECORDED, ("GRETA_CORE_SEED", "1")];
+        let core = start_with(&environment, &["--voices", voices]).await;
+        let topics = Topics::default();
+        let audio = [topics.audio.clone()];
+        let mut client = BusClient::connect(&core.address, topics.clone(), &audio)
+            .await
+            .unwrap();
+        for (n, name) in names.iter().enumerate() {
+            let appended = fml(name).replacen("<fml-apml", r#"<fml-apml composition="append""#, 1);
+            let id = RequestId::new(&format!("r{n}")).unwrap();
+            let request = fml_request(&topics, &id, &appended).unwrap();
+            client.send(request).await.unwrap();
+        }
+        let mut sounds = Vec::new();
+        // The second request has two sentences.
+        while sounds.len() < 5 {
+            let message = timeout(PATIENCE, client.next()).await.expect("no sound");
+            let Some(Ok(BusMessage::Audio(audio))) = message else {
+                panic!("{message:?}");
+            };
+            sounds.push((audio.request_id, audio.pcm));
+        }
+        said.push(sounds);
+    }
+    let ids: Vec<&str> = said[0].iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, ["r0", "r1", "r1", "r2", "r3"]);
+    assert!(said[0] == said[1]);
+}
+
 /// From OpenFace to a model, through the program.
 #[tokio::test]
 async fn openface_reaches_a_model() {

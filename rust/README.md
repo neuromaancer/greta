@@ -99,6 +99,7 @@ twice and compare its two files: the engine may not say a sentence twice in the 
 | `--character <file>` | relative to `bin/`; default: `Common/Data/characters/Camille_deterministic.ini`, as in the tests |
 | `--port <n>` | default 61613; 0 takes any free port |
 | `--listen <address>` | `0.0.0.0` lets other computers connect. **There is no password**; the default is this computer only |
+| `--voices <n>` | how many sentences can be made at the same time, each by a voice program of its own; default 1, 16 at most (below) |
 | `--shadow` | beside a running Java Greta: joins its broker, hears what it hears, and answers on the topics after `greta.shadow.`, to compare the two. `--host` and `--port` say where it is |
 
 `GRETA_CORE_SEED=<number>` makes the random choices of the planner the same in every run. The options for a conversation
@@ -132,6 +133,25 @@ a reaction of the user may change, or an answer kept ready to interrupt with. Ja
 
 `clients/python` has a method for each. Why it is made like this, and what is planned with it:
 [docs/worker-processes.md](../docs/worker-processes.md).
+
+### Several voices
+
+With `--voices 4`, the core starts the voice program four times. The sentences of all requests and units that wait are made at the same
+time. Planning goes on one by one, in the order in which they came, so **the number of voices changes when something is ready, not what
+it looks like**: with a seed, the behaviour is the same with one voice and with four. A sentence that is revoked while it is being made
+holds nobody up any more.
+
+It helps when several sentences are wanted at once: candidates, or an answer made ahead. One sentence does not get faster. Measured with
+a made-up voice that takes 0.8 s (Windows 11, medians of 5):
+
+| | 1 voice | 2 voices | 4 voices |
+|---|---|---|---|
+| one unit is ready after | 0.81 s | 0.81 s | 0.81 s |
+| four units are ready after | 3.24 s | 1.62 s | 0.82 s |
+| another unit is ready, instead of one that is revoked 0.2 s after its `propose` | 1.41 s | 0.81 s | 0.81 s |
+
+An online service may limit how many requests it takes at once, and is paid for what is revoked too. CereProc makes one sentence at a time
+here, and refuses the option.
 
 ## The window
 
@@ -292,7 +312,7 @@ reads on while it writes an answer, so that a line `INTERRUPTED#SEP#<what was he
 - `--dialogue-acts` and `--begin-early` with the counsellor's real script. They were seen in the window with a program
   that stands in for it, one sentence for each act; the times of the script were those of a local model (Qwen2.5 3B), not
   of the service that it uses. Whether people find her more natural with `--begin-early` was not tested.
-- `--interruptible` with a real service and a real voice.
+- `--interruptible` with a real service and a real voice, and `--voices` with Azure.
 - The window on Windows, and on Linux with a screen. It was seen on macOS; the CI runs it on Linux without one.
 - The frame-by-frame comparison with a running Java Greta on Windows and Linux. It was done on macOS; the reference tests
   run on all three.

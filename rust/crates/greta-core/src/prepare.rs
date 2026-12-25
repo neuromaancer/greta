@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use greta_tts::pool::Pool;
 use greta_tts::worker::Synthesizer;
 
 use crate::character::Character;
@@ -10,6 +11,19 @@ use crate::early::{Early, Guess};
 use crate::fml::Intention;
 use crate::planner::plan;
 use crate::signals::Signal;
+
+/// Has sentences made before their request is prepared.
+pub struct Ahead {
+    pool: Pool,
+    voice: String,
+}
+
+impl Ahead {
+    /// `sentences`: the SSML of those that are still to be prepared, the next one first ([`Pool::want`]).
+    pub fn want<'a>(&self, sentences: impl Iterator<Item = &'a str>) {
+        self.pool.want(sentences, &self.voice);
+    }
+}
 
 /// Plans requests for one character and speaks their sentences.
 pub struct Preparer {
@@ -32,6 +46,14 @@ impl Preparer {
             tts,
             draw,
         }
+    }
+
+    /// What makes sentences ahead, if there are several voices.
+    pub fn ahead(&self) -> Option<Ahead> {
+        self.tts.pool().map(|pool| Ahead {
+            pool,
+            voice: self.voice.clone(),
+        })
     }
 
     /// What of a request can begin before [`Preparer::prepare`] has its voice; it changes nothing for that. Nothing if the

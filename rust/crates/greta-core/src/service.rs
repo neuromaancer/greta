@@ -9,7 +9,8 @@
 //! A unit ([`Units`]) is prepared in the same queue, but says nothing until it is played, and joins what plays only
 //! [`AHEAD`] of its turn: until then it can be revoked without a trace. Java has nothing like it.
 //!
-//! A sentence takes seconds to make, so the preparer has a thread of its own, and what plays goes on meanwhile.
+//! A sentence takes seconds to make, so the preparer has a thread of its own, and what plays goes on meanwhile. With
+//! several voices, those of the requests that wait are made at the same time; the requests are still prepared in order.
 
 use std::collections::VecDeque;
 use std::convert::Infallible;
@@ -32,12 +33,12 @@ use crate::character::Character;
 use crate::early::Early;
 use crate::face::units::ActionUnits;
 use crate::face::{Direction, Face};
-use crate::fml::{self, Intention};
+use crate::fml::{self, Body as Meant, Intention};
 use crate::mode::{Mode, Reaction};
 use crate::prepare::Preparer;
 use crate::realizer::{Realized, Realizer};
 use crate::signals::{Expressive, Modality, Signal};
-use crate::speech::Spoken;
+use crate::speech::{Spoken, ssml_of};
 use crate::units::{Turn, Units};
 use crate::ways::Ways;
 
@@ -62,6 +63,8 @@ struct Request {
     unit: bool,
     /// How many units had [entered the line](Units::entered) when it came: a `replace` takes the place of those too.
     after: u64,
+    /// The SSML of its sentences, which can be made ahead.
+    sentences: Vec<String>,
 }
 
 /// A unit that is prepared.
@@ -177,8 +180,9 @@ impl Service {
                     early: false,
                     unit,
                     after: self.units.entered(),
+                    sentences: Vec::new(),
                 };
-                self.waiting.push_back((request, intentions));
+                self.queue(request, intentions);
                 Vec::new()
             }
             Err(why) => self.refuse(&id, &why, clock()),
@@ -225,6 +229,7 @@ impl Service {
                 early: false,
                 unit: true,
                 after: 0,
+                sentences: Vec::new(),
             };
             published.extend(self.start(&request, &signals, clock));
         }
@@ -264,10 +269,23 @@ impl Service {
         self.queue(request, intentions)
     }
 
-    fn queue(&mut self, request: Request, intentions: Vec<Intention>) -> String {
+    fn queue(&mut self, mut request: Request, intentions: Vec<Intention>) -> String {
         let id = request.id.clone();
+        let speeches = intentions.iter().filter_map(|it| match &it.body {
+            Meant::Speech(speech) => Some(ssml_of(speech)),
+            _ => None,
+        });
+        request.sentences = speeches.collect();
         self.waiting.push_back((request, intentions));
         id
+    }
+
+    /// The SSML of every sentence that is still to be prepared, in the order of the requests, the one being prepared
+    /// first.
+    pub fn unprepared(&self) -> impl Iterator<Item = &str> {
+        let waiting = self.waiting.iter().map(|(request, _)| request);
+        let requests = self.preparing.iter().chain(waiting);
+        requests.flat_map(|request| request.sentences.iter().map(String::as_str))
     }
 
     /// Whether a request of the core's own plays, or has played. One that is to follow what plays, and is no unit,
@@ -352,6 +370,7 @@ impl Service {
             early: false,
             unit: false,
             after: self.units.entered(),
+            sentences: Vec::new(),
         }
     }
 
@@ -640,6 +659,7 @@ pub async fn run(
     clock: &dyn Fn() -> f64,
 ) -> Result<Infallible, String> {
     const DIED: &str = "the planning has stopped by itself";
+    let ahead = preparer.ahead();
     let (jobs, mut made) = start(preparer)?;
     loop {
         let due = [service.next_due(), ways.next_due()];
@@ -673,7 +693,12 @@ pub async fn run(
         };
         let told = service.told();
         ways.told(&told, service, clock());
-        if let Some(intentions) = service.next_job() {
+        let next = service.next_job();
+        if let Some(ahead) = &ahead {
+            // Before the preparer asks for the first one.
+            ahead.want(service.unprepared());
+        }
+        if let Some(intentions) = next {
             let early = service.begins_early(clock());
             jobs.send((intentions, early)).map_err(|_| DIED)?;
         }

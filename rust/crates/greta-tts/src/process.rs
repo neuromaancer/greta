@@ -5,6 +5,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -89,7 +90,10 @@ enum Failure {
 
 impl Worker {
     pub fn new(program: Program, limits: Limits) -> Worker {
-        let audio = format!("output-core-{}.wav", std::process::id());
+        // Several may write into the same folder at once.
+        static WORKERS: AtomicU32 = AtomicU32::new(0);
+        let number = WORKERS.fetch_add(1, Ordering::Relaxed);
+        let audio = format!("output-core-{}-{number}.wav", std::process::id());
         Worker {
             audio: program.dir.join(audio),
             program,

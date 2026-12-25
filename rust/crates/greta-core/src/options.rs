@@ -11,10 +11,12 @@ use crate::ways::modiff::UNITS;
 /// Camille, as `Configurations/Minimal/deterministic.ini` sets her.
 const CHARACTER: &str = "Common/Data/characters/Camille_deterministic.ini";
 
+const MOST_VOICES: usize = 16;
+
 pub const USAGE: &str = "\
-usage: greta-core [--greta <checkout>] [--character <file>] [--port 61613] [--listen <address>]
+usage: greta-core [--greta <checkout>] [--character <file>] [--voices 1] [--port 61613] [--listen <address>]
                   [the ways in]
-       greta-core --shadow [--host localhost] [--port 61613] [--greta <checkout>] [--character <file>]
+       greta-core --shadow [--host localhost] [--port 61613] [--greta <checkout>] [--character <file>] [--voices 1]
 
   --greta      a Greta checkout, or a folder in one (default: the current folder)
   --character  the character's file, relative to bin/ (default: Camille, as in the tests)
@@ -22,6 +24,7 @@ usage: greta-core [--greta <checkout>] [--character <file>] [--port 61613] [--li
   --listen     an address of this machine for clients on others too, 0.0.0.0 for all of them (default: this machine
                only). There is no password: whoever reaches the port can make the agent speak.
   --shadow     beside a Java Greta: hears what is sent to it, answers on the greta.shadow. topics
+  --voices     how many sentences can be made at the same time, each by a voice program of its own (default: 1)
 
 The ways in, each off unless it is asked for:
   --modiff-vq[=5561]  the listening face of the model MODIFF_VQ, which connects to this port
@@ -59,6 +62,8 @@ pub struct Options {
     pub character: PathBuf,
     pub port: u16,
     pub place: Place,
+    /// How many sentences can be made at the same time.
+    pub voices: usize,
     pub ways: Asked,
 }
 
@@ -143,6 +148,7 @@ impl Options {
             place: Place::Alone {
                 listen: Listen::ThisMachine,
             },
+            voices: 1,
             ways: Asked::default(),
         };
         let (mut shadow, mut host, mut listen) = (false, None, None);
@@ -166,6 +172,13 @@ impl Options {
                     listen = Some(Listen::Address(text.parse().map_err(|_| bad(&text))?));
                 }
                 "--shadow" => shadow = true,
+                "--voices" => {
+                    let text = value()?;
+                    // Each is a program that takes memory.
+                    let some = text.parse().ok().filter(|n| (1..=MOST_VOICES).contains(n));
+                    options.voices =
+                        some.ok_or_else(|| format!("{}: 1 to {MOST_VOICES}", bad(&text)))?;
+                }
                 "--listen-automatically" => automatic = true,
                 "--dialogue-acts" => {
                     acts = true;
@@ -349,6 +362,7 @@ mod tests {
             place: Place::Alone {
                 listen: Listen::ThisMachine,
             },
+            voices: 1,
             ways: Asked::default(),
         };
         assert_eq!(expected.ways.modiff_vq, None);
@@ -357,7 +371,7 @@ mod tests {
 
     #[test]
     fn reads_its_options() {
-        let args = "--greta /g --character c.ini --port 0 --listen 0.0.0.0";
+        let args = "--greta /g --character c.ini --port 0 --listen 0.0.0.0 --voices 3";
         let args: Vec<&str> = args.split(' ').collect();
         let expected = Options {
             greta: "/g".into(),
@@ -366,6 +380,7 @@ mod tests {
             place: Place::Alone {
                 listen: Listen::Address([0, 0, 0, 0].into()),
             },
+            voices: 3,
             ways: Asked::default(),
         };
         assert_eq!(read(&args), Ok(expected));
@@ -501,6 +516,8 @@ mod tests {
             (&["--port", "65536"], "\"65536\""),
             (&["--port"], "--port needs a value"),
             (&["--listen", "here"], "\"here\""),
+            (&["--voices", "0"], "bad --voices \"0\": 1 to 16"),
+            (&["--voices", "17"], "\"17\""),
             (&["--other"], "--other"),
             (&["x"], "\"x\""),
             (&["--host", "h"], "--host goes with --shadow"),
