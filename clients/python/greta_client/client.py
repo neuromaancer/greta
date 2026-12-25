@@ -28,6 +28,9 @@ log = logging.getLogger("greta_client")
 DEFAULT_TOPICS = {
     "fml": "greta.input.FML",
     "cancel": "greta.input.cancel",
+    "propose": "greta.input.propose",
+    "play": "greta.input.play",
+    "revoke": "greta.input.revoke",
     "fap": "semaine.data.synthesis.lowlevel.video.FAP",
     "bap": "BAP",
     "audio": "audio",
@@ -51,8 +54,9 @@ def check_request_id(request_id: str) -> None:
 
 
 class _Request:
-    def __init__(self, loop: asyncio.AbstractEventLoop):
+    def __init__(self, loop: asyncio.AbstractEventLoop, unit: bool = False):
         self.done: asyncio.Future[SpeechEvent] = loop.create_future()
+        self.ready: asyncio.Future[SpeechEvent] | None = loop.create_future() if unit else None
         self.started = False
         self.cancelled = False
 
@@ -127,13 +131,27 @@ class GretaClient:
         self._on_end.append(callback)
 
     async def speak(self, fml: str, request_id: str | None = None) -> str:
-        request_id = request_id or new_request_id()
-        check_request_id(request_id)
-        if request_id in self._requests:
-            raise ValueError(f"request id {request_id!r} already used")
-        self._remember(request_id, _Request(asyncio.get_running_loop()))
-        self._send("fml", set_fml_id(fml, request_id).encode("utf-8"), request_id)
-        return request_id
+        return self._request("fml", fml, request_id)
+
+    async def propose(self, fml: str, request_id: str | None = None) -> str:
+        """Have a unit made that is not said until play(), and that revoke() takes back. For greta-core: Java Greta
+        does not answer."""
+        return self._request("propose", fml, request_id)
+
+    async def play(self, request_id: str) -> None:
+        """Say a unit, after those played before it. It need not be ready yet."""
+        self._send("play", request_id.encode("utf-8"), request_id)
+
+    async def revoke(self, request_id: str) -> None:
+        """Take back a unit whose turn has not come. It ends with "revoked"; one that is about to start goes on."""
+        self._send("revoke", request_id.encode("utf-8"), request_id)
+
+    async def ready(self, request_id: str, timeout: float | None = 30.0) -> SpeechEvent:
+        """Wait until a unit is made ("ready"), or its end if it never is ("dead", "revoked")."""
+        ready = self._requests[request_id].ready
+        if ready is None:
+            raise ValueError(f"request {request_id!r} was not proposed")
+        return await asyncio.wait_for(asyncio.shield(ready), timeout)
 
     async def stop(self, request_id: str | None = None) -> list[str]:
         """Cancel one request, or every request not finished yet. Returns the cancelled ids."""
@@ -149,7 +167,8 @@ class GretaClient:
         return cancelled
 
     async def wait(self, request_id: str, timeout: float | None = 30.0) -> SpeechEvent:
-        """Wait for the "end", "stopped" or "dead" (stopped before it started) event. TTS can hang: keep a timeout."""
+        """Wait for the "end", "stopped", "dead" (stopped before it started) or "revoked" event. TTS can hang: keep a
+        timeout."""
         return await asyncio.wait_for(asyncio.shield(self._requests[request_id].done), timeout)
 
     async def frames(self) -> AsyncIterator[Frame]:
@@ -168,6 +187,15 @@ class GretaClient:
                 yield await q.get()
         finally:
             queues.discard(q)
+
+    def _request(self, kind: str, fml: str, request_id: str | None) -> str:
+        request_id = request_id or new_request_id()
+        check_request_id(request_id)
+        if request_id in self._requests:
+            raise ValueError(f"request id {request_id!r} already used")
+        self._remember(request_id, _Request(asyncio.get_running_loop(), unit=kind == "propose"))
+        self._send(kind, set_fml_id(fml, request_id).encode("utf-8"), request_id)
+        return request_id
 
     def _send(self, kind: str, body: bytes, request_id: str) -> None:
         if self._conn is None:
@@ -207,11 +235,14 @@ class GretaClient:
         req = self._requests.get(event.request_id)
         if req is None or req.done.done():
             return
+        ends = event.type in ("end", "stopped", "dead", "revoked")
+        if req.ready is not None and not req.ready.done() and (ends or event.type == "ready"):
+            req.ready.set_result(event)
         if event.type == "start":
             if not req.cancelled and not req.started:
                 req.started = True
                 self._fire(self._on_start, event)
-        elif event.type in ("end", "stopped", "dead"):
+        elif ends:
             req.done.set_result(event)
             if req.started:
                 self._fire(self._on_end, event)
@@ -221,8 +252,9 @@ class GretaClient:
             return
         log.error("disconnected from the broker")
         for req in self._requests.values():
-            if not req.done.done():
-                req.done.set_exception(ConnectionError("disconnected from the broker"))
+            for waited in (req.done, req.ready):
+                if waited is not None and not waited.done():
+                    waited.set_exception(ConnectionError("disconnected from the broker"))
 
     def _fire(self, callbacks: list[SpeechCallback], event: SpeechEvent) -> None:
         for cb in callbacks:

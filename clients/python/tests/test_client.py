@@ -151,3 +151,47 @@ async def test_slow_reader_drops_oldest_and_counts():
     for _ in range(5):
         fap(c, rid)
     assert c.dropped == {"frames": 3, "audio": 0}
+
+
+async def test_a_unit_is_proposed_then_played():
+    c = make_client()
+    starts, ends = [], []
+    c.on_speech_start(starts.append)
+    c.on_speech_end(ends.append)
+    rid = await c.propose("<fml-apml/>", "u1")
+    with pytest.raises(asyncio.TimeoutError):
+        await c.ready(rid, 0.01)
+    feedback(c, rid, "ready", "1500")
+    event = await c.ready(rid, 1)
+    assert (event.type, event.t) == ("ready", 1.5)
+    await c.play(rid)
+    feedback(c, rid, "start")
+    feedback(c, rid, "end")
+    assert (await c.wait(rid, 1)).type == "end"
+    assert ([e.type for e in starts], [e.type for e in ends]) == (["start"], ["end"])
+    header = {"content-id": rid}
+    assert c._conn.sent == [
+        ("/topic/greta.input.propose", b'<fml-apml id="u1"/>', header),
+        ("/topic/greta.input.play", b"u1", header),
+    ]
+
+
+async def test_a_revoked_unit_ends_without_a_callback():
+    c = make_client()
+    ends = []
+    c.on_speech_end(ends.append)
+    rid = await c.propose("<fml-apml/>")
+    await c.revoke(rid)
+    assert c._conn.sent[-1] == ("/topic/greta.input.revoke", rid.encode(), {"content-id": rid})
+    feedback(c, rid, "revoked")
+    # Nobody waits for ever for a unit that will never be ready.
+    assert (await c.ready(rid, 1)).type == (await c.wait(rid, 1)).type == "revoked"
+    assert ends == []
+    assert await c.stop() == []
+
+
+async def test_only_units_become_ready():
+    c = make_client()
+    rid = await c.speak("<fml-apml/>")
+    with pytest.raises(ValueError):
+        await c.ready(rid, 1)

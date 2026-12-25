@@ -63,7 +63,11 @@ asyncio.run(main())
 |---|---|
 | `await greta.speak(fml, request_id=None)` | Sends the FML (string), returns the request id (`gc-…`, or the one given). The id is written into the root element. |
 | `await greta.stop(request_id=None)` | Stops one request, or every request still running. Face, body and audio stop; Camille goes back to rest. Returns the ids cancelled. |
-| `await greta.wait(request_id, timeout=30)` | Waits for `end`, `stopped` or `dead` (stopped before it started), returns a `SpeechEvent(request_id, type, t)`. |
+| `await greta.wait(request_id, timeout=30)` | Waits for `end`, `stopped`, `dead` (stopped before it started) or `revoked`, returns a `SpeechEvent(request_id, type, t)`. |
+| `await greta.propose(fml, request_id=None)` | Has a sentence made ahead, a unit, and says nothing yet. Returns its id. This and the next three are for `greta-core`; Java Greta does not answer. |
+| `await greta.ready(request_id, timeout=30)` | Waits until the unit is made (`ready`), or never will be (`dead`, `revoked`). |
+| `await greta.play(request_id)` | Says the unit after those played before it. It need not be ready yet. |
+| `await greta.revoke(request_id)` | Takes back a unit whose turn has not come, without a trace. One that is about to start goes on: only `stop` ends it. |
 | `on_speech_start(cb)`, `on_speech_end(cb)` | Callbacks (plain or `async` functions) with a `SpeechEvent`. |
 | `greta.frames()` | Async iterator of `Frame`. `mask` and `values` are numpy arrays indexed by the MPEG-4 parameter number (index 0 unused). `t` is on the Greta clock, 25 frames per second. |
 | `greta.audio()` | Async iterator of `Audio(request_id, pcm, sample_rate, channels, sample_width, big_endian, start)`. One per speech; `start` is when Greta plays it. |
@@ -72,11 +76,25 @@ asyncio.run(main())
 
 Each iterator gets every item from the moment it starts; a slow reader loses the oldest items (counted in `dropped`) instead of slowing Greta down.
 
+### Changing what comes next
+
+```python
+plan = [await greta.propose(fml) for fml in sentences]
+for rid in plan:
+    await greta.play(rid)
+...                                         # the user frowns during the first sentence
+for rid in plan[1:]:
+    await greta.revoke(rid)                 # never heard; the first sentence goes on
+await greta.play(await greta.propose(another))
+```
+
+More about units: [rust/README.md](../../rust/README.md).
+
 ## Notes
 
 - Greta handles FML one after the other: a second `speak` waits for the first one to be prepared.
 - A `<laugh>` alone ends without audio or animation: the minimal configs have no laugh synthesizer (its recorded data is not in the repository).
-- Topics (`DEFAULT_TOPICS` in `client.py`): `greta.input.FML`, `greta.input.cancel`, `semaine.data.synthesis.lowlevel.video.FAP`, `BAP`, `audio`, `greta.output.feedback.BML`.
+- Topics (`DEFAULT_TOPICS` in `client.py`): `greta.input.FML`, `greta.input.cancel`, `greta.input.propose`, `greta.input.play`, `greta.input.revoke`, `semaine.data.synthesis.lowlevel.video.FAP`, `BAP`, `audio`, `greta.output.feedback.BML`.
 
 ## Tests
 
