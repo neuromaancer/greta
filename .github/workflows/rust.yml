@@ -151,6 +151,11 @@ jobs:
       - name: Reference tests
         run: uv run pytest tests/test_reference.py
 
+      - name: Two characters that take turns, on two more greta-core
+        run: uv run pytest tests/test_scene.py
+        env:
+          GRETA_CORE: rust/target/release/greta-core${{ runner.os == 'Windows' && '.exe' || '' }}
+
       - name: Stop greta-core
         if: always()
         shell: pwsh

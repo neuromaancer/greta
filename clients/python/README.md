@@ -69,10 +69,12 @@ asyncio.run(main())
 | `await greta.play(request_id)` | Says the unit after those played before it. It need not be ready yet. |
 | `await greta.revoke(request_id)` | Takes back a unit whose turn has not come, without a trace. One that is about to start goes on: only `stop` ends it. |
 | `on_speech_start(cb)`, `on_speech_end(cb)` | Callbacks (plain or `async` functions) with a `SpeechEvent`. |
+| `on_event(cb)` | The same for every event of every request, `ready`, `revoked` and `dead` too. |
 | `greta.frames()` | Async iterator of `Frame`. `mask` and `values` are numpy arrays indexed by the MPEG-4 parameter number (index 0 unused). `t` is on the Greta clock, 25 frames per second. |
 | `greta.audio()` | Async iterator of `Audio(request_id, pcm, sample_rate, channels, sample_width, big_endian, start)`. One per speech; `start` is when Greta plays it. |
 | `greta.dropped` | `{"frames": n, "audio": n}`: items thrown away because a reader was too slow (a warning is logged on the first one). |
 | `read_fml(path)` | Reads an FML file as text (UTF-8). |
+| `plain_fml(text, language)` | The FML of a sentence without gestures, for a text generator. `language`: `"french"` or `"english"`. |
 
 Each iterator gets every item from the moment it starts; a slow reader loses the oldest items (counted in `dropped`) instead of slowing Greta down.
 
@@ -90,6 +92,56 @@ await greta.play(await greta.propose(another))
 
 More about units: [rust/README.md](../../rust/README.md).
 
+### Several answers, several characters
+
+A `Director` has several **writers** answer at once, has their sentences made ahead, and says one of the answers. The others are taken
+back, and nobody hears them. A writer is any text generator: an `async` function that yields FML, sentence by sentence. It writes for
+one character, so the **rule** that picks an answer also decides who speaks. An experiment changes the writers or the rule, and nothing
+else. For `greta-core` only.
+
+```python
+import asyncio
+from greta_client import Director, GretaClient, plain_fml, preferred, someone_else
+
+async def model(prompt):                       # a language model, sentence by sentence
+    async for sentence in ask_the_model(prompt):
+        yield plain_fml(sentence, "french")
+
+async def script(prompt):                      # stands in when the model is late or fails
+    yield plain_fml("Je vous écoute.", "french")
+
+async def main():
+    async with GretaClient(port=61613) as camille, GretaClient(port=61614) as laura:
+        with open("session.jsonl", "a", encoding="utf-8") as log:
+            director = Director({"camille": camille, "laura": laura}, rule=someone_else(preferred), patience=1.5, log=log)
+            director.add_writer("model", model, agent="camille")
+            director.add_writer("script", script, agent="laura")
+            turn = await director.answer("Bonjour")      # as soon as an answer is picked
+            await turn.written()                         # the next one can be made while this one is said
+            turn = await director.answer("Et vous ?")
+            await turn.stop()                            # the user interrupts: what has not begun is left out
+            await turn.over()
+            print(turn.said.agent, turn.heard)           # what the user did hear
+
+asyncio.run(main())
+```
+
+| Rule | Which answer is said |
+|---|---|
+| `preferred` (default) | That of the first writer, once it is ready |
+| `fastest` | The first that is ready |
+| `best(score)` | That with the highest `score(candidate, turn)`, once all are written; `score` may be `async`, to ask a model |
+| `someone_else(rule)` | What `rule` picks among the characters that did not speak last |
+| your own | `rule(candidates, turn)`, plain or `async`. It is asked again whenever something of the answers changes, and returns one of them, or `None` as long as it is too early to say |
+
+- When the rule has not decided after `patience` seconds, the first answer that is ready is said, in the order of the writers. If none is,
+  the first that comes. `turn.said` is `None` when all writers fail.
+- A turn begins when the one before has ended, `pause` seconds later if another character speaks. What a character does while it listens
+  (a nod, "oui") needs no turn: send it with its own client.
+- `log` gets a line of JSON for each prompt, sentence proposed, answer picked (by whom, and after how long) and event, with the time. It
+  contains **all texts**, so treat it like a recording of the user.
+- What nobody hears is paid for too: the writers of the other answers, and the voice of what they had written until one was picked.
+
 ## Notes
 
 - Greta handles FML one after the other: a second `speak` waits for the first one to be prepared.
@@ -101,4 +153,5 @@ More about units: [rust/README.md](../../rust/README.md).
 ```
 uv run pytest                 # client unit tests, no Greta needed
 uv run pytest tests/          # reference tests, need Greta (see BUILD.md)
+uv run pytest tests/test_scene.py   # two characters, starts two greta-core itself
 ```

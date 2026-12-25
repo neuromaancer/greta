@@ -125,6 +125,22 @@ async def test_dead_before_the_start_fires_no_callback():
     assert await c.stop() == []
 
 
+async def test_every_event_is_told_and_a_lost_connection_ends_what_runs():
+    c = make_client()
+    events = []
+    c.on_event(lambda e: events.append((e.request_id, e.type)))
+    for rid in ("u1", "u2", "u3"):
+        await c.propose("<fml-apml/>", rid)
+    feedback(c, "u1", "ready")
+    feedback(c, "u1", "start")
+    feedback(c, "u2", "revoked")
+    feedback(c, "someone-else", "start")
+    c._on_disconnected()
+    assert events == [("u1", "ready"), ("u1", "start"), ("u2", "revoked"), ("u1", "stopped"), ("u3", "dead")]
+    with pytest.raises(ConnectionError):
+        await c.wait("u1", 1)
+
+
 async def test_async_callback():
     c = make_client()
     got = asyncio.Event()

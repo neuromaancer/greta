@@ -6,6 +6,7 @@ import re
 import wave
 from dataclasses import dataclass
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 import numpy as np
 
@@ -111,6 +112,12 @@ def set_fml_id(fml: str, request_id: str) -> str:
         end = -2 if tag.endswith("/>") else -1
         new = f'{tag[:end]} id="{request_id}"{tag[end:]}'
     return fml[: m.start()] + new + fml[m.end():]
+
+
+def plain_fml(text: str, language: str) -> str:
+    """The FML of a sentence without gestures or emotions. `language` is that of the text: "french" or "english"."""
+    return (f'<?xml version="1.0" encoding="UTF-8"?><fml-apml><bml><speech id="s1" start="0.0" language="{language}">'
+            f'<tm id="tm1"/>{escape(text)}<tm id="tm2"/></speech></bml><fml/></fml-apml>')
 
 
 def read_fml(path: str | Path) -> str:

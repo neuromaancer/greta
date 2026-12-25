@@ -100,6 +100,7 @@ twice and compare its two files: the engine may not say a sentence twice in the 
 | `--port <n>` | default 61613; 0 takes any free port |
 | `--listen <address>` | `0.0.0.0` lets other computers connect. **There is no password**; the default is this computer only |
 | `--voices <n>` | how many sentences can be made at the same time, each by a voice program of its own; default 1, 16 at most (below) |
+| `--time-zero <ms>` | when her clock was at 0, in milliseconds since 1970, at most a day ago; default: when the program is ready ("Several characters", below) |
 | `--shadow` | beside a running Java Greta: joins its broker, hears what it hears, and answers on the topics after `greta.shadow.`, to compare the two. `--host` and `--port` say where it is |
 
 `GRETA_CORE_SEED=<number>` makes the random choices of the planner the same in every run. The options for a conversation
@@ -131,7 +132,7 @@ a reaction of the user may change, or an answer kept ready to interrupt with. Ja
 - A cancel takes everything away, as before, units too.
 - What cannot be played is `dead` instead of `ready`.
 
-`clients/python` has a method for each. Why it is made like this, and what is planned with it:
+`clients/python` has a method for each. Why it is made like this:
 [docs/worker-processes.md](../docs/worker-processes.md).
 
 ### Several voices
@@ -152,6 +153,26 @@ a made-up voice that takes 0.8 s (Windows 11, medians of 5):
 
 An online service may limit how many requests it takes at once, and is paid for what is revoked too. CereProc makes one sentence at a time
 here, and refuses the option.
+
+### Several characters
+
+Each character is a `greta-core` of its own, on a port of its own: the port says who is meant, so no message needs a name. They know
+nothing of each other. A client connects to all of them and decides who speaks; `clients/python` has such a **director**, which also
+picks one of several answers.
+
+With the same `--time-zero`, on one computer, all of them count from the same moment: their times and their frame numbers can be
+compared, for example to see whether two of them spoke at once.
+
+```
+rust/target/release/greta-core --port 61613 --time-zero 1798217158000
+rust/target/release/greta-core --port 61614 --time-zero 1798217158000 --character Common/Data/characters/Laura.ini
+```
+
+For a window each: a second `greta-avatar --port 61614 --listen 9914`, and Godot with `-- --port 9914`. One window shows one character.
+
+Measured with two cores and a made-up voice that takes 0.8 s for a sentence (Windows 11, 7 changes of speaker each): the silence between
+two characters is 0.01 s (0.00 to 0.02) when the answer is made while the other one speaks, and 0.83 s (0.82 to 0.83) when it is made
+after that.
 
 ## The window
 
@@ -313,6 +334,7 @@ reads on while it writes an answer, so that a line `INTERRUPTED#SEP#<what was he
   that stands in for it, one sentence for each act; the times of the script were those of a local model (Qwen2.5 3B), not
   of the service that it uses. Whether people find her more natural with `--begin-early` was not tested.
 - `--interruptible` with a real service and a real voice, and `--voices` with Azure.
+- Two characters with a window each, and on two computers.
 - The window on Windows, and on Linux with a screen. It was seen on macOS; the CI runs it on Linux without one.
 - The frame-by-frame comparison with a running Java Greta on Windows and Linux. It was done on macOS; the reference tests
   run on all three.

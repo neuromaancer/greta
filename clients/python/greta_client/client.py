@@ -85,6 +85,7 @@ class GretaClient:
         self._requests: OrderedDict[str, _Request] = OrderedDict()
         self._on_start: list[SpeechCallback] = []
         self._on_end: list[SpeechCallback] = []
+        self._on_event: list[SpeechCallback] = []
         self._frame_queues: set[asyncio.Queue] = set()
         self._audio_queues: set[asyncio.Queue] = set()
         self._closing = False
@@ -129,6 +130,11 @@ class GretaClient:
     def on_speech_end(self, callback: SpeechCallback) -> None:
         """Called with type "end" or "stopped"; only for requests whose start was reported."""
         self._on_end.append(callback)
+
+    def on_event(self, callback: SpeechCallback) -> None:
+        """Called with every event of every request, in their order. When the connection is lost, each request that has
+        not ended gets its "stopped", or "dead" if it had not started."""
+        self._on_event.append(callback)
 
     async def speak(self, fml: str, request_id: str | None = None) -> str:
         return self._request("fml", fml, request_id)
@@ -246,15 +252,22 @@ class GretaClient:
             req.done.set_result(event)
             if req.started:
                 self._fire(self._on_end, event)
+        self._fire(self._on_event, event)
 
     def _on_disconnected(self) -> None:
         if self._closing:
             return
         log.error("disconnected from the broker")
-        for req in self._requests.values():
+        lost = []
+        for rid, req in self._requests.items():
+            if not req.done.done():
+                lost.append(SpeechEvent(rid, "stopped" if req.started else "dead", float("nan")))
             for waited in (req.done, req.ready):
                 if waited is not None and not waited.done():
                     waited.set_exception(ConnectionError("disconnected from the broker"))
+                    waited.exception()  # It is logged above: asyncio need not log it again where nobody waits.
+        for event in lost:
+            self._fire(self._on_event, event)
 
     def _fire(self, callbacks: list[SpeechCallback], event: SpeechEvent) -> None:
         for cb in callbacks:
