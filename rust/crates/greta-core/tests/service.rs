@@ -1248,3 +1248,384 @@ fn a_nod_does_not_stop_the_hands() {
     let apart = apart.flat_map(|(one, other)| one.iter().zip(other).map(|(a, b)| a.abs_diff(*b)));
     assert_eq!(apart.max(), Some(0));
 }
+
+fn propose(id: &str, name: &str, attributes: &str) -> BusMessage {
+    let BusMessage::Fml { content_id, fml } = composed(id, name, attributes) else {
+        unreachable!()
+    };
+    BusMessage::Propose { content_id, fml }
+}
+
+fn play(id: &str) -> BusMessage {
+    BusMessage::Play {
+        request_id: id.into(),
+    }
+}
+
+fn revoke(id: &str) -> BusMessage {
+    BusMessage::Revoke {
+        request_id: id.into(),
+    }
+}
+
+/// Whether anything is heard or seen of `request`.
+fn noticed(request: &str, messages: &[BusMessage]) -> bool {
+    let sounds = |message: &BusMessage| matches!(message, BusMessage::Audio(audio) if audio.request_id == request);
+    messages.iter().any(sounds) || shown(messages).contains(&request)
+}
+
+/// The feedback of what may hold sounds too.
+fn told(messages: &[BusMessage]) -> Vec<(&str, FeedbackKind)> {
+    let told = messages.iter().filter_map(|message| match message {
+        BusMessage::Feedback(it) => Some((it.request_id.as_str(), it.kind.clone())),
+        _ => None,
+    });
+    told.collect()
+}
+
+/// What is seen of the face or of the body at a frame.
+#[derive(PartialEq)]
+struct Picture {
+    of_body: bool,
+    number: i32,
+    request: String,
+    values: Vec<i32>,
+}
+
+/// All that is seen. A channel that a frame does not set keeps its value, and is 0 at first.
+fn pictures(messages: &[BusMessage]) -> Vec<Picture> {
+    let mut held = [Vec::new(), Vec::new()];
+    let mut pictures = Vec::new();
+    for message in messages {
+        let (of_body, request, frames) = match message {
+            BusMessage::Bap { request_id, frames } => (true, request_id, frames),
+            BusMessage::Fap { request_id, frames } => (false, request_id, frames),
+            _ => continue,
+        };
+        let held = &mut held[usize::from(of_body)];
+        for frame in frames {
+            held.resize(held.len().max(frame.values.len()), 0);
+            for (held, new) in held.iter_mut().zip(&frame.values) {
+                *held = new.unwrap_or(*held);
+            }
+            pictures.push(Picture {
+                of_body,
+                number: frame.number,
+                request: request.clone(),
+                values: held.clone(),
+            });
+        }
+    }
+    pictures.sort_by_key(|picture| (picture.of_body, picture.number));
+    pictures
+}
+
+/// Tells the first difference only: all of them are too much to read.
+fn assert_same(pictures: &[Picture], expected: &[Picture]) {
+    for (picture, expected) in pictures.iter().zip(expected) {
+        let place = |picture: &Picture| (picture.of_body, picture.number, picture.request.clone());
+        assert_eq!(place(picture), place(expected));
+        let mut channels = picture.values.iter().zip(&expected.values);
+        let first = channels.position(|(value, expected)| value != expected);
+        assert!(
+            picture == expected,
+            "{:?}: channel {first:?}",
+            place(picture)
+        );
+    }
+    assert_eq!(pictures.len(), expected.len());
+}
+
+/// A bench where the units `u1`, `u2` and `u3` are ready and in the line, and `u1` has spoken for a second.
+fn three_units() -> Bench {
+    use FeedbackKind::Ready;
+    let mut bench = Bench::new(tts());
+    let units = [
+        ("u1", "11-phrase-longue"),
+        ("u2", "02-phrase-neutre"),
+        ("u3", "04-geste-battement"),
+    ];
+    for (id, name) in units {
+        assert_eq!(kinds(&bench.receive(&propose(id, name, ""))), [(id, Ready)]);
+    }
+    let began = bench.receive(&play("u1"));
+    assert_eq!(audio(&began[0]).start_s, 10.0);
+    for id in ["u2", "u3"] {
+        assert_eq!(bench.receive(&play(id)), []);
+    }
+    bench.play_until(11.0);
+    bench
+}
+
+#[test]
+fn a_unit_says_nothing_until_it_is_played() {
+    use FeedbackKind::{End, Ready, Start};
+    let mut bench = Bench::new(tts());
+    let ready = bench.receive(&propose("u1", "01-salutation", ""));
+    assert_eq!(kinds(&ready), [("u1", Ready)]);
+    assert_eq!(bench.service.next_due(), None);
+    assert_eq!(bench.play_until(15.0), []);
+    let began = bench.receive(&play("u1"));
+    assert_eq!(audio(&began[0]).start_s, 15.0, "at once");
+    let played = bench.play_to_the_end();
+    assert_eq!(kinds(&played), [("u1", Start), ("u1", End)]);
+}
+
+/// What the units are for: she says something else than what was planned, and nobody notices.
+#[test]
+fn the_next_sentences_are_changed_while_she_speaks() {
+    use FeedbackKind::{End, Ready, Revoked, Start};
+    let mut bench = three_units();
+    let mut played = Vec::new();
+    for id in ["u2", "u3"] {
+        assert_eq!(kinds(&bench.receive(&revoke(id))), [(id, Revoked)]);
+    }
+    let ready = bench.receive(&propose("u4", "06-emotion-joie", ""));
+    assert_eq!(kinds(&ready), [("u4", Ready)]);
+    assert_eq!(bench.receive(&play("u4")), []);
+    played.extend(bench.play_to_the_end());
+    assert_eq!(
+        told(&played),
+        [("u4", Start), ("u1", End), ("u4", End)],
+        "as for an appended request"
+    );
+    assert!(!noticed("u2", &played) && !noticed("u3", &played));
+    let sounds = played.iter().find_map(|message| match message {
+        BusMessage::Audio(audio) => Some((audio.request_id.as_str(), audio.start_s)),
+        _ => None,
+    });
+    let (id, start) = sounds.unwrap();
+    assert_eq!(id, "u4");
+    assert!((time_of("u1", End, &played) - start).abs() < 0.002);
+
+    // The first sentence is what it is without the others, until the face of the next one begins, 4 frames early.
+    let mut alone = Bench::new(tts());
+    alone.receive(&request("u1", "11-phrase-longue"));
+    alone.play_until(11.0);
+    let next = (start / 0.04) as i32 - 4;
+    let first = |messages: &[BusMessage]| {
+        let mut pictures = pictures(messages);
+        pictures.retain(|picture| picture.number < next);
+        pictures
+    };
+    let undisturbed = first(&alone.play_to_the_end());
+    assert!(undisturbed.len() > 300);
+    assert_same(&first(&played), &undisturbed);
+}
+
+/// To join late changes nothing: every sound and every frame is that of requests appended at once.
+#[test]
+fn units_play_like_appended_requests() {
+    let names = ["11-phrase-longue", "06-emotion-joie", "04-geste-battement"];
+    let ids = ["a", "b", "c"];
+    let mut units = Bench::new(tts());
+    let mut requests = Bench::new(tts());
+    let (mut played, mut expected) = (Vec::new(), Vec::new());
+    for (id, name) in ids.into_iter().zip(names) {
+        units.receive(&propose(id, name, ""));
+        played.extend(units.receive(&play(id)));
+        expected.extend(requests.receive(&composed(id, name, APPEND)));
+    }
+    played.extend(units.play_until(30.0));
+    expected.extend(requests.play_until(30.0));
+    let sounds = |messages: &[BusMessage]| {
+        let mut sounds = messages.to_vec();
+        sounds.retain(|message| matches!(message, BusMessage::Audio(_)));
+        sounds
+    };
+    assert_eq!(sounds(&played).len(), 3);
+    assert!(sounds(&played) == sounds(&expected));
+    let expected = pictures(&expected);
+    assert!(expected.len() > 500);
+    assert_same(&pictures(&played), &expected);
+}
+
+/// It is a request like any other by then.
+#[test]
+fn a_unit_whose_turn_has_come_cannot_be_revoked() {
+    use FeedbackKind::{Dead, Revoked, Stopped};
+    let mut bench = three_units();
+    let mut played = Vec::new();
+    while !noticed("u2", &played) {
+        let due = bench.service.next_due().unwrap();
+        played.extend(bench.poll_at(due + 0.001));
+    }
+    assert_eq!(bench.receive(&revoke("u2")), []);
+    assert_eq!(bench.receive(&revoke("u1")), []);
+    let stopped = bench.receive(&cancel("u2"));
+    let expected = [("u3", Revoked), ("u2", Dead), ("u1", Stopped)];
+    assert_eq!(kinds(&stopped), expected);
+}
+
+#[test]
+fn a_unit_can_be_revoked_while_it_is_made() {
+    use FeedbackKind::{Ready, Revoked};
+    let mut bench = Bench::new(tts());
+    for id in ["u1", "u2", "u3"] {
+        assert_eq!(bench.queue(&propose(id, "01-salutation", "")), []);
+        assert_eq!(bench.queue(&play(id)), []);
+    }
+    let first = bench.service.next_job().unwrap();
+    // The one that is being made, and one that waits for it.
+    for id in ["u1", "u2"] {
+        assert_eq!(kinds(&bench.queue(&revoke(id))), [(id, Revoked)]);
+    }
+    assert_eq!(bench.prepare(first), []);
+    let began = bench.prepare_next();
+    assert_eq!(told(&began), [("u3", Ready)]);
+    assert_eq!(audio(&began[1]).request_id, "u3");
+    assert_eq!(bench.service.next_job(), None);
+}
+
+/// The order is that in which they were played, whatever is ready first.
+#[test]
+fn a_unit_that_is_not_ready_is_waited_for() {
+    use FeedbackKind::{Ready, Revoked};
+    let mut bench = Bench::new(tts());
+    bench.queue(&propose("u1", "01-salutation", ""));
+    bench.queue(&propose("u2", "02-phrase-neutre", ""));
+    bench.queue(&play("u2"));
+    bench.queue(&play("u1"));
+    assert_eq!(told(&bench.prepare_next()), [("u1", Ready)]);
+    assert_eq!(bench.play_until(12.0), []);
+    let began = bench.prepare_next();
+    assert_eq!(told(&began), [("u2", Ready)]);
+    assert_eq!(audio(&began[1]).request_id, "u2");
+
+    // Nobody waits for one that is revoked.
+    let mut bench = Bench::new(tts());
+    bench.queue(&propose("u1", "01-salutation", ""));
+    bench.queue(&propose("u2", "02-phrase-neutre", ""));
+    bench.queue(&play("u2"));
+    bench.queue(&play("u1"));
+    bench.prepare_next();
+    let began = bench.queue(&revoke("u2"));
+    assert_eq!(told(&began), [("u2", Revoked)]);
+    assert_eq!(audio(&began[1]).request_id, "u1");
+}
+
+/// An answer to the user that waits until it is needed: no time goes by to make it.
+#[test]
+fn a_replace_that_is_ready_interrupts_at_once() {
+    use FeedbackKind::{Ready, Revoked, Stopped};
+    let mut bench = three_units();
+    for (id, attributes) in [("sorry", REPLACE), ("later", "")] {
+        let ready = bench.receive(&propose(id, "01-salutation", attributes));
+        assert_eq!(kinds(&ready), [(id, Ready)]);
+    }
+    let began = bench.receive(&play("sorry"));
+    assert_eq!(
+        told(&began),
+        [("u2", Revoked), ("u3", Revoked), ("u1", Stopped)]
+    );
+    let sound = began.iter().find(|it| matches!(it, BusMessage::Audio(_)));
+    let sound = audio(sound.unwrap());
+    assert_eq!((sound.request_id.as_str(), sound.start_s), ("sorry", 11.0));
+    // What was only proposed is still there.
+    assert_eq!(bench.receive(&play("later")), []);
+    let played = bench.play_to_the_end();
+    assert!(noticed("later", &played));
+    assert!(!noticed("u2", &played) && !noticed("u3", &played));
+}
+
+#[test]
+fn a_cancel_takes_all_units_away() {
+    use FeedbackKind::{Dead, Revoked, Stopped};
+    let mut bench = three_units();
+    bench.receive(&propose("other", "01-salutation", ""));
+    bench.queue(&request("r1", "01-salutation"));
+    bench.queue(&propose("unmade", "01-salutation", ""));
+    let stopped = bench.queue(&cancel("other"));
+    let expected = [
+        ("r1", Dead),
+        ("u2", Revoked),
+        ("u3", Revoked),
+        ("other", Revoked),
+        ("unmade", Revoked),
+        ("u1", Stopped),
+    ];
+    assert_eq!(kinds(&stopped), expected);
+    assert_eq!(bench.service.next_job(), None);
+    for id in ["u2", "other", "unmade"] {
+        assert_eq!(bench.receive(&play(id)), []);
+    }
+    let after = bench.play_to_the_end();
+    assert!(
+        shown(&after)
+            .iter()
+            .all(|id| ["u1", "cancel-other"].contains(id))
+    );
+}
+
+/// Else she would go on with her next sentence after what stopped this one.
+#[test]
+fn a_replace_or_a_silence_takes_the_line_away() {
+    use FeedbackKind::{Ready, Revoked, Stopped};
+    let revoked = [("u1", Stopped), ("u2", Revoked), ("u3", Revoked)];
+    let mut bench = three_units();
+    let ready = bench.receive(&propose("u4", "01-salutation", ""));
+    assert_eq!(kinds(&ready), [("u4", Ready)]);
+    let replaced = bench.receive(&composed("r1", "02-phrase-neutre", REPLACE));
+    assert_eq!(told(&replaced), revoked);
+    assert_eq!(bench.receive(&play("u4")), []);
+    assert!(noticed("u4", &bench.play_to_the_end()));
+
+    let mut bench = three_units();
+    assert_eq!(kinds(&bench.silence()), revoked);
+}
+
+/// `ready` can be relied on: what cannot be played is told before, and does not stand in the way.
+#[test]
+fn a_unit_that_cannot_be_played_is_dead() {
+    let mut bench = Bench::new(tts());
+    let aimed = r#"<fml-apml><fml><deictic id="d1" type="youpoint" target="Agent:Bob" start="0.5" end="2" importance="1.0"/></fml></fml-apml>"#;
+    for bad in ["<fml-apml>", aimed] {
+        let unit = BusMessage::Propose {
+            content_id: Some("bad".into()),
+            fml: bad.into(),
+        };
+        bench.queue(&propose("u1", "01-salutation", ""));
+        let mut answer = bench.queue(&unit);
+        bench.queue(&play("bad"));
+        bench.queue(&play("u1"));
+        let began = bench.prepare_next();
+        if bad == aimed {
+            answer.extend(bench.prepare_next());
+        }
+        assert_eq!(answer[0], dead("bad", 10_000), "{bad}");
+        let all = [began, answer].concat();
+        assert!(noticed("u1", &all), "{bad}");
+        bench = Bench::new(tts());
+    }
+}
+
+#[test]
+fn an_unknown_unit_changes_nothing() {
+    use FeedbackKind::{End, Ready, Start};
+    let mut bench = Bench::new(tts());
+    let ready = bench.receive(&propose("u1", "01-salutation", ""));
+    assert_eq!(kinds(&ready), [("u1", Ready)]);
+    assert_eq!(bench.receive(&propose("u1", "02-phrase-neutre", "")), []);
+    for message in [play("nobody"), revoke("nobody")] {
+        assert_eq!(bench.receive(&message), []);
+    }
+    let began = bench.receive(&play("u1"));
+    assert_eq!(began.len(), 1);
+    assert_eq!(bench.receive(&play("u1")), []);
+    let played = bench.play_to_the_end();
+    assert_eq!(kinds(&played), [("u1", Start), ("u1", End)]);
+    // Its name is free again.
+    let ready = bench.receive(&propose("u1", "01-salutation", ""));
+    assert_eq!(kinds(&ready), [("u1", Ready)]);
+}
+
+/// A nod does not wait for the end of a sentence.
+#[test]
+fn a_unit_can_be_blended_in() {
+    let mut bench = three_units();
+    bench.receive(&propose("nod", "16-hochement", r#"composition="blend""#));
+    let began = bench.receive(&play("nod"));
+    assert!(told(&began).iter().all(|(id, _)| *id == "nod"), "{began:?}");
+    let soon = bench.play_until(11.3);
+    assert!(shown(&soon).contains(&"nod"));
+}

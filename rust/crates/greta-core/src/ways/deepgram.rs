@@ -128,7 +128,7 @@ impl Ear {
                 self.speaking = false;
                 self.by_itself()
             }
-            FeedbackKind::Other(_) => Do::Nothing,
+            FeedbackKind::Ready | FeedbackKind::Revoked | FeedbackKind::Other(_) => Do::Nothing,
         }
     }
 

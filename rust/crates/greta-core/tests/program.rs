@@ -12,7 +12,9 @@ use common::made_up::MadeUp;
 use common::{VOICE, camille, fake_script, fml, repo};
 use greta_bus::client::BusClient;
 use greta_bus::messages::{Audio, BusMessage, FeedbackKind, Topics};
-use greta_bus::requests::{RequestId, conversation_request, fml_request};
+use greta_bus::requests::{
+    RequestId, conversation_request, fml_request, play_request, propose_request, revoke_request,
+};
 use greta_core::body::joints::{channels, joint};
 use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
@@ -1394,4 +1396,67 @@ mod signals {
         timeout(PATIENCE, started).await.expect("no worker");
         assert_ends(child, "-TERM", &files).await;
     }
+}
+
+/// Three sentences are planned; while she says the first, a director takes the other two back and has her say another.
+#[tokio::test]
+async fn a_director_changes_what_comes_next() {
+    use FeedbackKind::{End, Ready, Revoked, Start};
+    let core = start(&[("GRETA_TTS_REPLAY", "tests/tts")]).await;
+    let topics = Topics::default();
+    let all = [&topics.feedback, &topics.audio].map(String::clone);
+    let client = BusClient::connect(&core.address, topics.clone(), &all).await;
+    let mut client = client.unwrap();
+    let id = |name: &str| RequestId::new(name).unwrap();
+    let propose = |name: &str, says: &str| propose_request(&topics, &id(name), &fml(says)).unwrap();
+    let first = [
+        ("u1", "02-phrase-neutre"),
+        ("u2", "01-salutation"),
+        ("u3", "04-geste-battement"),
+    ];
+    for (name, says) in first {
+        client.send(propose(name, says)).await.unwrap();
+        client.send(play_request(&topics, &id(name))).await.unwrap();
+    }
+    let (mut told, mut sounds) = (Vec::new(), Vec::new());
+    while told.last() != Some(&("u4".to_string(), End)) {
+        let message = timeout(PATIENCE, client.next()).await.expect("no end");
+        match message.expect("closed").unwrap() {
+            BusMessage::Audio(audio) => sounds.push(audio),
+            BusMessage::Feedback(it) => {
+                told.push((it.request_id.clone(), it.kind.clone()));
+                // The other two are ready by now, or are not made at all.
+                if (it.request_id.as_str(), it.kind) == ("u1", Start) {
+                    client
+                        .send(revoke_request(&topics, &id("u2")))
+                        .await
+                        .unwrap();
+                    client
+                        .send(revoke_request(&topics, &id("u3")))
+                        .await
+                        .unwrap();
+                    client.send(propose("u4", "06-emotion-joie")).await.unwrap();
+                    client.send(play_request(&topics, &id("u4"))).await.unwrap();
+                }
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    let of = |name: &str| {
+        let kinds = told.iter().filter(|(id, _)| id == name);
+        kinds.map(|(_, kind)| kind.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(of("u1"), [Ready, Start, End]);
+    assert_eq!(of("u4"), [Ready, Start, End]);
+    for name in ["u2", "u3"] {
+        let told = of(name);
+        assert!(
+            told == [Ready, Revoked] || told == [Revoked],
+            "{name}: {told:?}"
+        );
+    }
+    let heard: Vec<&str> = sounds.iter().map(|it| it.request_id.as_str()).collect();
+    assert_eq!(heard, ["u1", "u4"]);
+    let silence = sounds[1].start_s - (sounds[0].start_s + sounds[0].duration_s());
+    assert!((0.0..1.0).contains(&silence), "{silence} s between them");
 }

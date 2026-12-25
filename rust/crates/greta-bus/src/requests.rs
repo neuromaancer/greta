@@ -96,19 +96,38 @@ fn id_attribute(tag: &str) -> Option<(usize, usize)> {
 
 /// The FML request: root `id` and `content-id` header both set to `id`.
 pub fn fml_request(topics: &Topics, id: &RequestId, fml: &str) -> Result<Outgoing, MessageError> {
-    Ok(Outgoing {
-        destination: format!("/topic/{}", topics.fml),
-        headers: vec![("content-id".into(), id.as_str().into())],
-        body: set_fml_id(fml, id)?.into_bytes(),
-    })
+    Ok(about(&topics.fml, id, set_fml_id(fml, id)?))
 }
 
 /// The cancel of request `id`: body and `content-id` header both set to it.
 pub fn cancel_request(topics: &Topics, id: &RequestId) -> Outgoing {
+    about(&topics.cancel, id, id.as_str().into())
+}
+
+/// The proposal of the unit `id`, for `greta-core`: like [`fml_request`], but it is not said until it is played.
+pub fn propose_request(
+    topics: &Topics,
+    id: &RequestId,
+    fml: &str,
+) -> Result<Outgoing, MessageError> {
+    Ok(about(&topics.propose, id, set_fml_id(fml, id)?))
+}
+
+/// Says the unit `id`, for `greta-core`; written as [`cancel_request`].
+pub fn play_request(topics: &Topics, id: &RequestId) -> Outgoing {
+    about(&topics.play, id, id.as_str().into())
+}
+
+/// Takes the unit `id` back, for `greta-core`; written as [`cancel_request`].
+pub fn revoke_request(topics: &Topics, id: &RequestId) -> Outgoing {
+    about(&topics.revoke, id, id.as_str().into())
+}
+
+fn about(topic: &str, id: &RequestId, body: String) -> Outgoing {
     Outgoing {
-        destination: format!("/topic/{}", topics.cancel),
+        destination: format!("/topic/{topic}"),
         headers: vec![("content-id".into(), id.as_str().into())],
-        body: id.as_str().as_bytes().to_vec(),
+        body: body.into_bytes(),
     }
 }
 

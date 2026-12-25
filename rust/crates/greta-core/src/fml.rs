@@ -190,6 +190,8 @@ pub struct Root {
     pub id: Option<String>,
     /// How the request joins those that still play.
     pub mode: Mode,
+    /// Whether the root says so itself.
+    pub composed: bool,
     /// The other attributes (`name="value"`), which change nothing.
     pub ignored: Vec<String>,
 }
@@ -209,6 +211,7 @@ pub fn root(xml: &str) -> Result<Root, FmlError> {
             root.attribute("composition"),
             root.attribute("reaction_type"),
         ),
+        composed: root.has_attribute("composition"),
         ignored,
     })
 }

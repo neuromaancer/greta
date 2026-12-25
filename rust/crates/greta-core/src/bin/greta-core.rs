@@ -89,7 +89,9 @@ async fn serve(options: Options) -> Result<Infallible, String> {
             (None, Topics::shadow(), address, ", beside Greta")
         }
     };
-    let subscribe = [&topics.fml, &topics.cancel, &topics.conversation].map(String::clone);
+    let units = [&topics.propose, &topics.play, &topics.revoke];
+    let subscribe = [&topics.fml, &topics.cancel, &topics.conversation];
+    let subscribe: Vec<String> = subscribe.into_iter().chain(units).cloned().collect();
     let mut bus = BusClient::connect(&address, topics.clone(), &subscribe)
         .await
         .map_err(|e| format!("cannot connect to {address}: {e}"))?;

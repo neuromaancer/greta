@@ -107,10 +107,31 @@ are under "The configuration MODIFF_VQ"; a wrong option prints them all.
 | Topic | |
 |---|---|
 | `greta.input.FML`, `greta.input.cancel` | requests and cancels, as `clients/python` sends them |
+| `greta.input.propose`, `play`, `revoke` | units (below): FML to make and not to say yet; the id of one to say; the id of one to take back |
 | `semaine.data.synthesis.lowlevel.video.FAP`, `BAP` | frames of the face and of the body, 25 a second while they move |
 | `audio` | the sound of a request, whole, with the time at which it starts |
-| `greta.output.feedback.BML` | `start`, `end`, `stopped`, `dead` |
+| `greta.output.feedback.BML` | `start`, `end`, `stopped`, `dead`; of units also `ready`, `revoked` |
 | `greta.input.conversation` | commands for the counsellor and DeepGram (below) |
+
+### Units
+
+A request is said as soon as it is made. A **unit** is made ahead, and can be taken back until its turn comes: sentences that
+a reaction of the user may change, or an answer kept ready to interrupt with. Java has nothing like it.
+
+    propose ──> ready ──> play ──> start ──> end
+       │          │         │        └─────> stopped
+       └──────────┴─────────┴──> revoked
+
+- `propose` sends FML, like a request. Units come one after the other (`composition="append"`) unless the root says something else.
+- `play` puts it in the line, ready or not. The line keeps the order of the `play`s: a unit that is not ready holds up those behind it.
+- `revoke` takes it back, also while it is being made. It joins what plays 0.4 s before its turn; a `revoke` after that changes nothing.
+- A unit with `composition="replace"` that is ready interrupts at once, and takes the place of those before it in the line. A
+  request that replaces takes the whole line away. Both leave the units that were not played yet.
+- A cancel takes everything away, as before, units too.
+- What cannot be played is `dead` instead of `ready`.
+
+`clients/python` has a method for each. Why it is made like this, and what is planned with it:
+[docs/worker-processes.md](../docs/worker-processes.md).
 
 ## The window
 

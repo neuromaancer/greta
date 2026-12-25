@@ -14,6 +14,12 @@ pub struct Topics {
     pub cancel: String,
     /// What the user asks for in a conversation; `greta-core` alone listens to it.
     pub conversation: String,
+    /// FML that is to be made and not said yet, a unit; `greta-core` alone listens to it and to the next two.
+    pub propose: String,
+    /// Units that are to be said.
+    pub play: String,
+    /// Units that are not to be said after all.
+    pub revoke: String,
     /// Face frames of the FAP Sender.
     pub fap: String,
     /// Body frames of the BAP Sender.
@@ -32,6 +38,9 @@ impl Default for Topics {
             fml: "greta.input.FML".into(),
             cancel: "greta.input.cancel".into(),
             conversation: "greta.input.conversation".into(),
+            propose: "greta.input.propose".into(),
+            play: "greta.input.play".into(),
+            revoke: "greta.input.revoke".into(),
             fap: "semaine.data.synthesis.lowlevel.video.FAP".into(),
             bap: "BAP".into(),
             audio: "audio".into(),
@@ -43,7 +52,7 @@ impl Default for Topics {
 
 impl Topics {
     /// Topics for a Rust module running next to its Java counterpart: it receives the same requests (`fml`,
-    /// `cancel`, `conversation`) and sends everything else under `greta.shadow.`, where no consumer of Greta listens.
+    /// `cancel`, `conversation`, and those of the units) and sends everything else under `greta.shadow.`, where no consumer of Greta listens.
     pub fn shadow() -> Self {
         let topics = Topics::default();
         let shadow = |name: String| format!("greta.shadow.{name}");
@@ -51,6 +60,9 @@ impl Topics {
             fml: topics.fml,
             cancel: topics.cancel,
             conversation: topics.conversation,
+            propose: topics.propose,
+            play: topics.play,
+            revoke: topics.revoke,
             fap: shadow(topics.fap),
             bap: shadow(topics.bap),
             audio: shadow(topics.audio),
@@ -117,6 +129,10 @@ pub enum FeedbackKind {
     Stopped,
     /// Sent by the Realizer in cases the tests do not reach (`CallbackSender.java:89`, `:157`).
     Dead,
+    /// The unit is made; not of Java's.
+    Ready,
+    /// The unit will not be said; not of Java's.
+    Revoked,
     /// Any other value, kept as it is.
     Other(String),
 }
@@ -129,6 +145,8 @@ impl FeedbackKind {
             FeedbackKind::End => "end",
             FeedbackKind::Stopped => "stopped",
             FeedbackKind::Dead => "dead",
+            FeedbackKind::Ready => "ready",
+            FeedbackKind::Revoked => "revoked",
             FeedbackKind::Other(other) => other,
         }
     }
@@ -181,6 +199,23 @@ pub enum BusMessage {
     /// A cancel request.
     Cancel {
         /// Body, trimmed; the `content-id` header when the body is empty.
+        request_id: String,
+    },
+    /// A unit to make, as an FML request.
+    Propose {
+        /// As for [`BusMessage::Fml`].
+        content_id: Option<String>,
+        /// The FML document.
+        fml: String,
+    },
+    /// A unit to say.
+    Play {
+        /// As for [`BusMessage::Cancel`].
+        request_id: String,
+    },
+    /// A unit not to say.
+    Revoke {
+        /// As for [`BusMessage::Cancel`].
         request_id: String,
     },
     /// A command of the conversation, such as `start` or `send <text>`.
@@ -259,18 +294,19 @@ pub fn decode(
             fml: text(body)?.to_string(),
         })
     } else if name == topics.cancel {
-        let in_body = text(body)?.trim();
-        let request_id = if in_body.is_empty() {
-            optional_header(headers, "content-id").unwrap_or("")
-        } else {
-            in_body
-        };
-        if request_id.is_empty() {
-            return Err(MessageError::Invalid("cancel without a request id".into()));
-        }
-        Ok(BusMessage::Cancel {
-            request_id: request_id.to_string(),
+        let request_id = named("cancel", headers, body)?;
+        Ok(BusMessage::Cancel { request_id })
+    } else if name == topics.propose {
+        Ok(BusMessage::Propose {
+            content_id: optional_header(headers, "content-id").map(str::to_string),
+            fml: text(body)?.to_string(),
         })
+    } else if name == topics.play {
+        let request_id = named("play", headers, body)?;
+        Ok(BusMessage::Play { request_id })
+    } else if name == topics.revoke {
+        let request_id = named("revoke", headers, body)?;
+        Ok(BusMessage::Revoke { request_id })
     } else if name == topics.conversation {
         Ok(BusMessage::Conversation {
             text: text(body)?.to_string(),
@@ -305,6 +341,8 @@ pub fn decode(
             "end" => FeedbackKind::End,
             "stopped" => FeedbackKind::Stopped,
             "dead" => FeedbackKind::Dead,
+            "ready" => FeedbackKind::Ready,
+            "revoked" => FeedbackKind::Revoked,
             other => FeedbackKind::Other(other.to_string()),
         };
         Ok(BusMessage::Feedback(Feedback {
@@ -433,6 +471,20 @@ fn optional_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'
         .map(|(_, v)| v.as_str())
 }
 
+/// The request that the message `what` names: the body, trimmed, or the `content-id` header when that is empty.
+fn named(what: &str, headers: &[(String, String)], body: &[u8]) -> Result<String, MessageError> {
+    let in_body = text(body)?.trim();
+    let id = match in_body {
+        "" => optional_header(headers, "content-id").unwrap_or(""),
+        id => id,
+    };
+    if id.is_empty() {
+        let why = format!("{what} without a request id");
+        return Err(MessageError::Invalid(why));
+    }
+    Ok(id.to_string())
+}
+
 fn header<'a>(
     headers: &'a [(String, String)],
     name: &'static str,
@@ -474,7 +526,9 @@ fn command_fields(body: &str) -> Result<Vec<(&str, i64)>, MessageError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::requests::conversation_request;
+    use crate::requests::{
+        RequestId, conversation_request, play_request, propose_request, revoke_request,
+    };
 
     fn h(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs
@@ -585,6 +639,8 @@ mod tests {
             ("end", FeedbackKind::End),
             ("stopped", FeedbackKind::Stopped),
             ("dead", FeedbackKind::Dead),
+            ("ready", FeedbackKind::Ready),
+            ("revoked", FeedbackKind::Revoked),
             ("later", FeedbackKind::Other("later".into())),
         ] {
             let headers = h(&[
@@ -712,6 +768,47 @@ mod tests {
             matches!(broken, Err(MessageError::Invalid(_))),
             "{broken:?}"
         );
+    }
+
+    #[test]
+    fn a_unit_is_proposed_played_and_revoked() {
+        let (topics, id) = (Topics::default(), RequestId::new("u1").unwrap());
+        assert_eq!(Topics::shadow().propose, topics.propose);
+        let sent = [
+            propose_request(&topics, &id, "<fml-apml/>").unwrap(),
+            play_request(&topics, &id),
+            revoke_request(&topics, &id),
+        ];
+        let read = sent.map(|out| {
+            let read = decode(&topics, &out.destination, &out.headers, &out.body);
+            (out.destination, read.unwrap())
+        });
+        let request_id = || "u1".to_string();
+        let expected = [
+            (
+                topic("greta.input.propose"),
+                BusMessage::Propose {
+                    content_id: Some("u1".into()),
+                    fml: "<fml-apml id=\"u1\"/>".into(),
+                },
+            ),
+            (
+                topic("greta.input.play"),
+                BusMessage::Play {
+                    request_id: request_id(),
+                },
+            ),
+            (
+                topic("greta.input.revoke"),
+                BusMessage::Revoke {
+                    request_id: request_id(),
+                },
+            ),
+        ];
+        assert_eq!(read, expected);
+        let nameless = decode(&topics, &topic("greta.input.play"), &[], b" \n");
+        let why = "play without a request id".to_string();
+        assert_eq!(nameless, Err(MessageError::Invalid(why)));
     }
 
     #[test]

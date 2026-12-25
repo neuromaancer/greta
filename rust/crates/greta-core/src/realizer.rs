@@ -128,6 +128,16 @@ impl Realizer {
         }
     }
 
+    /// When the last keyframe of what was realized is, seconds: when an `append` starts, unless the clock is past it.
+    pub fn last_keyframe(&self) -> f64 {
+        self.last_keyframe
+    }
+
+    /// Whether [`Realizer::compose`] can realize `signals`; it changes nothing.
+    pub fn check(&self, signals: &[Signal]) -> Result<(), String> {
+        keyframes(signals, &self.libraries, 0.0, &mut self.body.clone(), None).map(drop)
+    }
+
     /// [`Realizer::compose`] in blend mode.
     pub fn realize(
         &mut self,

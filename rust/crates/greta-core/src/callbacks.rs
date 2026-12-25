@@ -75,7 +75,7 @@ impl Callbacks {
 }
 
 /// The feedback of `request`, unless its id is one Java never reports.
-fn feedback(request: &str, kind: FeedbackKind, now: f64) -> Option<Feedback> {
+pub(crate) fn feedback(request: &str, kind: FeedbackKind, now: f64) -> Option<Feedback> {
     let silent = ["backchannel", "rest", "idle", "midSentence"]
         .iter()
         .any(|word| request.contains(word));
