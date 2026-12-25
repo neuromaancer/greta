@@ -51,8 +51,8 @@ class Candidate:
 
     @property
     def failed(self) -> bool:
-        """Whether there is nothing to say: no sentence, or a first one that cannot be made."""
-        return self.units[0].state == "dead" if self.units else self.whole
+        """Whether there is nothing to say: no sentence, or a first one that cannot be made, or was taken back."""
+        return self.units[0].state in ENDS if self.units else self.whole
 
 
 # Its argument is what the writers answer to; it yields FML, one sentence at a time.
@@ -93,10 +93,9 @@ def someone_else(rule: Rule) -> Rule:
 class Turn:
     """One answer: what was written for it, which one was picked, and what was heard of it."""
 
-    def __init__(self, director: Director, number: int, prompt: Any, before: Turn | None, candidates: list[Candidate]):
+    def __init__(self, director: Director, number: int, prompt: Any, candidates: list[Candidate]):
         self.number = number
         self.prompt = prompt
-        self.before = before
         self.candidates = candidates
         self.said: Candidate | None = None
         self.picked = False  # also when there is no answer to say
@@ -107,9 +106,11 @@ class Turn:
 
     @property
     def last_speaker(self) -> str | None:
-        """Who spoke before this turn."""
-        before = self._spoken_before()
-        return before.said.agent if before else None
+        """Who spoke before this turn, or is about to."""
+        for turn in reversed(self._director.turns[:self.number - 1]):
+            if turn.said and (turn.heard or not turn.stopped):
+                return turn.said.agent
+        return None
 
     @property
     def heard(self) -> list[Unit]:
@@ -131,7 +132,8 @@ class Turn:
         await self._director._until(lambda: self.ended)
 
     async def stop(self, now: bool = False) -> None:
-        """Leaves out the sentences that have not begun. The one that has goes on to its end, or is cut with `now`."""
+        """Leaves out the sentences that have not begun. The one that has goes on to its end, or is cut with `now`: that takes
+        back everything that was made ahead for the same character, also for later turns."""
         self.stopped = True
         for candidate in self.candidates:
             await self._director._drop(self, candidate)
@@ -139,12 +141,6 @@ class Turn:
             if unit.state == "start":
                 await self._director.agents[self.said.agent].stop(unit.id)
         self._director._ring()
-
-    def _spoken_before(self) -> Turn | None:
-        before = self.before
-        while before is not None and before.said is None:
-            before = before.before
-        return before
 
 
 class Director:
@@ -180,7 +176,7 @@ class Director:
         soon as it is picked; `said` is None if there is none."""
         names = list(self._writers if writers is None else writers)
         candidates = [Candidate(name, self._writers[name][0]) for name in names]
-        turn = Turn(self, len(self.turns) + 1, prompt, self.turns[-1] if self.turns else None, candidates)
+        turn = Turn(self, len(self.turns) + 1, prompt, candidates)
         self.turns.append(turn)
         self._note("prompt", turn=turn.number, prompt=prompt)
         began = time.monotonic()
@@ -225,7 +221,8 @@ class Director:
             return [] if turn.stopped else [c for c in turn.candidates if not c.failed]
 
         # Who speaks may depend on who spoke before.
-        await self._until(lambda: turn.before is None or turn.before.picked)
+        before = [earlier for earlier in self.turns[:turn.number - 1] if not earlier.picked]
+        await self._until(lambda: all(earlier.picked for earlier in before))
         deadline = time.monotonic() + self.patience
         while possible() and (left := deadline - time.monotonic()) > 0:
             now = self._changed
@@ -235,7 +232,7 @@ class Director:
                     picked = await _result(self.rule(possible(), turn))
             except TimeoutError:
                 break
-            if picked is not None:
+            if picked is not None and not turn.stopped:
                 return picked, "rule"
             await self._until(now.is_set, deadline - time.monotonic())
         await self._until(lambda: not possible() or any(c.units for c in possible()))
@@ -245,31 +242,47 @@ class Director:
         return next((c for c in written if c.ready), written[0]), "patience"
 
     async def _say(self, turn: Turn) -> None:
-        """Gives the sentences their place as they come, once it is this turn's."""
-        said, before = turn.said, turn._spoken_before()
-        if before and before.said.agent == said.agent:
-            # The character says one after the other by itself.
-            await self._until(lambda: before._played or turn.stopped)
-        elif before:
-            await self._until(lambda: before.ended or turn.stopped)
-            await asyncio.sleep(self.pause)
-        played = 0
-        while not turn.stopped:
-            for unit in said.units[played:]:
-                await self.agents[said.agent].play(unit.id)
-                played += 1
-            if said.whole:
-                break
-            await self._until(lambda: len(said.units) > played or said.whole or turn.stopped)
-        turn._played = True
-        self._ring()
+        """Gives the sentences their place as they come, once all turns before are over."""
+        said = turn.said
+        before = [earlier for earlier in self.turns[:turn.number - 1] if not earlier.ended]
+
+        def over(earlier: Turn) -> bool:
+            # A character says one sentence after the other by itself: they only have to be in their order.
+            mine = earlier.said is not None and earlier.said.agent == said.agent
+            return earlier.ended or (mine and earlier._played)
+
+        try:
+            if not all(over(earlier) for earlier in before):
+                await self._until(lambda: turn.stopped or all(over(earlier) for earlier in before))
+                if turn.last_speaker != said.agent:
+                    await asyncio.sleep(self.pause)
+            played = 0
+            while not turn.stopped:
+                for unit in said.units[played:]:
+                    await self._send(self.agents[said.agent].play, unit)
+                    played += 1
+                if said.whole:
+                    break
+                await self._until(lambda: len(said.units) > played or said.whole or turn.stopped)
+        finally:
+            turn._played = True
+            self._ring()
 
     async def _drop(self, turn: Turn, candidate: Candidate) -> None:
         turn._tasks[candidate].cancel()
         candidate.whole = True
         for unit in candidate.units:
             if unit.state in ("proposed", "ready"):
-                await self.agents[candidate.agent].revoke(unit.id)
+                await self._send(self.agents[candidate.agent].revoke, unit)
+
+    async def _send(self, what: Callable[[str], Awaitable[None]], unit: Unit) -> None:
+        """Without a connection, the unit is lost, but nobody has to wait for it."""
+        try:
+            await what(unit.id)
+        except Exception:
+            if self._units.pop(unit.id, None):
+                log.exception("unit %s is lost", unit.id)
+                unit.state = "dead"
 
     def _tell(self, event: SpeechEvent) -> None:
         unit = self._units.get(event.request_id)

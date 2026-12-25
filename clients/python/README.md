@@ -138,6 +138,8 @@ asyncio.run(main())
   the first that comes. `turn.said` is `None` when all writers fail.
 - A turn begins when the one before has ended, `pause` seconds later if another character speaks. What a character does while it listens
   (a nod, "oui") needs no turn: send it with its own client.
+- `turn.stop()` lets the sentence that has begun go on to its end. `turn.stop(now=True)` cuts it, and takes back everything that was
+  made ahead for the same character, also for later turns: ask for the next answer after it, not before.
 - `log` gets a line of JSON for each prompt, sentence proposed, answer picked (by whom, and after how long) and event, with the time. It
   contains **all texts**, so treat it like a recording of the user.
 - What nobody hears is paid for too: the writers of the other answers, and the voice of what they had written until one was picked.

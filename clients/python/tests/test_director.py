@@ -11,7 +11,8 @@ FEEDBACK = "/topic/greta.output.feedback.BML"
 
 
 class Core:
-    """The connection to a greta-core that says each sentence in 20 ms. What all of them say goes to `said`."""
+    """The connection to a greta-core that says each sentence in `seconds`. What all of them say goes to `said`."""
+    seconds = 0.02
 
     def __init__(self, name, said):
         self.name, self.said = name, said
@@ -33,8 +34,12 @@ class Core:
                 self.line.remove(rid)
             self.tell(rid, "revoked")
         elif kind == "cancel":
+            # As the real one does, it takes away everything.
             self.line.remove(rid)
             self.tell(rid, "stopped")
+            for other in {*self.line, *self.ready}:
+                self.tell(other, "revoked")
+            self.line, self.ready = [], set()
 
     def make(self, rid):
         if self.texts[rid] == "impossible":
@@ -49,7 +54,7 @@ class Core:
             self.ready.remove(self.line[0])
             self.said.append(f"{self.name}: {self.texts[self.line[0]]}")
             self.tell(self.line[0], "start")
-            later(0.02, self.end, self.line[0])
+            later(self.seconds, self.end, self.line[0])
 
     def end(self, rid):
         if self.line[:1] == [rid]:
@@ -140,7 +145,7 @@ async def test_the_next_turn_goes_on_after_one_without_an_answer():
 
 async def test_the_fastest_answer_is_said():
     director, _, said = scene("a", rule=fastest)
-    director.add_writer("model", writer("Slow.", after=0.05))
+    director.add_writer("model", writer("Slow.", after=5))
     director.add_writer("script", writer("Fast."))
     await over(await director.answer(""))
     assert said == ["a: Fast.", "a."]
@@ -183,6 +188,8 @@ async def test_a_turn_waits_for_the_sentences_that_the_one_before_still_gets():
 async def test_a_turn_that_is_stopped_leaves_out_what_has_not_begun():
     for now, end in ((False, "a."), (True, None)):
         director, cores, said = scene("a")
+        # Time enough to stop it, also on a busy computer.
+        cores["a"].seconds = 0.5
         director.add_writer("model", writer("one", "two", "three"))
         director.add_writer("other", writer("four"))
         turn = await director.answer("", ["model"])
@@ -195,16 +202,79 @@ async def test_a_turn_that_is_stopped_leaves_out_what_has_not_begun():
         assert said == [line for line in ("a: one", end, "a: four", "a.") if line]
 
 
+async def test_a_cut_takes_back_what_was_made_ahead_for_the_same_character():
+    director, cores, said = scene("a", "b")
+    for core in cores.values():
+        core.seconds = 0.5
+    for name in "ab":
+        director.add_writer(name, writer(f"{name}{{}}"), agent=name)
+    first = await director.answer(1, ["a"])
+    second = await director.answer(2, ["a"])
+    third = await director.answer(3, ["b"])
+    await director._until(lambda: first.heard)
+    await first.stop(now=True)
+    await over(second)
+    assert second.heard == [] and second.said.units[0].state == "revoked"
+    await over(third)
+    assert said == ["a: a1", "b: b3", "b."]
+
+
+async def test_nobody_speaks_too_early_when_a_turn_between_is_stopped():
+    director, cores, said = scene("a", "b", "c")
+    cores["a"].seconds = 0.3
+    for name in "abc":
+        director.add_writer(name, writer(name), agent=name)
+    await director.answer("", ["a"])
+    second = await director.answer("", ["b"])
+    await second.stop()
+    third = await director.answer("", ["c"])
+    # Nobody has heard b.
+    assert second.ended and third.last_speaker == "a"
+    await over(third)
+    assert said == ["a: a", "a.", "c: c", "c."]
+
+
+async def test_turns_keep_their_order_when_one_is_given_up_while_the_first_is_picked():
+    director, _, said = scene("a", "b")
+    director.add_writer("slow", writer("first", after=0.1), agent="a")
+    director.add_writer("fast", writer("last"), agent="b")
+    first = asyncio.create_task(director.answer("", ["slow"]))
+    await asyncio.sleep(0)
+    given_up = asyncio.create_task(director.answer("", ["fast"]))
+    await asyncio.sleep(0)
+    given_up.cancel()
+    await over(await director.answer("", ["fast"]))
+    await over(await first)
+    assert said == ["a: first", "a.", "b: last", "b."]
+
+
+async def test_the_others_go_on_when_one_character_is_lost():
+    director, cores, said = scene("a", "b")
+    cores["a"].seconds = 0.3
+    for name in "ab":
+        director.add_writer(name, writer(name), agent=name)
+    await director.answer("", ["a"])
+    lost = await director.answer("", ["b"])
+    cores["b"].client._on_disconnected()
+    cores["b"].send = None  # not callable, as good as a connection that raises
+    third = await director.answer("", ["a"])
+    await over(lost)
+    await over(third)
+    nobody = await over(await director.answer("", ["b"]))
+    assert nobody.said is None
+    assert said == ["a: a", "a."] * 2
+
+
 async def test_an_answer_can_be_given_up_before_it_is_picked():
     director, _, said = scene("a")
-    director.add_writer("model", writer("one", after=0.05))
+    director.add_writer("model", writer("one", after=0.5))
     asked = asyncio.create_task(director.answer(""))
     await asyncio.sleep(0.01)
     await director.turns[0].stop()
     assert (await asyncio.wait_for(asked, 5)).said is None
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(director.answer(""), 0.01)
-    await asyncio.sleep(0.1)
+    await asyncio.sleep(0.6)
     assert said == [] and director.turns[1].ended
 
 
@@ -222,6 +292,7 @@ async def test_a_rule_that_fails_leaves_nothing_behind():
 
 async def test_a_turn_is_over_when_the_connection_is_lost():
     director, cores, _ = scene("a")
+    cores["a"].seconds = 0.5
     director.add_writer("model", writer("one", "two"))
     turn = await director.answer("")
     await director._until(lambda: turn.heard)

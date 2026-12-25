@@ -132,8 +132,8 @@ class GretaClient:
         self._on_end.append(callback)
 
     def on_event(self, callback: SpeechCallback) -> None:
-        """Called with every event of every request, in their order. When the connection is lost, each request that has
-        not ended gets its "stopped", or "dead" if it had not started."""
+        """Called with every event of every request, in their order. When the connection ends, each request that has
+        not gets its "stopped", or "dead" if it had not started."""
         self._on_event.append(callback)
 
     async def speak(self, fml: str, request_id: str | None = None) -> str:
@@ -255,19 +255,18 @@ class GretaClient:
         self._fire(self._on_event, event)
 
     def _on_disconnected(self) -> None:
+        lost = [SpeechEvent(rid, "stopped" if req.started else "dead", float("nan"))
+                for rid, req in self._requests.items() if not req.done.done()]
+        for event in lost:
+            self._fire(self._on_event, event)
         if self._closing:
             return
         log.error("disconnected from the broker")
-        lost = []
-        for rid, req in self._requests.items():
-            if not req.done.done():
-                lost.append(SpeechEvent(rid, "stopped" if req.started else "dead", float("nan")))
+        for req in self._requests.values():
             for waited in (req.done, req.ready):
                 if waited is not None and not waited.done():
                     waited.set_exception(ConnectionError("disconnected from the broker"))
                     waited.exception()  # It is logged above: asyncio need not log it again where nobody waits.
-        for event in lost:
-            self._fire(self._on_event, event)
 
     def _fire(self, callbacks: list[SpeechCallback], event: SpeechEvent) -> None:
         for cb in callbacks:

@@ -90,7 +90,7 @@ struct Answers {
     /// Whether the user can interrupt an answer.
     interruptible: bool,
     /// The last answer, as far as it was written: the requests of its sentences, each with its text, and that of its end.
-    said: Vec<(String, String)>,
+    said: Vec<Sentence>,
 }
 
 /// DeepGram.
@@ -262,6 +262,11 @@ impl Ways {
 
     /// Hears what was told of the requests: she listens again when she has answered.
     pub fn told(&mut self, told: &[Feedback], service: &mut Service, now: f64) {
+        if let Some(answers) = &mut self.counsellor
+            && !told.is_empty()
+        {
+            answers.look(service);
+        }
         for feedback in told {
             if let Some(microphone) = &mut self.deepgram {
                 let what = microphone.ear.told(feedback);
@@ -343,6 +348,15 @@ fn python(variable: &str, script: &str, bin: &Path) -> impl FnOnce(u16) -> Resul
     move |port| script::program(variable, python.as_deref(), script, port, repo)
 }
 
+/// A sentence of an answer.
+struct Sentence {
+    /// Its request.
+    id: String,
+    text: String,
+    /// Whether she was seen to begin it: the service forgets that after many requests.
+    begun: bool,
+}
+
 impl Answers {
     async fn open(
         asked: &options::Counsellor,
@@ -400,7 +414,7 @@ impl Answers {
                         false if self.interruptible => service.submit_unit(NAME, sentence),
                         _ => service.submit(NAME, mode, sentence),
                     };
-                    self.said.push((id, text));
+                    self.add(id, text);
                 }
                 // What she still says keeps her eyes.
                 Answer::Thinks if service.speaks(now) => {}
@@ -422,7 +436,19 @@ impl Answers {
             true => service.submit_unit(NAME, self.end.clone()),
             false => service.submit(NAME, Mode::Append, self.end.clone()),
         };
-        self.said.push((id, String::new()));
+        self.add(id, String::new());
+    }
+
+    fn add(&mut self, id: String, text: String) {
+        let begun = false;
+        self.said.push(Sentence { id, text, begun });
+    }
+
+    /// Keeps in mind which sentences she has begun.
+    fn look(&mut self, service: &Service) {
+        for sentence in &mut self.said {
+            sentence.begun |= service.has_begun(&sentence.id);
+        }
     }
 
     /// The user does not wait for the rest of an answer: she leaves out the sentences that she has not begun. What the
@@ -430,8 +456,9 @@ impl Answers {
     fn interrupt(&mut self, service: &mut Service) -> Option<Vec<u8>> {
         let mut heard = Vec::new();
         let mut left_out = false;
-        for (id, text) in &self.said {
-            if service.has_begun(id) {
+        self.look(service);
+        for Sentence { id, text, begun } in &self.said {
+            if *begun {
                 heard.push(text.trim());
             } else {
                 service.take_back(id);

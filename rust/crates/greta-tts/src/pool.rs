@@ -3,6 +3,7 @@
 //! The sentences are still fetched one by one and in their order. So what is planned with them does not depend on how
 //! many voices there are, nor on which one is faster.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 
@@ -50,10 +51,9 @@ impl Pool {
         let shared = Arc::new(Shared::default());
         let pool = Pool(Arc::new(Owner(shared.clone())));
         for voice in voices {
-            // Also for a voice that panics: else its sentence would be waited for, for ever.
-            let end = Owner(shared.clone());
+            let shared = shared.clone();
             let thread = thread::Builder::new().name("voice".into());
-            let started = thread.spawn(move || end.0.speak(voice));
+            let started = thread.spawn(move || shared.speak(voice));
             started.map_err(|e| format!("no thread for a voice: {e}"))?;
         }
         Ok(pool)
@@ -87,7 +87,7 @@ impl Synthesizer for Pool {
     }
 
     /// Waits until the sentence is made. If nobody [wanted](Pool::want) it, it is made now, before the others. An error if
-    /// it is forgotten meanwhile.
+    /// it is forgotten meanwhile. One that could not be made is tried again when it is wanted again, as with one voice.
     fn synthesize(&mut self, ssml: &str, voice: &str) -> Result<Synthesis, String> {
         let shared = &self.0.0;
         let mut now = shared.lock();
@@ -104,7 +104,7 @@ impl Synthesizer for Pool {
             let at = at.ok_or("the sentence is not wanted any more")?;
             if let State::Done(said) = &now.wanted[at].state {
                 let said = said.clone();
-                if unknown {
+                if unknown || said.is_err() {
                     now.wanted.remove(at);
                 }
                 return said;
@@ -133,8 +133,12 @@ impl Shared {
     /// The work of one voice.
     fn speak(&self, mut tts: Voice) {
         while let Some((ssml, voice)) = self.next() {
-            let request = tts.request(&ssml, &voice);
-            let said = tts.synthesize(&request, &voice);
+            // A panic must not leave somebody waiting, nor silence the other voices.
+            let said = catch_unwind(AssertUnwindSafe(|| {
+                let request = tts.request(&ssml, &voice);
+                tts.synthesize(&request, &voice)
+            }));
+            let said = said.unwrap_or_else(|_| Err("the voice failed".into()));
             let mut now = self.lock();
             if let Some(at) = now.find(&ssml, &voice) {
                 now.wanted[at].state = State::Done(said);
@@ -184,7 +188,7 @@ impl Sentence {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
     use std::time::Duration;
 
     use super::*;
@@ -205,9 +209,10 @@ mod tests {
         fn synthesize(&mut self, ssml: &str, _voice: &str) -> Result<Synthesis, String> {
             self.begins.send(ssml.to_string()).unwrap();
             self.goes_on.recv_timeout(PATIENCE).unwrap();
-            match ssml.starts_with("bad") {
-                true => Err(format!("cannot say {ssml}")),
-                false => Ok(made(ssml)),
+            match ssml.split(' ').next() {
+                Some("bad") => Err(format!("cannot say {ssml}")),
+                Some("worse") => panic!("cannot say {ssml}"),
+                _ => Ok(made(ssml)),
             }
         }
     }
@@ -313,12 +318,37 @@ mod tests {
         assert!(begun.try_recv().is_err());
     }
 
-    /// One that panics must not be waited for.
     #[test]
-    fn a_voice_that_is_gone_is_told() {
+    fn a_sentence_that_failed_is_tried_again() {
         let (mut pool, begun, go_on) = pool(1);
+        for _ in 0..2 {
+            pool.want(["bad"].into_iter(), "V");
+            assert_eq!(next(&begun), "bad by V");
+            go_on[0].send(()).unwrap();
+            assert!(pool.synthesize("bad", "V").is_err());
+        }
+    }
+
+    #[test]
+    fn a_voice_that_panics_goes_on_with_the_next_sentence() {
+        let (mut pool, begun, go_on) = pool(1);
+        pool.want(["worse", "a"].into_iter(), "V");
+        go_on[0].send(()).unwrap();
+        assert!(pool.synthesize("worse", "V").is_err());
+        go_on[0].send(()).unwrap();
+        assert_eq!(pool.synthesize("a", "V"), Ok(made("a by V")));
         drop(begun);
-        assert!(pool.synthesize("a", "V").is_err());
-        drop(go_on);
+    }
+
+    #[test]
+    fn the_voices_end_with_the_last_one_who_has_the_pool() {
+        let (pool, begun, _go_on) = pool(2);
+        drop(pool);
+        // Each has let go of what it told with.
+        assert!(
+            begun
+                .recv_timeout(PATIENCE)
+                .is_err_and(|e| e == RecvTimeoutError::Disconnected)
+        );
     }
 }

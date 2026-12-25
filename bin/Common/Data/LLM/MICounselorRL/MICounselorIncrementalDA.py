@@ -570,7 +570,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
                 pass
             time.sleep(0.5)
 
-    if not stream_ok:
+    if not stream_ok and not interrupted.is_set():
         print("Laisser moi un instant")
         try:
             client_online = new_client()
