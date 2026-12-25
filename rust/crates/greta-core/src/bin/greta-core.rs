@@ -10,7 +10,7 @@
 use std::convert::Infallible;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use greta_bus::broker::{Broker, check_port};
 use greta_bus::client::BusClient;
@@ -61,6 +61,8 @@ async fn serve(options: Options) -> Result<Infallible, String> {
     if let Place::Alone { listen } = options.place {
         check_port(listen, *port)?;
     }
+    let started = Instant::now();
+    let ago = options.time_zero.map(since).transpose()?;
     let folder = std::path::absolute(greta).map_err(|e| format!("{}: {e}", greta.display()))?;
     let repo = folder
         .ancestors()
@@ -97,11 +99,23 @@ async fn serve(options: Options) -> Result<Infallible, String> {
         .await
         .map_err(|e| format!("cannot connect to {address}: {e}"))?;
     // Greta's clock has whole milliseconds too (`DefaultTimeController`).
-    let begun = Instant::now();
-    let clock = move || begun.elapsed().as_millis() as f64 / 1000.0;
+    let (begun, before) = match ago {
+        Some(ago) => (started, ago),
+        None => (Instant::now(), Duration::ZERO),
+    };
+    let clock = move || (before + begun.elapsed()).as_millis() as f64 / 1000.0;
     let mut service = Service::new(topics, &character, clock())?;
     println!("greta-core ready on {address}: {}{beside}", voice.from);
     run(&mut bus, &mut service, &mut ways, preparer, &clock).await
+}
+
+/// How long ago `time_zero` was, in milliseconds since 1970. An error if it is not within the last day: it would be a mistake,
+/// such as seconds for milliseconds.
+fn since(time_zero: u64) -> Result<Duration, String> {
+    let zero = UNIX_EPOCH.checked_add(Duration::from_millis(time_zero));
+    zero.and_then(|zero| SystemTime::now().duration_since(zero).ok())
+        .filter(|ago| *ago <= Duration::from_secs(24 * 3600))
+        .ok_or_else(|| format!("--time-zero {time_zero}: not within the last day"))
 }
 
 /// Who speaks.

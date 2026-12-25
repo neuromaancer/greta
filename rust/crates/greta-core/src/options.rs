@@ -15,7 +15,7 @@ const MOST_VOICES: usize = 16;
 
 pub const USAGE: &str = "\
 usage: greta-core [--greta <checkout>] [--character <file>] [--voices 1] [--port 61613] [--listen <address>]
-                  [the ways in]
+                  [--time-zero <ms>] [the ways in]
        greta-core --shadow [--host localhost] [--port 61613] [--greta <checkout>] [--character <file>] [--voices 1]
 
   --greta      a Greta checkout, or a folder in one (default: the current folder)
@@ -24,6 +24,8 @@ usage: greta-core [--greta <checkout>] [--character <file>] [--voices 1] [--port
   --listen     an address of this machine for clients on others too, 0.0.0.0 for all of them (default: this machine
                only). There is no password: whoever reaches the port can make the agent speak.
   --shadow     beside a Java Greta: hears what is sent to it, answers on the greta.shadow. topics
+  --time-zero  when her clock was at 0, in milliseconds since 1970; at most a day ago (default: when the program
+               is ready). Characters that share it, on one machine, have the same times and frame numbers.
   --voices     how many sentences can be made at the same time, each by a voice program of its own (default: 1)
 
 The ways in, each off unless it is asked for:
@@ -64,6 +66,8 @@ pub struct Options {
     pub place: Place,
     /// How many sentences can be made at the same time.
     pub voices: usize,
+    /// When her clock was at 0, in milliseconds since 1970; else when the program is ready.
+    pub time_zero: Option<u64>,
     pub ways: Asked,
 }
 
@@ -149,6 +153,7 @@ impl Options {
                 listen: Listen::ThisMachine,
             },
             voices: 1,
+            time_zero: None,
             ways: Asked::default(),
         };
         let (mut shadow, mut host, mut listen) = (false, None, None);
@@ -172,6 +177,10 @@ impl Options {
                     listen = Some(Listen::Address(text.parse().map_err(|_| bad(&text))?));
                 }
                 "--shadow" => shadow = true,
+                "--time-zero" => {
+                    let text = value()?;
+                    options.time_zero = Some(text.parse().map_err(|_| bad(&text))?);
+                }
                 "--voices" => {
                     let text = value()?;
                     // Each is a program that takes memory.
@@ -363,6 +372,7 @@ mod tests {
                 listen: Listen::ThisMachine,
             },
             voices: 1,
+            time_zero: None,
             ways: Asked::default(),
         };
         assert_eq!(expected.ways.modiff_vq, None);
@@ -371,7 +381,7 @@ mod tests {
 
     #[test]
     fn reads_its_options() {
-        let args = "--greta /g --character c.ini --port 0 --listen 0.0.0.0 --voices 3";
+        let args = "--greta /g --character c.ini --port 0 --listen 0.0.0.0 --voices 3 --time-zero 1700000000000";
         let args: Vec<&str> = args.split(' ').collect();
         let expected = Options {
             greta: "/g".into(),
@@ -381,6 +391,7 @@ mod tests {
                 listen: Listen::Address([0, 0, 0, 0].into()),
             },
             voices: 3,
+            time_zero: Some(1_700_000_000_000),
             ways: Asked::default(),
         };
         assert_eq!(read(&args), Ok(expected));
@@ -518,6 +529,7 @@ mod tests {
             (&["--listen", "here"], "\"here\""),
             (&["--voices", "0"], "bad --voices \"0\": 1 to 16"),
             (&["--voices", "17"], "\"17\""),
+            (&["--time-zero", "-1"], "--time-zero \"-1\""),
             (&["--other"], "--other"),
             (&["x"], "\"x\""),
             (&["--host", "h"], "--host goes with --shadow"),

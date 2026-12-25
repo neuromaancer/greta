@@ -5,7 +5,7 @@ mod common;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use common::files::as_sent;
 use common::made_up::MadeUp;
@@ -367,6 +367,38 @@ async fn several_voices_say_what_one_says() {
     let ids: Vec<&str> = said[0].iter().map(|(id, _)| id.as_str()).collect();
     assert_eq!(ids, ["r0", "r1", "r1", "r2", "r3"]);
     assert!(said[0] == said[1]);
+}
+
+/// Two characters whose clocks began at the same moment, though they started one after the other.
+#[tokio::test]
+async fn characters_can_share_a_clock() {
+    let millis = || {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        since.as_millis() as u64
+    };
+    let zero = millis() - 60_000;
+    for _ in 0..2 {
+        let core = start_with(&[RECORDED], &["--time-zero", &zero.to_string()]).await;
+        let topics = Topics::default();
+        let feedback = [topics.feedback.clone()];
+        let mut client = BusClient::connect(&core.address, topics.clone(), &feedback)
+            .await
+            .unwrap();
+        let id = RequestId::new("r1").unwrap();
+        let request = fml_request(&topics, &id, &fml("01-salutation")).unwrap();
+        client.send(request).await.unwrap();
+        let message = timeout(PATIENCE, client.next()).await.expect("no start");
+        let now = (millis() - zero) as i64;
+        let Some(Ok(BusMessage::Feedback(start))) = message else {
+            panic!("{message:?}");
+        };
+        // The start is told when it comes, and gives the time of it.
+        assert!((start.time_ms - now).abs() < 2000, "{start:?} {now}");
+    }
+    let seconds = ["--port", "0", "--time-zero", "1700000000"];
+    let output = program(&[RECORDED]).args(seconds).output().await.unwrap();
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(error.contains("not within the last day"), "{error}");
 }
 
 /// From OpenFace to a model, through the program.
