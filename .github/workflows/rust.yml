@@ -109,6 +109,9 @@ jobs:
     env:
       GRETA_TTS_REPLAY: tests/tts
       GRETA_REQUIRED: "1"
+      # stomp.py looks up the machine's own names whenever it is imported. On the macOS machines nobody answers: every
+      # Python that starts would wait 105 s, and the tests start many.
+      STOMP_SKIP_HOSTNAME_SCAN: "1"
     defaults:
       run:
         shell: bash
