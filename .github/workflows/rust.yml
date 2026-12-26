@@ -1,6 +1,6 @@
 # Checks the Rust port (rust/) on Windows, Linux and macOS: format, lints as errors, tests; then the reference tests on
-# greta-core alone, without Java; and the agent's window in Godot, on Linux. TTS is replayed from tests/tts: no Azure
-# key, no secret.
+# greta-core alone, without Java; the Python tests that need no running Greta; and the agent's window in Godot, on
+# Linux. TTS is replayed from tests/tts: no Azure key, no secret.
 # Separate from tests.yml (Greta's Java build and reference tests), which it does not touch.
 name: rust
 
@@ -174,3 +174,10 @@ jobs:
             tests/output/
             greta-core.log
           if-no-files-found: ignore
+
+      # testpaths in pyproject.toml: the client with its director, and the counsellor's script, whose language model is
+      # made up. Here and not in a job of their own: a macOS machine more is one more to wait for. Whatever became of
+      # the steps before.
+      - name: Python tests that need no running Greta
+        if: ${{ !cancelled() }}
+        run: uv run pytest -rs
