@@ -6,8 +6,9 @@ name: rust
 
 on:
   push:
-    # rust-port: the branch of the port, checked before it reaches master.
-    branches: ["master", "rust-port"]
+    # rust-port: the branch of the port, checked before it reaches master. feat/worker-processes: the work on several
+    # characters, voices and text generators, checked before it reaches rust-port.
+    branches: ["master", "rust-port", "feat/worker-processes"]
   pull_request:
     branches: ["master"]
   workflow_dispatch:
