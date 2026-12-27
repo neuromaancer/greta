@@ -2,6 +2,7 @@
 
 pub mod cereproc;
 pub mod child;
+pub mod pool;
 pub mod process;
 pub mod protocol;
 pub mod ssml;

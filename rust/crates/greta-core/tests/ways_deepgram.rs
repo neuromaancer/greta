@@ -172,6 +172,8 @@ fn she_listens_again_after_an_interruption() {
     ear.heard("Speech Final: Encore", 9.0);
     ear.told(&told(END, FeedbackKind::Start));
     assert_eq!(ear.told(&told(END, FeedbackKind::Stopped)), Do::Listen);
+    ear.answers();
+    assert_eq!(ear.told(&told(END, FeedbackKind::Revoked)), Do::Listen);
 }
 
 #[test]

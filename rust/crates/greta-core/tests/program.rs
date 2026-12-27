@@ -5,14 +5,16 @@ mod common;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use common::files::as_sent;
 use common::made_up::MadeUp;
 use common::{VOICE, camille, fake_script, fml, repo};
 use greta_bus::client::BusClient;
 use greta_bus::messages::{Audio, BusMessage, FeedbackKind, Topics};
-use greta_bus::requests::{RequestId, conversation_request, fml_request};
+use greta_bus::requests::{
+    RequestId, conversation_request, fml_request, play_request, propose_request, revoke_request,
+};
 use greta_core::character::Character;
 use greta_core::draw::RandomDraw;
 use greta_core::fml::{Intention, parse, sentence};
@@ -322,6 +324,78 @@ async fn a_word_of_the_turn_manager_makes_her_nod() {
     }
 }
 
+/// The sentences are made at the same time, but planned and said in the order in which they came.
+#[tokio::test]
+async fn several_voices_say_what_one_says() {
+    let names = [
+        "01-salutation",
+        "12-deux-phrases",
+        "01-salutation",
+        "16-hochement",
+    ];
+    let mut said: Vec<Vec<(String, Vec<u8>)>> = Vec::new();
+    for voices in ["1", "3"] {
+        let environment = [RECORDED, ("GRETA_CORE_SEED", "1")];
+        let core = start_with(&environment, &["--voices", voices]).await;
+        let topics = Topics::default();
+        let audio = [topics.audio.clone()];
+        let mut client = BusClient::connect(&core.address, topics.clone(), &audio)
+            .await
+            .unwrap();
+        for (n, name) in names.iter().enumerate() {
+            let appended = fml(name).replacen("<fml-apml", r#"<fml-apml composition="append""#, 1);
+            let id = RequestId::new(&format!("r{n}")).unwrap();
+            let request = fml_request(&topics, &id, &appended).unwrap();
+            client.send(request).await.unwrap();
+        }
+        let mut sounds = Vec::new();
+        // The second request has two sentences.
+        while sounds.len() < 5 {
+            let message = timeout(PATIENCE, client.next()).await.expect("no sound");
+            let Some(Ok(BusMessage::Audio(audio))) = message else {
+                panic!("{message:?}");
+            };
+            sounds.push((audio.request_id, audio.pcm));
+        }
+        said.push(sounds);
+    }
+    let ids: Vec<&str> = said[0].iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, ["r0", "r1", "r1", "r2", "r3"]);
+    assert!(said[0] == said[1]);
+}
+
+/// Two characters whose clocks began at the same moment, though they started one after the other.
+#[tokio::test]
+async fn characters_can_share_a_clock() {
+    let millis = || {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        since.as_millis() as u64
+    };
+    let zero = millis() - 60_000;
+    for _ in 0..2 {
+        let core = start_with(&[RECORDED], &["--time-zero", &zero.to_string()]).await;
+        let topics = Topics::default();
+        let feedback = [topics.feedback.clone()];
+        let mut client = BusClient::connect(&core.address, topics.clone(), &feedback)
+            .await
+            .unwrap();
+        let id = RequestId::new("r1").unwrap();
+        let request = fml_request(&topics, &id, &fml("01-salutation")).unwrap();
+        client.send(request).await.unwrap();
+        let message = timeout(PATIENCE, client.next()).await.expect("no start");
+        let now = (millis() - zero) as i64;
+        let Some(Ok(BusMessage::Feedback(start))) = message else {
+            panic!("{message:?}");
+        };
+        // The start is told when it comes, and gives the time of it.
+        assert!((start.time_ms - now).abs() < 2000, "{start:?} {now}");
+    }
+    let seconds = ["--port", "0", "--time-zero", "1700000000"];
+    let output = program(&[RECORDED]).args(seconds).output().await.unwrap();
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(error.contains("not within the last day"), "{error}");
+}
+
 /// From OpenFace to a model, through the program.
 #[tokio::test]
 async fn openface_reaches_a_model() {
@@ -381,6 +455,15 @@ impl Answers {
         ];
         start_with(&environment, options).await
     }
+
+    /// What the voice was given for `sound`.
+    fn ssml_of(&self, sound: &Audio) -> String {
+        let recordings = std::fs::read_dir(&self.0).unwrap();
+        let mut recordings = recordings.map(|file| file.unwrap().path());
+        let recording = recordings.find(|file| std::fs::read(file).unwrap() == sound.pcm);
+        let ssml = recording.expect("no such sound").with_extension("ssml");
+        std::fs::read_to_string(ssml).unwrap()
+    }
 }
 
 impl Drop for Answers {
@@ -438,11 +521,7 @@ async fn an_answer_is_spoken_in_order() {
     let end = "fml-endSentence-3".to_string();
     assert_eq!(ids, [sentence(0), sentence(1), sentence(2), end]);
     for (sound, text) in sounds.iter().zip(sentences) {
-        let recordings = std::fs::read_dir(&answers.0).unwrap();
-        let mut recordings = recordings.map(|file| file.unwrap().path());
-        let recording = recordings.find(|file| std::fs::read(file).unwrap() == sound.pcm);
-        let ssml = recording.expect("no such sound").with_extension("ssml");
-        let ssml = std::fs::read_to_string(ssml).unwrap();
+        let ssml = answers.ssml_of(sound);
         let word = text.split(' ').next().unwrap();
         assert!(ssml.contains(word), "{text}: {ssml}");
     }
@@ -491,6 +570,67 @@ async fn the_first_sentence_of_an_answer_replaces_the_rest() {
         "{} s, after {end} s",
         sounds[1].start_s
     );
+}
+
+/// While the script still writes the answer, and when it is through but she is not.
+#[tokio::test]
+async fn an_answer_is_interrupted() {
+    const LONG: &str = "Je vais vous raconter une longue histoire que vous connaissez peut-être.";
+    let options = ["--counsellor=0", "--interruptible"];
+    let spoken = [LONG, "La voici.", "Trop tard.", "Pardon."];
+    // To the first question, to the interruption, and to the second question.
+    for (name, answers) in [
+        (
+            "writing",
+            format!("START:{LONG}\nLa voici.\n--\nTrop tard.\nSTOP\n--\nSTART:Pardon.\nSTOP\n"),
+        ),
+        (
+            "written",
+            format!("START:{LONG}\nLa voici.\nSTOP\n--\n--\nSTART:Pardon.\nSTOP\n"),
+        ),
+    ] {
+        let answers = Answers::new(name, &answers, &spoken);
+        let mut core = answers.start(&options).await;
+        let mut error = BufReader::new(core.child.stderr.take().unwrap()).lines();
+        let topics = Topics::default();
+        let all = [&topics.feedback, &topics.audio].map(String::clone);
+        let mut client = BusClient::connect(&core.address, topics.clone(), &all)
+            .await
+            .unwrap();
+        let ask = conversation_request(&topics, "send Racontez.");
+        client.send(ask).await.unwrap();
+        let (mut sounds, mut told) = (Vec::new(), Vec::new());
+        while told.last() != Some(&FeedbackKind::End) {
+            let message = timeout(PATIENCE, client.next()).await.expect("no end");
+            match message.expect("closed").unwrap() {
+                BusMessage::Audio(audio) => {
+                    sounds.push(audio);
+                    if sounds.len() == 1 {
+                        let stop = conversation_request(&topics, "send Stop !");
+                        client.send(stop).await.unwrap();
+                    }
+                }
+                BusMessage::Feedback(feedback) => {
+                    assert!(feedback.request_id.starts_with("fml-endSentence"));
+                    told.push(feedback.kind);
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        // One end, that of the second answer; the pause at the end is a sound too.
+        assert_eq!(told, [FeedbackKind::Start, FeedbackKind::End], "{name}");
+        let said: Vec<String> = sounds.iter().map(|it| answers.ssml_of(it)).collect();
+        assert_eq!(said.len(), 3, "{name}: {said:?}");
+        assert!(said[0].contains("histoire") && said[1].contains("Pardon"));
+        core.child.start_kill().unwrap();
+        let mut got = Vec::new();
+        while let Some(line) = error.next_line().await.unwrap() {
+            got.extend(line.split_once("DA got ").map(|(_, got)| got.to_string()));
+        }
+        assert_eq!(got.len(), 3, "{name}: {got:?}");
+        assert_eq!(got[1], format!("INTERRUPTED#SEP#{LONG}"));
+        assert!(got[2].contains("#SEP#Stop !#SEP#"), "{got:?}");
+    }
 }
 
 /// What the user says goes to the script; a second question must wait for the answer to the first.
@@ -1184,4 +1324,67 @@ mod signals {
         timeout(PATIENCE, started).await.expect("no worker");
         assert_ends(child, "-TERM", &files).await;
     }
+}
+
+/// Three sentences are planned; while she says the first, a director takes the other two back and has her say another.
+#[tokio::test]
+async fn a_director_changes_what_comes_next() {
+    use FeedbackKind::{End, Ready, Revoked, Start};
+    let core = start(&[("GRETA_TTS_REPLAY", "tests/tts")]).await;
+    let topics = Topics::default();
+    let all = [&topics.feedback, &topics.audio].map(String::clone);
+    let client = BusClient::connect(&core.address, topics.clone(), &all).await;
+    let mut client = client.unwrap();
+    let id = |name: &str| RequestId::new(name).unwrap();
+    let propose = |name: &str, says: &str| propose_request(&topics, &id(name), &fml(says)).unwrap();
+    let first = [
+        ("u1", "02-phrase-neutre"),
+        ("u2", "01-salutation"),
+        ("u3", "04-geste-battement"),
+    ];
+    for (name, says) in first {
+        client.send(propose(name, says)).await.unwrap();
+        client.send(play_request(&topics, &id(name))).await.unwrap();
+    }
+    let (mut told, mut sounds) = (Vec::new(), Vec::new());
+    while told.last() != Some(&("u4".to_string(), End)) {
+        let message = timeout(PATIENCE, client.next()).await.expect("no end");
+        match message.expect("closed").unwrap() {
+            BusMessage::Audio(audio) => sounds.push(audio),
+            BusMessage::Feedback(it) => {
+                told.push((it.request_id.clone(), it.kind.clone()));
+                // The other two are ready by now, or are not made at all.
+                if (it.request_id.as_str(), it.kind) == ("u1", Start) {
+                    client
+                        .send(revoke_request(&topics, &id("u2")))
+                        .await
+                        .unwrap();
+                    client
+                        .send(revoke_request(&topics, &id("u3")))
+                        .await
+                        .unwrap();
+                    client.send(propose("u4", "06-emotion-joie")).await.unwrap();
+                    client.send(play_request(&topics, &id("u4"))).await.unwrap();
+                }
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    let of = |name: &str| {
+        let kinds = told.iter().filter(|(id, _)| id == name);
+        kinds.map(|(_, kind)| kind.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(of("u1"), [Ready, Start, End]);
+    assert_eq!(of("u4"), [Ready, Start, End]);
+    for name in ["u2", "u3"] {
+        let told = of(name);
+        assert!(
+            told == [Ready, Revoked] || told == [Revoked],
+            "{name}: {told:?}"
+        );
+    }
+    let heard: Vec<&str> = sounds.iter().map(|it| it.request_id.as_str()).collect();
+    assert_eq!(heard, ["u1", "u4"]);
+    let silence = sounds[1].start_s - (sounds[0].start_s + sounds[0].duration_s());
+    assert!((0.0..1.0).contains(&silence), "{silence} s between them");
 }

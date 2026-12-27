@@ -11,10 +11,12 @@ use crate::ways::modiff::UNITS;
 /// Camille, as `Configurations/Minimal/deterministic.ini` sets her.
 const CHARACTER: &str = "Common/Data/characters/Camille_deterministic.ini";
 
+const MOST_VOICES: usize = 16;
+
 pub const USAGE: &str = "\
-usage: greta-core [--greta <checkout>] [--character <file>] [--port 61613] [--listen <address>]
-                  [the ways in]
-       greta-core --shadow [--host localhost] [--port 61613] [--greta <checkout>] [--character <file>]
+usage: greta-core [--greta <checkout>] [--character <file>] [--voices 1] [--port 61613] [--listen <address>]
+                  [--time-zero <ms>] [the ways in]
+       greta-core --shadow [--host localhost] [--port 61613] [--greta <checkout>] [--character <file>] [--voices 1]
 
   --greta      a Greta checkout, or a folder in one (default: the current folder)
   --character  the character's file, relative to bin/ (default: Camille, as in the tests)
@@ -22,6 +24,9 @@ usage: greta-core [--greta <checkout>] [--character <file>] [--port 61613] [--li
   --listen     an address of this machine for clients on others too, 0.0.0.0 for all of them (default: this machine
                only). There is no password: whoever reaches the port can make the agent speak.
   --shadow     beside a Java Greta: hears what is sent to it, answers on the greta.shadow. topics
+  --time-zero  when her clock was at 0, in milliseconds since 1970; at most a day ago (default: when the program
+               is ready). Characters that share it, on one machine, have the same times and frame numbers.
+  --voices     how many sentences can be made at the same time, each by a voice program of its own (default: 1)
 
 The ways in, each off unless it is asked for:
   --modiff-vq[=5561]  the listening face of the model MODIFF_VQ, which connects to this port
@@ -40,6 +45,8 @@ The ways in, each off unless it is asked for:
       --condition Baseline|RL
       --system-prompt <text>
                       the settings of Java's window (default: the first ones)
+      --interruptible what the user says while she answers is answered at once: she leaves out the sentences that she
+                      has not begun (default: it is dropped while the script still writes the answer)
   --deepgram[=4040]   with --counsellor: what the user says, from the microphone. The core starts its script, with the
                       Python that the variable GRETA_DEEPGRAM names. The user's voice goes to the service.
       --listen-automatically
@@ -55,6 +62,10 @@ pub struct Options {
     pub character: PathBuf,
     pub port: u16,
     pub place: Place,
+    /// How many sentences can be made at the same time.
+    pub voices: usize,
+    /// When her clock was at 0, in milliseconds since 1970; else when the program is ready.
+    pub time_zero: Option<u64>,
     pub ways: Asked,
 }
 
@@ -112,6 +123,8 @@ pub struct Counsellor {
     /// The port that its script connects to; 0 for any free one.
     pub port: u16,
     pub settings: Settings,
+    /// Whether the user can interrupt an answer.
+    pub interruptible: bool,
 }
 
 /// What the user says.
@@ -133,12 +146,15 @@ impl Options {
             place: Place::Alone {
                 listen: Listen::ThisMachine,
             },
+            voices: 1,
+            time_zero: None,
             ways: Asked::default(),
         };
         let (mut shadow, mut host, mut listen) = (false, None, None);
         let (mut modiff_vq, mut units) = (None, None);
         let (mut openface, mut pass_on) = (None, Vec::new());
         let (mut counsellor, mut settings, mut set) = (None, Settings::default(), None);
+        let mut interruptible = false;
         let (mut deepgram, mut automatic) = (None, false);
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or(format!("{arg} needs a value"));
@@ -155,7 +171,22 @@ impl Options {
                     listen = Some(Listen::Address(text.parse().map_err(|_| bad(&text))?));
                 }
                 "--shadow" => shadow = true,
+                "--time-zero" => {
+                    let text = value()?;
+                    options.time_zero = Some(text.parse().map_err(|_| bad(&text))?);
+                }
+                "--voices" => {
+                    let text = value()?;
+                    // Each is a program that takes memory.
+                    let some = text.parse().ok().filter(|n| (1..=MOST_VOICES).contains(n));
+                    options.voices =
+                        some.ok_or_else(|| format!("{}: 1 to {MOST_VOICES}", bad(&text)))?;
+                }
                 "--listen-automatically" => automatic = true,
+                "--interruptible" => {
+                    interruptible = true;
+                    set = Some(arg);
+                }
                 "--microsaccades" => options.ways.microsaccades = true,
                 "--host" => host = Some(value()?),
                 "--language" => {
@@ -235,7 +266,11 @@ impl Options {
             (None, None) => None,
         };
         options.ways.counsellor = match (counsellor, set) {
-            (Some(port), _) => Some(Counsellor { port, settings }),
+            (Some(port), _) => Some(Counsellor {
+                port,
+                settings,
+                interruptible,
+            }),
             (None, Some(set)) => return Err(format!("{set} goes with --counsellor")),
             (None, None) => None,
         };
@@ -317,6 +352,8 @@ mod tests {
             place: Place::Alone {
                 listen: Listen::ThisMachine,
             },
+            voices: 1,
+            time_zero: None,
             ways: Asked::default(),
         };
         assert_eq!(expected.ways.modiff_vq, None);
@@ -325,7 +362,7 @@ mod tests {
 
     #[test]
     fn reads_its_options() {
-        let args = "--greta /g --character c.ini --port 0 --listen 0.0.0.0";
+        let args = "--greta /g --character c.ini --port 0 --listen 0.0.0.0 --voices 3 --time-zero 1700000000000";
         let args: Vec<&str> = args.split(' ').collect();
         let expected = Options {
             greta: "/g".into(),
@@ -334,6 +371,8 @@ mod tests {
             place: Place::Alone {
                 listen: Listen::Address([0, 0, 0, 0].into()),
             },
+            voices: 3,
+            time_zero: Some(1_700_000_000_000),
             ways: Asked::default(),
         };
         assert_eq!(read(&args), Ok(expected));
@@ -415,6 +454,7 @@ mod tests {
         let javas = Counsellor {
             port: 4000,
             settings: settings("Baseline", "Resistant", "Drinking", ""),
+            interruptible: false,
         };
         assert_eq!(counsellor(&["--counsellor"]), javas);
         let args = [
@@ -427,10 +467,12 @@ mod tests {
             "Open",
             "--system-prompt",
             "Be kind",
+            "--interruptible",
         ];
         let other = Counsellor {
             port: 0,
             settings: settings("RL", "Open", "Sport", "Be kind"),
+            interruptible: true,
         };
         assert_eq!(counsellor(&args), other);
         let french = read(&["--counsellor", "--language", "FR"]).unwrap().ways;
@@ -460,6 +502,9 @@ mod tests {
             (&["--port", "65536"], "\"65536\""),
             (&["--port"], "--port needs a value"),
             (&["--listen", "here"], "\"here\""),
+            (&["--voices", "0"], "bad --voices \"0\": 1 to 16"),
+            (&["--voices", "17"], "\"17\""),
+            (&["--time-zero", "-1"], "--time-zero \"-1\""),
             (&["--other"], "--other"),
             (&["x"], "\"x\""),
             (&["--host", "h"], "--host goes with --shadow"),
@@ -509,6 +554,10 @@ mod tests {
             (
                 &["--system-prompt", "x"],
                 "--system-prompt goes with --counsellor",
+            ),
+            (
+                &["--interruptible"],
+                "--interruptible goes with --counsellor",
             ),
             (
                 &["--shadow", "--counsellor"],

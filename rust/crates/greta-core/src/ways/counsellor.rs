@@ -5,6 +5,9 @@ use crate::character::Language;
 /// Between two parts of a request.
 const SEPARATOR: &str = "#SEP#";
 
+/// The first part of the line that ends an answer before its end. Java has none.
+const INTERRUPTED: &str = "INTERRUPTED";
+
 /// Lines of the script that begin like this are about itself.
 const DIAGNOSTICS: [&str; 3] = [
     "[MICounselorIncrementalDA]",
@@ -56,8 +59,10 @@ pub enum Answer {
 pub struct Counsellor {
     language: Language,
     settings: Settings,
-    /// Whether an answer is being written.
-    answering: bool,
+    /// How many answers are still being written, one after the other.
+    answers: usize,
+    /// How many of them, from the first one on, nobody waits for any more.
+    dropped: usize,
 }
 
 impl Counsellor {
@@ -65,7 +70,8 @@ impl Counsellor {
         Counsellor {
             language,
             settings,
-            answering: false,
+            answers: 0,
+            dropped: 0,
         }
     }
 
@@ -79,10 +85,19 @@ impl Counsellor {
         if text.trim().is_empty() {
             return Err("nothing was said");
         }
-        if self.answering {
+        if self.answers > self.dropped {
             return Err("still answering");
         }
         Ok(self.request(text))
+    }
+
+    /// The user does not wait for the end of her answer, of which `heard` was said, and all of it unless `left_out`. What
+    /// tells it to the script, which writes no more of it and remembers only what was said; `None` if the answer was
+    /// complete. What still comes of it is [`Answer::Nothing`], and the next question can be asked.
+    pub fn interrupt(&mut self, heard: &str, left_out: bool) -> Option<Vec<u8>> {
+        let writing = self.answers > self.dropped;
+        self.dropped = self.answers;
+        (writing || left_out).then(|| line(&[INTERRUPTED, heard]))
     }
 
     /// The request that ends a conversation, also while an answer is being written.
@@ -90,9 +105,8 @@ impl Counsellor {
         self.request("STOPCONV")
     }
 
-    /// A line in ISO-8859-1.
     fn request(&mut self, text: &str) -> Vec<u8> {
-        self.answering = true;
+        self.answers += 1;
         let language = match self.language {
             Language::En => "EN",
             Language::Fr => "FR",
@@ -103,7 +117,7 @@ impl Counsellor {
             theme,
             system_prompt,
         } = &self.settings;
-        let parts = [
+        line(&[
             "Online",
             language,
             condition,
@@ -111,23 +125,24 @@ impl Counsellor {
             theme,
             text,
             system_prompt,
-        ];
-        let line = parts.join(SEPARATOR).replace("\r\n", " ");
-        let line = line.chars().map(|c| match c {
-            '\r' | '\n' => b' ',
-            c => u8::try_from(c).unwrap_or(b'?'),
-        });
-        line.chain(*b"\n").collect()
+        ])
     }
 
     /// Reads a line of the script's output.
     pub fn read(&mut self, line: &str) -> Answer {
-        if line.trim() == "STOP" {
-            self.answering = false;
-            return Answer::End;
-        }
         if DIAGNOSTICS.iter().any(|start| line.starts_with(start)) {
             return Answer::Log(line.into());
+        }
+        let over = line.trim() == "STOP";
+        if over {
+            self.answers = self.answers.saturating_sub(1);
+        }
+        if self.dropped > 0 {
+            self.dropped -= usize::from(over);
+            return Answer::Nothing;
+        }
+        if over {
+            return Answer::End;
         }
         const FIRST: &str = "START:";
         let text = line.replace(FIRST, "");
@@ -139,8 +154,18 @@ impl Counsellor {
         Answer::Sentence { first, text }
     }
 
-    /// The script has ended: no answer is being written any more. Whether there was one.
+    /// The script has ended: no answer is being written any more. Whether there was one that somebody waits for.
     pub fn ended(&mut self) -> bool {
-        std::mem::take(&mut self.answering)
+        std::mem::take(&mut self.answers) > std::mem::take(&mut self.dropped)
     }
+}
+
+/// A line for the script, in ISO-8859-1.
+fn line(parts: &[&str]) -> Vec<u8> {
+    let line = parts.join(SEPARATOR).replace("\r\n", " ");
+    let line = line.chars().map(|c| match c {
+        '\r' | '\n' => b' ',
+        c => u8::try_from(c).unwrap_or(b'?'),
+    });
+    line.chain(*b"\n").collect()
 }

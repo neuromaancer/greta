@@ -1,6 +1,6 @@
 # Checks the Rust port (rust/) on Windows, Linux and macOS: format, lints as errors, tests; then the reference tests on
-# greta-core alone, without Java; and the agent's window in Godot, on Linux. TTS is replayed from tests/tts: no Azure
-# key, no secret.
+# greta-core alone, without Java; the Python tests that need no running Greta; and the agent's window in Godot, on
+# Linux. TTS is replayed from tests/tts: no Azure key, no secret.
 # Separate from tests.yml (Greta's Java build and reference tests), which it does not touch.
 name: rust
 
@@ -108,6 +108,9 @@ jobs:
     env:
       GRETA_TTS_REPLAY: tests/tts
       GRETA_REQUIRED: "1"
+      # stomp.py looks up the machine's own names whenever it is imported. On the macOS machines nobody answers: every
+      # Python that starts would wait 105 s, and the tests start many.
+      STOMP_SKIP_HOSTNAME_SCAN: "1"
     defaults:
       run:
         shell: bash
@@ -151,6 +154,11 @@ jobs:
       - name: Reference tests
         run: uv run pytest tests/test_reference.py
 
+      - name: Two characters that take turns, on two more greta-core
+        run: uv run pytest tests/test_scene.py
+        env:
+          GRETA_CORE: rust/target/release/greta-core${{ runner.os == 'Windows' && '.exe' || '' }}
+
       - name: Stop greta-core
         if: always()
         shell: pwsh
@@ -168,3 +176,8 @@ jobs:
             tests/output/
             greta-core.log
           if-no-files-found: ignore
+
+      # testpaths in pyproject.toml. Not a job of its own, which would wait for one more macOS machine.
+      - name: Python tests that need no running Greta
+        if: ${{ !cancelled() }}
+        run: uv run pytest -rs

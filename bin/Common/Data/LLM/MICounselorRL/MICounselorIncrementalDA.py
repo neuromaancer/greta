@@ -21,6 +21,7 @@ from RL_client import RL_client
 import unicodedata
 import re
 
+import queue
 import threading
 from deep_translator import GoogleTranslator
 from utils_mistral_online import *
@@ -441,7 +442,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
     da = get_client_intent(question, context, language)
 
     serv2.send_message([question,context])
-    time.sleep(2)
+    interrupted.wait(2)
     if "Chang" in da or "Modif" in da:
         change =True
     else:
@@ -460,7 +461,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
             serv.send_message([welcome,context])
            # print(welcome)
             
-        time.sleep(2)
+        interrupted.wait(2)
     if condition=="RL":
         therapist_da = RL.step(question,da)
 
@@ -498,6 +499,8 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
         """Run the streaming loop.  Returns (answer_so_far, curr_sent_remainder).
         Raises on any stream-level failure."""
         nonlocal answer, curr_sent, FIRST_SENTENCE, start
+        if interrupted.is_set():
+            return
         if LOCAL_MODE:
             response = client_inst.chat.completions.create(model=model, messages=prompt, stream=True)
         else:
@@ -506,6 +509,8 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
             current_silence = [0, 0, 0, 0]
             serv_da.send_message([da, str(therapist_da), current_silence])
             for event in response:
+                if interrupted.is_set():
+                    return
                 chunk = event.data if not LOCAL_MODE else event
                 if chunk.choices[0].delta.content is None:
                     pass
@@ -514,8 +519,8 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
                     if answer != "":
                         answer = clean_answer(answer)
                         response_time = time.perf_counter() - start
-                        if response_time < min_response_time:
-                            time.sleep(min_response_time - response_time)
+                        if response_time < min_response_time and interrupted.wait(min_response_time - response_time):
+                            return
                     start = time.perf_counter()
                     answer += curr_sent
                     answer = clean_answer(answer)
@@ -576,7 +581,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
                 pass
             time.sleep(0.5)
 
-    if not stream_ok:
+    if not stream_ok and not interrupted.is_set():
         print("Laisser moi un instant")
         try:
             if LOCAL_MODE:
@@ -603,7 +608,8 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
             safe_fallback = "Desole, je rencontre un probleme technique. Pouvez-vous repeter ?"
             serv.send_message([safe_fallback, context])
             answer += safe_fallback
-    time.sleep(min_response_time )
+    if interrupted.wait(min_response_time):
+        curr_sent = ""  # the user does not wait for the rest
     if curr_sent != "":
         #da = get_therapist_intent(curr_sent,context)
         curr_sent = clean_answer(curr_sent)
@@ -622,7 +628,7 @@ def ask_online_chunk(question,language,condition,type,subject,system_prompt,mess
     answer = answer.replace(']', ' ')
     answer = clean_answer(answer)
 
-    if ("END_CONVO" in answer and n_turn >=8 and condition!="RL") or (condition=="RL" and "Closing" in therapist_da and n_turn >=8) or (condition=="RL" and "clôture" in therapist_da and n_turn >=10):
+    if not interrupted.is_set() and (("END_CONVO" in answer and n_turn >=8 and condition!="RL") or (condition=="RL" and "Closing" in therapist_da and n_turn >=8) or (condition=="RL" and "clôture" in therapist_da and n_turn >=10)):
         if n_change > 2:
             stop_phrase = open(os.path.join(os.path.dirname(__file__), "prompts/" + language + "_stop_good.txt"), "r", encoding="utf-8").read()
             stop_phrase = clean_answer(stop_phrase)
@@ -673,6 +679,39 @@ def append_interaction_to_chat_log(question, answer, messages=None,messages_onli
     messages_online.append({"role": "assistant", "content": answer})
     return messages,messages_online
 
+# The Rust core sends a line that begins like this, with what was said of the answer, when the user does not wait for its
+# end. Java never does.
+INTERRUPTED = "INTERRUPTED#SEP#"
+requests = queue.Queue()  # what is to be done, each with the event that ends its answer
+interrupted = threading.Event()  # that of the answer that is being written
+
+def read_requests():
+    """Reads on while an answer is being written. `None` when the connection has ended."""
+    last = threading.Event()
+    msg = ""
+    while msg is not None:
+        try:
+            msg = _recv_line()
+        except OSError:
+            msg = None
+        if msg is not None and msg.startswith(INTERRUPTED):
+            last.set()
+        else:
+            last = threading.Event()
+        requests.put((msg, last))
+
+def keep_what_was_heard(heard, name_log, name_user, *histories):
+    """The user has interrupted the last answer: the next ones build on what was said of it, not on the rest."""
+    RL.correct_therapist_text(heard)
+    for messages in histories:
+        messages.pop()
+        if heard:  # some services refuse an empty message
+            messages.append({"role": "assistant", "content": heard})
+    if name_user != "":
+        heard = heard.replace(name_user, "[NAME]")
+    with open(os.path.join(os.path.dirname(__file__), "logs/" + name_log + ".txt"), 'a+', encoding="utf-8") as file:
+        file.write("Interrupted, heard: " + heard + "\n")
+
 #if __name__ == "__main__":
 #     serv = DA_Server(port=5555)
 #     serv2 = DA_Server(port=5556)
@@ -714,8 +753,9 @@ def _recv_line():
         line = line[:-1]
     return line.decode('iso-8859-1', errors='replace')
 
+threading.Thread(target=read_requests, daemon=True).start()
 while True:
-    msg = _recv_line()
+    msg, interrupted = requests.get()
     if msg is None:
         print("[MICounselorIncrementalDA] Java side closed the connection, exiting")
         break
@@ -723,6 +763,10 @@ while True:
         continue
     if msg == "exit":
         break
+    if msg.startswith(INTERRUPTED):
+        if messages:  # there is none in a script that was started again
+            keep_what_was_heard(msg[len(INTERRUPTED):], name_log, name_user, messages, messages_online)
+        continue
     question,answ,change,start_turns,name_user,da,therapist_da=ask(msg, messages,messages_online,start_turns,n_change,n_turn,name_user)
     current_silence = [1, 0, 0, 0]
     serv_da.send_message([da, str(therapist_da), current_silence])

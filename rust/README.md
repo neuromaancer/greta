@@ -99,6 +99,8 @@ twice and compare its two files: the engine may not say a sentence twice in the 
 | `--character <file>` | relative to `bin/`; default: `Common/Data/characters/Camille_deterministic.ini`, as in the tests |
 | `--port <n>` | default 61613; 0 takes any free port |
 | `--listen <address>` | `0.0.0.0` lets other computers connect. **There is no password**; the default is this computer only |
+| `--voices <n>` | how many sentences can be made at the same time, each by a voice program of its own; default 1, 16 at most (below) |
+| `--time-zero <ms>` | when her clock was at 0, in milliseconds since 1970, at most a day ago; default: when the program is ready ("Several characters", below) |
 | `--shadow` | beside a running Java Greta: joins its broker, hears what it hears, and answers on the topics after `greta.shadow.`, to compare the two. `--host` and `--port` say where it is |
 
 `GRETA_CORE_SEED=<number>` makes the random choices of the planner the same in every run. The options for a conversation
@@ -107,10 +109,69 @@ are under "The configuration MODIFF_VQ"; a wrong option prints them all.
 | Topic | |
 |---|---|
 | `greta.input.FML`, `greta.input.cancel` | requests and cancels, as `clients/python` sends them |
+| `greta.input.propose`, `play`, `revoke` | units (below): FML to make and not to say yet; the id of one to say; the id of one to take back |
 | `semaine.data.synthesis.lowlevel.video.FAP`, `BAP` | frames of the face and of the body, 25 a second while they move |
 | `audio` | the sound of a request, whole, with the time at which it starts |
-| `greta.output.feedback.BML` | `start`, `end`, `stopped`, `dead` |
+| `greta.output.feedback.BML` | `start`, `end`, `stopped`, `dead`; of units also `ready`, `revoked` |
 | `greta.input.conversation` | commands for the counsellor and DeepGram (below) |
+
+### Units
+
+A request is said as soon as it is made. A **unit** is made ahead, and can be taken back until its turn comes: sentences that
+a reaction of the user may change, or an answer kept ready to interrupt with. Java has nothing like it.
+
+    propose ──> ready ──> play ──> start ──> end
+       │          │         │        └─────> stopped
+       └──────────┴─────────┴──> revoked
+
+- `propose` sends FML, like a request. Units come one after the other (`composition="append"`) unless the root says something else.
+- `play` puts it in the line, ready or not. The line keeps the order of the `play`s: a unit that is not ready holds up those behind it.
+- `revoke` takes it back, also while it is being made. It joins what plays 0.4 s before its turn; a `revoke` after that changes nothing.
+- A unit with `composition="replace"` that is ready interrupts at once, and takes the place of those before it in the line. A
+  request that replaces takes away those that stood in the line when it came. Both leave the units that were not played yet.
+- A cancel takes everything away, as before, units too.
+- What cannot be played is `dead` instead of `ready`.
+
+`clients/python` has a method for each.
+
+### Several voices
+
+With `--voices 4`, the core starts the voice program four times. The sentences of all requests and units that wait are made at the same
+time. Planning goes on one by one, in the order in which they came, so **the number of voices changes when something is ready, not what
+it looks like**: with a seed, the behaviour is the same with one voice and with four. A sentence that is revoked while it is being made
+holds nobody up any more.
+
+It helps when several sentences are wanted at once: candidates, or an answer made ahead. One sentence does not get faster. Measured with
+a made-up voice that takes 0.8 s (Windows 11, medians of 5):
+
+| | 1 voice | 2 voices | 4 voices |
+|---|---|---|---|
+| one unit is ready after | 0.81 s | 0.81 s | 0.81 s |
+| four units are ready after | 3.24 s | 1.62 s | 0.82 s |
+| another unit is ready, instead of one that is revoked 0.2 s after its `propose` | 1.41 s | 0.81 s | 0.81 s |
+
+An online service may limit how many requests it takes at once, and is paid for what is revoked too. CereProc makes one sentence at a time
+here, and refuses the option.
+
+### Several characters
+
+Each character is a `greta-core` of its own, on a port of its own: the port says who is meant, so no message needs a name. They know
+nothing of each other. A client connects to all of them and decides who speaks; `clients/python` has such a **director**, which also
+picks one of several answers.
+
+With the same `--time-zero`, on one computer, all of them count from the same moment: their times and their frame numbers can be
+compared, for example to see whether two of them spoke at once.
+
+```
+rust/target/release/greta-core --port 61613 --time-zero 1798217158000
+rust/target/release/greta-core --port 61614 --time-zero 1798217158000 --character Common/Data/characters/Laura.ini
+```
+
+For a window each: a second `greta-avatar --port 61614 --listen 9914`, and Godot with `-- --port 9914`. One window shows one character.
+
+Measured with two cores and a made-up voice that takes 0.8 s for a sentence (Windows 11, 7 changes of speaker each): the silence between
+two characters is 0.01 s (0.00 to 0.02) when the answer is made while the other one speaks, and 0.83 s (0.82 to 0.83) when it is made
+after that.
 
 ## The window
 
@@ -174,6 +235,12 @@ come back. For Lena, as in that configuration: `--character Common/Data/characte
   `--openface --pass-on localhost:5963 --pass-on localhost:5964`.
 - `--theme`, `--user-type`, `--condition` and `--system-prompt` are the settings of the counsellor's window, `--language`
   the language of those that talk.
+- `--interruptible` lets the user interrupt an answer, for now in text (`send`, below). She finishes her sentence, unless
+  the new answer is there before, and leaves out those that she has not begun; the script stops writing them. The language
+  model then remembers only the sentences that she had begun, and the log of the conversation says which they were
+  (`Interrupted, heard: …`). Without the option, what the user sends is dropped while the script still writes, and after
+  that she says all her sentences until the new answer comes. DeepGram does not interrupt her: the microphone would hear
+  her own voice, so it is off while she answers.
 - The buttons of the Java windows are texts on the topic `greta.input.conversation`: `start`, `stop`,
   `send <what the user says>`, `listen`, `stop listening`. `--listen-automatically` listens at once, and again after each
   answer. To send one, and to see in numbers what comes on the topics:
@@ -202,6 +269,8 @@ Known bugs of Java that are visible in the frames are kept, and a comment in the
 - **The face of a listening model, the turn manager and the counsellor**: sentences are made once, not twice, and spoken
   in their order; one bad line does not end the reading; both models can have OpenFace's data; microsaccades do not delay
   sentences.
+- **With `--interruptible`, the user can interrupt an answer.** In Java, and here without the option, a second question is
+  dropped while the first one is being answered.
 - **The broker** (`crates/greta-bus/src/broker/`) does for STOMP 1.1 and 1.2 clients what ActiveMQ did, but listens on this
   computer only, refuses to start on a busy port, ends the connection after every `ERROR`, cuts off a client for which
   more than 64 MiB wait, does not send heart-beats, and refuses queues, wildcards, transactions and `ack` other than
@@ -213,7 +282,8 @@ for the Furhat robot, NVBG, Body Head Noise, and voices other than CereProc's an
 
 Changed outside `rust/` and `renderer/`, and good for both: `AzureTTS.java` starts the program that `GRETA_TTS_WORKER`
 names, if it is set; `CallbackSender.java` no longer answers a request without length, such as a laugh, with `dead` when
-the clock has just passed it; the Python client takes `dead` as the end of a request.
+the clock has just passed it; the Python client takes `dead` as the end of a request; the counsellor's script reads on
+while it writes an answer, so that a line `INTERRUPTED#SEP#<what was heard>`, which Java never sends, can end it.
 
 ## Not verified
 
@@ -221,6 +291,8 @@ the clock has just passed it; the Python client takes `dead` as the end of a req
 - Azure through the worker that `greta-core` starts. The worker itself was tested with recordings.
 - MODIFF_VQ with the real programs: OpenFace, `RealTimePipeVQ.py`, Sam VAP, the counsellor and DeepGram. Programs that
   stand in for them were used instead.
+- `--interruptible` with a real service and a real voice, and `--voices` with Azure.
+- Two characters with a window each, and on two computers.
 - The window on Windows, and on Linux with a screen. It was seen on macOS; the CI runs it on Linux without one.
 - The frame-by-frame comparison with a running Java Greta on Windows and Linux. It was done on macOS; the reference tests
   run on all three.

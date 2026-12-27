@@ -10,7 +10,7 @@
 use std::convert::Infallible;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use greta_bus::broker::{Broker, check_port};
 use greta_bus::client::BusClient;
@@ -24,6 +24,7 @@ use greta_core::speech::DEFAULT_VOICE;
 use greta_core::voice::{Speaker, choose};
 use greta_core::ways::Ways;
 use greta_tts::cereproc;
+use greta_tts::pool::{self, Pool};
 use greta_tts::process::{Limits, Stopper, Worker};
 use greta_tts::worker::{Replay, Synthesizer};
 
@@ -60,6 +61,8 @@ async fn serve(options: Options) -> Result<Infallible, String> {
     if let Place::Alone { listen } = options.place {
         check_port(listen, *port)?;
     }
+    let started = Instant::now();
+    let ago = options.time_zero.map(since).transpose()?;
     let folder = std::path::absolute(greta).map_err(|e| format!("{}: {e}", greta.display()))?;
     let repo = folder
         .ancestors()
@@ -75,7 +78,7 @@ async fn serve(options: Options) -> Result<Infallible, String> {
     }
     let (language, name) = &character.cereproc;
     let speaker = choose(&|name| std::env::var_os(name), repo, (language, name))?;
-    let voice = Voice::of(speaker).await?;
+    let voice = Voice::of(speaker, options.voices).await?;
     let preparer = Preparer::new(character.clone(), &voice.name, voice.tts, Box::new(draw));
 
     let (_broker, topics, address, beside) = match &options.place {
@@ -89,16 +92,30 @@ async fn serve(options: Options) -> Result<Infallible, String> {
             (None, Topics::shadow(), address, ", beside Greta")
         }
     };
-    let subscribe = [&topics.fml, &topics.cancel, &topics.conversation].map(String::clone);
+    let units = [&topics.propose, &topics.play, &topics.revoke];
+    let subscribe = [&topics.fml, &topics.cancel, &topics.conversation];
+    let subscribe: Vec<String> = subscribe.into_iter().chain(units).cloned().collect();
     let mut bus = BusClient::connect(&address, topics.clone(), &subscribe)
         .await
         .map_err(|e| format!("cannot connect to {address}: {e}"))?;
     // Greta's clock has whole milliseconds too (`DefaultTimeController`).
-    let begun = Instant::now();
-    let clock = move || begun.elapsed().as_millis() as f64 / 1000.0;
+    let (begun, before) = match ago {
+        Some(ago) => (started, ago),
+        None => (Instant::now(), Duration::ZERO),
+    };
+    let clock = move || (before + begun.elapsed()).as_millis() as f64 / 1000.0;
     let mut service = Service::new(topics, &character, clock())?;
     println!("greta-core ready on {address}: {}{beside}", voice.from);
     run(&mut bus, &mut service, &mut ways, preparer, &clock).await
+}
+
+/// How long ago `time_zero` was, in milliseconds since 1970. An error if it is not within the last day: it would be a mistake,
+/// such as seconds for milliseconds.
+fn since(time_zero: u64) -> Result<Duration, String> {
+    let zero = UNIX_EPOCH.checked_add(Duration::from_millis(time_zero));
+    zero.and_then(|zero| SystemTime::now().duration_since(zero).ok())
+        .filter(|ago| *ago <= Duration::from_secs(24 * 3600))
+        .ok_or_else(|| format!("--time-zero {time_zero}: not within the last day"))
 }
 
 /// Who speaks.
@@ -107,7 +124,7 @@ struct Voice {
     name: String,
     /// Where the speech comes from, for the user.
     from: String,
-    _end: Option<EndOnDrop>,
+    _end: Vec<EndOnDrop>,
 }
 
 /// Ends the worker however this program ends: the thread that uses it may still wait for a sentence.
@@ -120,7 +137,8 @@ impl Drop for EndOnDrop {
 }
 
 impl Voice {
-    async fn of(speaker: Speaker) -> Result<Voice, String> {
+    /// One for each of so many sentences at the same time.
+    async fn of(speaker: Speaker, voices: usize) -> Result<Voice, String> {
         let recorded = |store: &std::path::Path| match store.is_dir() {
             true => Ok(format!("the sentences recorded in {}", store.display())),
             false => Err(format!("no recorded sentences at {}", store.display())),
@@ -128,30 +146,44 @@ impl Voice {
         match speaker {
             Speaker::Replay { store } => Ok(Voice {
                 from: recorded(&store)?,
-                tts: Box::new(Replay { store }),
+                tts: together(vec![Replay { store }; voices])?,
                 name: DEFAULT_VOICE.into(),
-                _end: None,
+                _end: Vec::new(),
             }),
+            Speaker::CereProc { .. } | Speaker::CereProcReplay { .. } if voices > 1 => {
+                Err("--voices: CereProc's library makes one sentence at a time here".to_string())
+            }
             Speaker::CereProcReplay { store, files } => Ok(Voice {
                 from: format!("{} with {}", recorded(&store)?, files.name()),
                 tts: Box::new(cereproc::Replay { store }),
                 name: files.name(),
-                _end: None,
+                _end: Vec::new(),
             }),
             Speaker::Worker { program, named } => {
                 let from = match named {
                     true => format!("speech from {}", program.path.display()),
                     false => "speech from Greta's Python worker".into(),
                 };
-                let mut worker = Worker::new(program, Limits::default());
-                let end = EndOnDrop(worker.stopper());
-                let started = tokio::task::spawn_blocking(move || worker.start().map(|()| worker));
-                let worker = started.await.map_err(|e| e.to_string())??;
+                let start = |_| {
+                    let mut worker = Worker::new(program.clone(), Limits::default());
+                    let end = EndOnDrop(worker.stopper());
+                    let start = move || worker.start().map(|()| worker);
+                    (end, tokio::task::spawn_blocking(start))
+                };
+                // At the same time, since each takes a while. If one fails, all end.
+                let (end, starts): (Vec<_>, Vec<_>) = (0..voices).map(start).unzip();
+                let mut workers = Vec::new();
+                for started in starts {
+                    workers.push(started.await.map_err(|e| e.to_string())??);
+                }
                 Ok(Voice {
-                    tts: Box::new(worker),
+                    tts: together(workers)?,
                     name: DEFAULT_VOICE.into(),
-                    from,
-                    _end: Some(end),
+                    from: match voices {
+                        1 => from,
+                        _ => format!("{from}, {voices} sentences at a time"),
+                    },
+                    _end: end,
                 })
             }
             #[cfg(feature = "cereproc")]
@@ -172,7 +204,7 @@ impl Voice {
                         None => Box::new(from),
                     },
                     name,
-                    _end: None,
+                    _end: Vec::new(),
                 })
             }
             #[cfg(not(feature = "cereproc"))]
@@ -181,6 +213,19 @@ impl Voice {
             }
         }
     }
+}
+
+/// One voice as it is, several as a pool.
+fn together(
+    mut voices: Vec<impl Synthesizer + Send + 'static>,
+) -> Result<Box<dyn Synthesizer + Send>, String> {
+    if voices.len() == 1 {
+        return Ok(Box::new(voices.remove(0)));
+    }
+    let voices = voices
+        .into_iter()
+        .map(|voice| Box::new(voice) as pool::Voice);
+    Ok(Box::new(Pool::of(voices.collect())?))
 }
 
 /// Completes on Ctrl+C, or when the system asks this program to end; says which.

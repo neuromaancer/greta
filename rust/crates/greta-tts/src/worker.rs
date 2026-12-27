@@ -4,6 +4,7 @@
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+use crate::pool::Pool;
 use crate::protocol::{Event, Next, Request, read_request};
 use crate::ssml::{adapt, key, python_strip, text_of};
 
@@ -26,6 +27,11 @@ pub trait Synthesizer {
 
     /// Synthesizes `ssml`, a [`Synthesizer::request`], with `voice`.
     fn synthesize(&mut self, ssml: &str, voice: &str) -> Result<Synthesis, String>;
+
+    /// The pool, for one that has several voices: it can make sentences ahead.
+    fn pool(&self) -> Option<Pool> {
+        None
+    }
 }
 
 /// Answers from recordings: `<store>/<key>.wav` and `<key>.events`.

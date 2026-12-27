@@ -6,7 +6,11 @@
 //! every request sent before it, those that are not prepared yet included. The requests that the core cannot play are
 //! answered with `dead`, and a log line.
 //!
-//! A sentence takes seconds to make, so the preparer has a thread of its own, and what plays goes on meanwhile.
+//! A unit ([`Units`]) is prepared in the same queue, but says nothing until it is played, and joins what plays only
+//! [`AHEAD`] of its turn: until then it can be revoked without a trace. Java has nothing like it.
+//!
+//! A sentence takes seconds to make, so the preparer has a thread of its own, and what plays goes on meanwhile. With
+//! several voices, those of the requests that wait are made at the same time; the requests are still prepared in order.
 
 use std::collections::VecDeque;
 use std::convert::Infallible;
@@ -16,28 +20,32 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use greta_bus::client::{BusClient, BusError};
 use greta_bus::messages::{
-    Audio, AudioFormat, BusMessage, Feedback, Topics, encode_audio, encode_bap, encode_fap,
-    encode_feedback,
+    Audio, AudioFormat, BusMessage, Feedback, FeedbackKind, Topics, encode_audio, encode_bap,
+    encode_fap, encode_feedback,
 };
 use greta_bus::requests::Outgoing;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::body::Body;
 use crate::body::pose::Converter;
-use crate::callbacks::Callbacks;
+use crate::callbacks::{self, Callbacks};
 use crate::character::Character;
 use crate::face::units::ActionUnits;
 use crate::face::{Direction, Face};
-use crate::fml::{self, Intention};
+use crate::fml::{self, Body as Meant, Intention};
 use crate::mode::{Mode, Reaction};
 use crate::prepare::Preparer;
 use crate::realizer::{Realized, Realizer};
 use crate::signals::{Expressive, Modality, Signal};
-use crate::speech::Spoken;
+use crate::speech::{Spoken, ssml_of};
+use crate::units::{Turn, Units};
 use crate::ways::Ways;
 
 /// How many requests a cancel can still name (`CancelableFMLReceiver.MAX_REMEMBERED_IDS`).
 const REMEMBERED: usize = 200;
+/// How long before its turn a unit joins what plays, in seconds: its sound has to get to those who play it, and a face
+/// begins a few frames before its time.
+const AHEAD: f64 = 0.4;
 
 /// A request that has not started yet.
 struct Request {
@@ -46,6 +54,19 @@ struct Request {
     /// Whether the core made it itself. A client cannot name it in a cancel, as in Java, where these requests do not
     /// go through the receiver; but every cancel stops it.
     own: bool,
+    /// Whether it is a unit, which waits to be played once it is prepared.
+    unit: bool,
+    /// How many units had [entered the line](Units::entered) when it came: a `replace` takes the place of those too.
+    after: u64,
+    /// The SSML of its sentences, which can be made ahead.
+    sentences: Vec<String>,
+}
+
+/// A unit that is prepared.
+struct Ready {
+    /// As for its [`Request`].
+    own: bool,
+    signals: Vec<Signal>,
 }
 
 /// The core's state across requests.
@@ -57,6 +78,7 @@ pub struct Service {
     busy: bool,
     /// The one being prepared, unless it was cancelled since.
     preparing: Option<Request>,
+    units: Units<Ready>,
     realizer: Realizer,
     body: Body,
     face: Face,
@@ -66,6 +88,8 @@ pub struct Service {
     own: u64,
     /// The ids of the last requests of clients played, oldest first, over or not.
     played: VecDeque<String>,
+    /// The same for the core's own ones.
+    begun: VecDeque<String>,
     /// From when to when a sound plays, for each one that no `replace` stopped.
     sounds: Vec<(f64, f64)>,
     /// The feedback published since [`Service::told`].
@@ -84,6 +108,7 @@ impl Service {
             waiting: VecDeque::new(),
             busy: false,
             preparing: None,
+            units: Units::default(),
             realizer,
             body,
             face,
@@ -91,6 +116,7 @@ impl Service {
             requests: 0,
             own: 0,
             played: VecDeque::new(),
+            begun: VecDeque::new(),
             sounds: Vec::new(),
             told: Vec::new(),
         })
@@ -100,34 +126,164 @@ impl Service {
     /// waits for its turn to be prepared.
     pub fn handle(&mut self, message: &BusMessage, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
         match message {
-            BusMessage::Fml { content_id, fml } => {
-                let root = fml::root(fml).map_err(|e| e.to_string());
-                let own = root.as_ref().ok().and_then(|root| root.id.as_ref());
-                let id = own.or(content_id.as_ref());
-                let id = id.map_or("FMLReceiver", String::as_str).to_string();
-                match root.and_then(|root| Ok((root.mode, read(&id, &root, fml)?))) {
-                    Ok((mode, intentions)) => {
-                        let request = Request {
-                            id,
-                            mode,
-                            own: false,
-                        };
-                        self.waiting.push_back((request, intentions));
-                        Vec::new()
-                    }
-                    Err(why) => self.refuse(&id, &why, clock()),
-                }
-            }
+            BusMessage::Fml { content_id, fml } => self.receive(content_id, fml, false, clock),
             BusMessage::Cancel { request_id } => self.cancel(request_id, clock),
+            BusMessage::Propose { content_id, fml } => self.receive(content_id, fml, true, clock),
+            BusMessage::Play { request_id } => {
+                if !self.units.play(request_id) {
+                    eprintln!("greta-core: play of {request_id}: no such unit waits for that");
+                }
+                self.take_turns(clock)
+            }
+            BusMessage::Revoke { request_id } => self.revoke(request_id, clock),
             // The core subscribes to nothing else.
             _ => Vec::new(),
         }
     }
 
-    /// A request of the core's own, called `<name>-<number>`, that waits for its turn like a client's.
-    pub fn submit(&mut self, name: &str, mode: Mode, intentions: Vec<Intention>) {
+    /// A request or a unit of a client, which waits for its turn to be prepared.
+    fn receive(
+        &mut self,
+        content_id: &Option<String>,
+        fml: &str,
+        unit: bool,
+        clock: &dyn Fn() -> f64,
+    ) -> Vec<Outgoing> {
+        let root = fml::root(fml).map_err(|e| e.to_string());
+        let own = root.as_ref().ok().and_then(|root| root.id.as_ref());
+        let id = own.or(content_id.as_ref());
+        let id = id.map_or("FMLReceiver", String::as_str).to_string();
+        if unit && self.units.has(&id) {
+            // Any feedback would be taken for that of the first one.
+            eprintln!("greta-core: unit {id} is there already: the second one is ignored");
+            return Vec::new();
+        }
+        match root.and_then(|root| Ok((read(&id, &root, fml)?, root))) {
+            Ok((intentions, root)) => {
+                // Units come one after the other unless they say something else.
+                let mode = match unit && !root.composed {
+                    true => Mode::Append,
+                    false => root.mode,
+                };
+                if unit {
+                    self.units.propose(&id, mode);
+                }
+                let request = Request {
+                    id,
+                    mode,
+                    own: false,
+                    unit,
+                    after: self.units.entered(),
+                    sentences: Vec::new(),
+                };
+                self.queue(request, intentions);
+                Vec::new()
+            }
+            Err(why) => self.refuse(&id, &why, clock()),
+        }
+    }
+
+    /// Takes a unit back, also while it is being prepared. Not one whose turn has come: that is a request like any other.
+    fn revoke(&mut self, id: &str, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
+        if !self.units.revoke(id) {
+            eprintln!("greta-core: revoke of {id}: no such unit, or its turn has come");
+            return Vec::new();
+        }
+        let is_it = |request: &Request| request.unit && request.id == id;
+        self.waiting.retain(|(request, _)| !is_it(request));
+        self.preparing.take_if(|request| is_it(request));
+        let mut published = self.tell_revoked(vec![id.to_string()], clock());
+        // It may have held up another one.
+        published.extend(self.take_turns(clock));
+        published
+    }
+
+    fn tell_revoked(&mut self, units: Vec<String>, now: f64) -> Vec<Outgoing> {
+        let revoked = units.iter();
+        let revoked = revoked.filter_map(|id| callbacks::feedback(id, FeedbackKind::Revoked, now));
+        self.tell(revoked.collect::<Vec<_>>())
+    }
+
+    /// Starts the units whose turn has come.
+    fn take_turns(&mut self, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
+        let mut published = Vec::new();
+        while let Some(turn) = self.units.turn(clock() >= self.joins()) {
+            let Turn {
+                id,
+                mode,
+                made,
+                revoked,
+            } = turn;
+            published.extend(self.tell_revoked(revoked, clock()));
+            let Ready { own, signals } = made;
+            let request = Request {
+                id,
+                mode,
+                own,
+                unit: true,
+                after: 0,
+                sentences: Vec::new(),
+            };
+            published.extend(self.start(&request, &signals, clock));
+        }
+        published
+    }
+
+    /// When the next unit joins what plays.
+    fn joins(&self) -> f64 {
+        self.realizer.last_keyframe() - AHEAD
+    }
+
+    /// A request of the core's own, called `<name>-<number>`, that waits for its turn like a client's. Its id.
+    pub fn submit(&mut self, name: &str, mode: Mode, intentions: Vec<Intention>) -> String {
         let request = self.own_request(name, mode);
+        self.queue(request, intentions)
+    }
+
+    /// The same for one that follows what plays as a unit in the line: until its turn it can be
+    /// [taken back](Service::take_back).
+    pub fn submit_unit(&mut self, name: &str, intentions: Vec<Intention>) -> String {
+        let request = Request {
+            unit: true,
+            ..self.own_request(name, Mode::Append)
+        };
+        self.units.propose(&request.id, request.mode);
+        self.units.play(&request.id);
+        self.queue(request, intentions)
+    }
+
+    fn queue(&mut self, mut request: Request, intentions: Vec<Intention>) -> String {
+        let id = request.id.clone();
+        let speeches = intentions.iter().filter_map(|it| match &it.body {
+            Meant::Speech(speech) => Some(ssml_of(speech)),
+            _ => None,
+        });
+        request.sentences = speeches.collect();
         self.waiting.push_back((request, intentions));
+        id
+    }
+
+    /// The SSML of every sentence that is still to be prepared, in the order of the requests, the one being prepared
+    /// first.
+    pub fn unprepared(&self) -> impl Iterator<Item = &str> {
+        let waiting = self.waiting.iter().map(|(request, _)| request);
+        let requests = self.preparing.iter().chain(waiting);
+        requests.flat_map(|request| request.sentences.iter().map(String::as_str))
+    }
+
+    /// Whether a request of the core's own plays, or has played. One that is to follow what plays, and is no unit,
+    /// counts as soon as it is prepared.
+    pub fn has_begun(&self, id: &str) -> bool {
+        self.begun.iter().any(|begun| begun == id)
+    }
+
+    /// Takes back a request of the core's own that has not [begun](Service::has_begun); nothing happens to one that has.
+    /// Nobody was told of it, and nobody is.
+    pub fn take_back(&mut self, id: &str) {
+        let is_it = |request: &Request| request.own && request.id == id;
+        self.waiting.retain(|(request, _)| !is_it(request));
+        self.preparing.take_if(|request| is_it(request));
+        self.units.revoke(id);
     }
 
     /// Plays signals that need no voice over what plays, at once: they do not wait for a sentence that is being made.
@@ -189,6 +345,9 @@ impl Service {
             id,
             mode,
             own: true,
+            unit: false,
+            after: self.units.entered(),
+            sentences: Vec::new(),
         }
     }
 
@@ -204,7 +363,7 @@ impl Service {
     }
 
     /// What to publish once [`Preparer::prepare`] has answered for the last [`Service::next_job`]: the request starts,
-    /// at the time that `clock` gives; nothing if it was cancelled.
+    /// at the time that `clock` gives, and a unit is ready; nothing if it was cancelled.
     pub fn prepared(
         &mut self,
         signals: Result<Vec<Signal>, String>,
@@ -214,10 +373,37 @@ impl Service {
         let Some(request) = self.preparing.take() else {
             return Vec::new();
         };
+        if request.unit {
+            return self.made(request, signals, clock);
+        }
         match signals {
             Ok(signals) => self.start(&request, &signals, clock),
             Err(why) => self.refuse(&request.id, &why, clock()),
         }
+    }
+
+    /// A unit is ready, which is told to those who may play it, or cannot be played.
+    fn made(
+        &mut self,
+        unit: Request,
+        signals: Result<Vec<Signal>, String>,
+        clock: &dyn Fn() -> f64,
+    ) -> Vec<Outgoing> {
+        let (id, own) = (unit.id.as_str(), unit.own);
+        let signals = signals.and_then(|signals| self.realizer.check(&signals).map(|()| signals));
+        let mut published = match signals {
+            Ok(signals) => {
+                self.units.made(id, Ready { own, signals });
+                let ready = callbacks::feedback(id, FeedbackKind::Ready, clock());
+                self.tell(ready.filter(|_| !own))
+            }
+            Err(why) => {
+                self.units.revoke(id);
+                self.refuse(id, &why, clock())
+            }
+        };
+        published.extend(self.take_turns(clock));
+        published
     }
 
     /// Plays a request, or tells that the core cannot.
@@ -232,11 +418,14 @@ impl Service {
     }
 
     /// Stops everything sent before, if one of it is called `id`: `dead` for the requests not prepared yet, in the
-    /// order they came, then what a `replace` tells of the others; the rest pose follows.
+    /// order they came, `revoked` for the units, then what a `replace` tells of the others; the rest pose follows.
     fn cancel(&mut self, id: &str, clock: &dyn Fn() -> f64) -> Vec<Outgoing> {
         let waiting = self.waiting.iter().map(|(request, _)| request);
         let mut unprepared = self.preparing.iter().chain(waiting);
-        if !unprepared.any(|request| request.id == id) && !self.played.iter().any(|it| it == id) {
+        let known = unprepared.any(|request| request.id == id)
+            || self.units.has(id)
+            || self.played.iter().any(|it| it == id);
+        if !known {
             eprintln!("greta-core: cancel of unknown request {id}");
             return Vec::new();
         }
@@ -244,9 +433,12 @@ impl Service {
         let waiting = self.waiting.drain(..).map(|(request, _)| request);
         let unprepared = self.preparing.take().into_iter().chain(waiting);
         let dead: Vec<Feedback> = unprepared
+            .filter(|request| !request.unit)
             .filter_map(|request| self.callbacks.refuse(&request.id, now))
             .collect();
         let mut published = self.tell(dead);
+        let units = self.units.revoke_all();
+        published.extend(self.tell_revoked(units, now));
         let realized = self.realizer.rest(clock());
         published.extend(self.perform(&format!("cancel-{id}"), realized, clock));
         published
@@ -268,7 +460,7 @@ impl Service {
             .collect()
     }
 
-    /// The feedback, the body frames and the face frames due at `now`.
+    /// The feedback, the body frames and the face frames due at `now`, and what starts the units whose turn comes.
     pub fn poll(&mut self, now: f64) -> Vec<Outgoing> {
         let feedback = self.callbacks.poll(now);
         let mut published = self.tell(feedback);
@@ -280,6 +472,7 @@ impl Service {
         for (request, frame) in self.face.due(now) {
             published.push(encode_fap(&self.topics, &request, &frame, wall_ms));
         }
+        published.extend(self.take_turns(&|| now));
         published
     }
 
@@ -289,6 +482,7 @@ impl Service {
             self.callbacks.next_due(),
             self.body.next_due(),
             self.face.next_due(),
+            self.units.waits_for_the_end().then(|| self.joins()),
         ];
         due.into_iter().flatten().min_by(f64::total_cmp)
     }
@@ -310,21 +504,20 @@ impl Service {
             let names = realized.unknown.join(", ");
             eprintln!("greta-core: request {id}: not in the face library: {names}");
         }
-        if !request.own {
-            self.remember(id);
+        remember(
+            match request.own {
+                true => &mut self.begun,
+                false => &mut self.played,
+            },
+            id,
+        );
+        let mut published = self.perform(id, realized, clock);
+        // Else what was stopped would go on with its next sentence.
+        if !request.unit && matches!(request.mode, Mode::Replace(_)) {
+            let units = self.units.revoke_line(request.after);
+            published.extend(self.tell_revoked(units, clock()));
         }
-        Ok(self.perform(id, realized, clock))
-    }
-
-    /// As Java's map does, an id played again keeps its place.
-    fn remember(&mut self, id: &str) {
-        if self.played.iter().any(|played| played == id) {
-            return;
-        }
-        self.played.push_back(id.to_string());
-        if self.played.len() > REMEMBERED {
-            self.played.pop_front();
-        }
+        Ok(published)
     }
 
     /// Hands over what was realized (`Realizer.performSignals`). What to publish at once: its audio, then for a
@@ -365,6 +558,17 @@ impl Service {
         feedback.extend(self.callbacks.register(id, start, end, clock()));
         published.extend(self.tell(feedback));
         published
+    }
+}
+
+/// Adds `id` to the last ones. As Java's map does, one that is there already keeps its place.
+fn remember(ids: &mut VecDeque<String>, id: &str) {
+    if ids.iter().any(|known| known == id) {
+        return;
+    }
+    ids.push_back(id.to_string());
+    if ids.len() > REMEMBERED {
+        ids.pop_front();
     }
 }
 
@@ -410,6 +614,7 @@ pub async fn run(
     clock: &dyn Fn() -> f64,
 ) -> Result<Infallible, String> {
     const DIED: &str = "the planning has stopped by itself";
+    let ahead = preparer.ahead();
     let (jobs, mut prepared) = start(preparer)?;
     loop {
         let due = [service.next_due(), ways.next_due()];
@@ -437,7 +642,12 @@ pub async fn run(
         };
         let told = service.told();
         ways.told(&told, service, clock());
-        if let Some(intentions) = service.next_job() {
+        let next = service.next_job();
+        if let Some(ahead) = &ahead {
+            // Before the preparer asks for the first one.
+            ahead.want(service.unprepared());
+        }
+        if let Some(intentions) = next {
             jobs.send(intentions).map_err(|_| DIED)?;
         }
         for out in published {
